@@ -46,9 +46,11 @@ services:
     ports:
       - "4321:4321"
     environment:
-      PB_INTERNAL_URL: "http://pocketbase:8080"
+      PB_INTERNAL_URL: "http://grimoire_pb:8080"
       PUBLIC_PB_URL: "https://grimoire.madeofpeople.org"
       STARLUCK_API_URL: "http://starluck:8000/api/v1"
+    volumes:
+      - ./hugewitch-astro/data:/app/data:ro
     depends_on:
       grimoire_pb:
         condition: service_healthy
