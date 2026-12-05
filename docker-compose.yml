@@ -1,15 +1,15 @@
 services:
-  pocketbase:
+  grimoire_pb:
     build:
       context: ./hugewitch-astro
       dockerfile: Dockerfile.pocketbase
-    container_name: pocketbase
+    container_name: grimoire-pocketbase
     restart: unless-stopped
     networks:
       - mop_proxy
       - mop_internal
     ports:
-      - "8090:8080"
+      - "8091:8080"
     volumes:
       - ./hugewitch-astro/pb_data:/pb/pb_data
     healthcheck:
@@ -50,7 +50,7 @@ services:
       PUBLIC_PB_URL: "https://grimoire.madeofpeople.org"
       STARLUCK_API_URL: "http://starluck:8000/api/v1"
     depends_on:
-      pocketbase:
+      grimoire_pb:
         condition: service_healthy
       starluck:
         condition: service_started

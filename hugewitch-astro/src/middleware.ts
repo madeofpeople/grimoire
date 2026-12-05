@@ -5,7 +5,7 @@
 import { defineMiddleware } from 'astro:middleware';
 import PocketBase from 'pocketbase';
 
-const PB_URL = process.env.PB_INTERNAL_URL || import.meta.env.PUBLIC_PB_URL || 'http://127.0.0.1:8090';
+const PB_URL = process.env.PB_INTERNAL_URL || import.meta.env.PUBLIC_PB_URL || 'http://127.0.0.1:8091';
 const VERIFY_TTL_MS = 5 * 60_000;
 
 const PUBLIC_PATHS = [
@@ -20,6 +20,7 @@ const PUBLIC_PATHS = [
 const verified = new Map<string, number>();
 
 export const onRequest = defineMiddleware(async (context, next) => {
+  if (import.meta.env.DEV) return next();
   const { pathname } = context.url;
   if (PUBLIC_PATHS.some((pattern) => pattern.test(pathname))) return next();
 
