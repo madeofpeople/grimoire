@@ -1,9 +1,8 @@
 FROM python:3.11-slim
 WORKDIR /app
-RUN apt-get update && apt-get install -y --no-install-recommends build-essential gcc g++ && rm -rf /var/lib/apt/lists/*
-COPY starluck-epoch/requirements.txt .
+RUN apt-get update && apt-get install -y --no-install-recommends build-essential gcc g++ git && rm -rf /var/lib/apt/lists/*
+RUN git clone --depth 1 https://github.com/BerkePalamutcu/starluck-epoch.git .
 RUN pip install --no-cache-dir -r requirements.txt
-COPY starluck-epoch/ .
 ENV STARLUCK_ALLOWED_HOSTS=*
 EXPOSE 8000
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
