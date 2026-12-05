@@ -18,6 +18,23 @@ main {
 
 }
 
+.day-transits {
+  font-size: var(--font-size-sm );
+  margin-top: 1rem;
+  td {
+    padding: 0.25rem 0.5rem;
+  }
+  tr:nth-child(odd) {
+    td {
+      background-color: #191919;
+    }
+  }
+  td {
+    padding-top: 0.5rem;
+    padding-bottom: 0.5rem;
+  }
+}
+
 footer {
   text-align: center;
   color: var(--color-footer);

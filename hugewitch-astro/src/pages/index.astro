@@ -74,14 +74,14 @@ const peopleRight: FilterGroup[] = [
             <input type="hidden" name="date" id="chart-day-date" />
             <input type="hidden" name="chart" id="chart-day-chart" />
           </form>
-          <div class="biwheel-row">
-            <div class="biwheel-side">
+          <div class="biwheel-row chart">
+            <aside class="biwheel-side sidebar-left">
               <DateFieldset legend="Biwheel date" channel="biwheel" label="Biwheel date" />
               <div class="transit-filters chart-people" x-data>
                 <PeopleFieldset mode="radio" />
               </div>
-            </div>
-            <div class="biwheel-main">
+            </aside>
+            <main class="biwheel-main main">
               <header
                 class="chart-person-header"
                 x-data="{ get person() { return this.$store.peopleList.people.find((p) => p.name === this.$store.chartPerson.name) } }"
@@ -117,13 +117,13 @@ const peopleRight: FilterGroup[] = [
                 <tbody id="moon-sect-data"></tbody>
               </table>
             </div>
-            </div>
+            </main>
             <div id="day-panel" class="day-panel"></div>
           </div>
         </section>
         <section id="transits" role="tabpanel" aria-labelledby="transits-tab" tabindex="0" hidden>
-          <div class="transits-layout">
-            <aside class="transit-filters" aria-label="Transit bodies" x-data>
+          <div class="transits-layout explorer">
+            <aside class="transit-filters sidebar-left" aria-label="Transit bodies" x-data>
               <DateFieldset legend="Natal" channel="explorerNatal" label="Natal date" cityId="explorer-city" cityErrorId="explorer-error" />
               {transitLeft.map((filterGroup) => <FilterFieldset {...filterGroup} />)}
             </aside>
@@ -131,14 +131,14 @@ const peopleRight: FilterGroup[] = [
               <p id="transits-error" class="error" role="alert"></p>
               <div id="transits-calendar"></div>
             </div>
-            <aside class="transit-filters" aria-label="Aspects" x-data>
+            <aside class="transit-filters sidebar-right" aria-label="Aspects" x-data>
               {transitRight.map((filterGroup) => <FilterFieldset {...filterGroup} />)}
             </aside>
           </div>
         </section>
         <section id="people" role="tabpanel" aria-labelledby="people-tab" tabindex="0" hidden>
-          <div class="transits-layout people-layout">
-            <aside class="transit-filters" aria-label="People and natal points" x-data>
+          <div class="transits-layout people">
+            <aside class="transit-filters sidebar-left" aria-label="People and natal points" x-data>
               <DateFieldset legend="Calendar date" channel="peopleView" label="Calendar date" />
               <PeopleFieldset mode="checkbox" />
               {peopleNatal.map((filterGroup) => <FilterFieldset {...filterGroup} />)}
@@ -147,7 +147,7 @@ const peopleRight: FilterGroup[] = [
               <div id="people-errors"></div>
               <div id="people-calendar"></div>
             </div>
-            <aside class="transit-filters" aria-label="Aspects" x-data>
+            <aside class="transit-filters sidebar-right" aria-label="Aspects" x-data>
               {peopleRight.map((filterGroup) => <FilterFieldset {...filterGroup} />)}
             </aside>
           </div>

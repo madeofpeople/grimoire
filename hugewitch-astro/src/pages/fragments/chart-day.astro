@@ -2,7 +2,7 @@
 // htmx fragment: POST { chart (JSON), date } -> the biwheel figure for that
 // date, plus an out-of-band swap for the #day-panel (moon phase + transits).
 // The outer wheel samples the sky at 12:00 local time at the birth location.
-import { formatDegree, transitLabel } from '../../lib/format';
+import { formatDegree } from '../../lib/format';
 import { postStarluck } from '../../lib/starluck';
 
 export const partial = true;
@@ -15,6 +15,11 @@ interface Hit {
   is_retrograde: boolean;
 }
 
+const SYMBOLS: Record<string, string> = {
+  Sun: '☉', Moon: '☽', Mercury: '☿', Venus: '♀', Mars: '♂', Jupiter: '♃',
+  Saturn: '♄', Uranus: '♅', Neptune: '♆', Pluto: '♇', TrueNode: '☊',
+  Chiron: '⚷', PartOfFortune: '⊕',
+};
 let svg = '';
 let moonPhase = { name: '', angle: 0 };
 let hits: Hit[] = [];
@@ -92,9 +97,17 @@ try {
   <p>{moonPhase.name} ({formatDegree(moonPhase.angle)})</p>
   <h3>Transits</h3>
   {hits.length === 0 && <p>No transits.</p>}
-  <ul>
-    {hits.map((hit) => (
-      <li>{transitLabel(hit.transit, hit.aspect, hit.natal, hit.is_retrograde)} · {formatDegree(hit.orb_diff)}</li>
-    ))}
-  </ul>
+  <table class="day-transits">
+    <thead><tr><th>Transit</th><th>Aspect</th><th>Natal</th><th>Orb</th></tr></thead>
+    <tbody>
+      {hits.map((hit) => (
+        <tr>
+          <td>{SYMBOLS[hit.transit] ?? hit.transit}{hit.is_retrograde ? ' ℞' : ''}</td>
+          <td>{hit.aspect}</td>
+          <td>{SYMBOLS[hit.natal] ?? hit.natal}</td>
+          <td>{formatDegree(hit.orb_diff)}</td>
+        </tr>
+      ))}
+    </tbody>
+  </table>
 </div>
