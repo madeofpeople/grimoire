@@ -1,0 +1,46 @@
+:root {
+  --color-text: #dedede;
+  --color-background: #292929;
+  --color-eyebrow: #fff;
+  --color-accent: #ff229b;
+  --color-link: #ff42a7;
+  --color-header-text: #fff;
+  --color-surface: #333;
+  --color-border: #666;
+  --color-shadow: #222;
+  --color-step-background: #f4eaf0;
+  --color-section-text: #fff;
+  --color-input-border: #e5dcdf;
+  --color-white: #fff;
+  --color-darkest: #1a1a1a;
+  --color-option-active: #292929;
+  --color-hint: #dedede;
+  --color-primary: #ff229b;
+  --color-primary-hover: #5b405a;
+  --color-error: #a6384e;
+  --color-footer: #777;
+  --color-transparent: transparent;
+
+  // Aspect colors: each has at least 4.5:1 contrast with white text (WCAG 2.0 AA).
+  --color-aspect-conjunction: #8e1b5c;
+  --color-aspect-opposition: #b3261e;
+  --color-aspect-trine: #1d6b3a;
+  --color-aspect-square: #a14400;
+  --color-aspect-sextile: #1f5fa8;
+  --color-aspect-quincunx: #6b4fa0;
+  --color-aspect-semisextile: #00707a;
+  --color-aspect-semisquare: #80560a;
+  --color-aspect-sesquiquadrate: #7a3b2e;
+  --color-aspect-quintile: #566500;
+  --color-aspect-biquintile: #3b4a8f;
+  --color-aspect-decile: #a0306e;
+  --color-aspect-tredecile: #4a5560;
+
+  // Person colors (People tab), assigned in list order and cycling: each has at least 4.5:1 contrast with white text.
+  --color-person-1: #1f5fa8;
+  --color-person-2: #b3261e;
+  --color-person-3: #1d6b3a;
+  --color-person-4: #6b4fa0;
+  --color-person-5: #a14400;
+  --color-person-6: #00707a;
+}

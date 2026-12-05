@@ -1,0 +1,78 @@
+.bulk-people {
+  max-width: 980px;
+  text-align: left;
+}
+
+.bulk-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 14px;
+  padding: 0;
+  border: 0;
+  background: var(--color-transparent);
+  color: var(--color-link);
+  font-size: var(--font-size-sm);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.bulk-table {
+  width: 100%;
+  margin: 0 0 14px;
+  border-collapse: collapse;
+
+  th, td {
+    padding: 8px;
+    border-bottom: 1px solid var(--color-border);
+    font-size: var(--font-size-description);
+    text-align: left;
+    vertical-align: top;
+  }
+
+  thead th {
+    color: var(--color-hint);
+    font-size: var(--font-size-sm);
+    text-transform: uppercase;
+    letter-spacing: .09em;
+  }
+
+  input[type=text] {
+    width: 100%;
+    min-height: 44px;
+    border: 1px solid var(--color-input-border);
+    border-radius: 9px;
+    background: var(--color-white);
+    padding: 10px;
+    font: inherit;
+  }
+
+  input[type=datetime-local] {
+    min-height: 44px;
+    padding: 10px;
+  }
+
+  .ts-control {
+    min-height: 44px;
+    padding: 10px;
+  }
+
+  .error {
+    margin: 4px 0 0;
+  }
+
+  .people-remove {
+    margin-top: 14px;
+    color: var(--color-error);
+  }
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}

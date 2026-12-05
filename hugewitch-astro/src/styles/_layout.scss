@@ -1,0 +1,36 @@
+@use 'tokens/breakpoints';
+
+:root {
+  // Shared sidebar column width for all three tab layouts.
+  --sidebar-width: 280px;
+}
+
+main {
+  max-width: 1680px;
+  margin: 0;
+  padding: 3rem 2rem 2rem;
+
+  .transits-calendar {
+    background-color: #000;
+    border-radius: 1rem;
+    padding: 2rem;
+  }
+
+}
+
+footer {
+  text-align: center;
+  color: var(--color-footer);
+  font-size: var(--font-size-xs);
+  margin-top: 65px;
+
+  a {
+    color: inherit;
+  }
+}
+
+@media (max-width: breakpoints.$compact) {
+  main {
+    padding: 42px 18px 24px;
+  }
+}

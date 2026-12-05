@@ -1,0 +1,36 @@
+---
+// Mini month grid + scroll wheel bound to a named date channel.
+interface Props {
+  channel: string;
+  label: string;
+}
+const { channel, label } = Astro.props;
+---
+
+<div class="mini-calendar" role="group" aria-label={label} x-data={`miniCalendar('${channel}')`}>
+  <header>
+    <button type="button" aria-label="Previous month" @click="shift(-1)">‹</button>
+    <span x-text="title"></span>
+    <button type="button" aria-label="Next month" @click="shift(1)">›</button>
+  </header>
+
+  <dile-wheel-picker visibleitems="5" label={`Scroll to pick the ${label.toLowerCase()}`}></dile-wheel-picker>
+
+  <div class="mini-calendar-grid">
+    <template x-for="(day, index) in weekdays" :key="index">
+      <span aria-hidden="true" x-text="day"></span>
+    </template>
+    <template x-for="blank in blanks" :key="'blank' + blank">
+      <span></span>
+    </template>
+    <template x-for="day in days" :key="day.date">
+      <button
+        type="button"
+        :aria-pressed="day.date === selected ? 'true' : 'false'"
+        :aria-label="title + ' ' + day.num"
+        @click="pick(day.date)"
+        x-text="day.num"
+      ></button>
+    </template>
+  </div>
+</div>

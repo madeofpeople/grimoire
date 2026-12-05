@@ -1,0 +1,60 @@
+---
+// Login / registration against PocketBase. Auth state lives client-side in
+// the PocketBase SDK store and mirrors into the pb_auth cookie for SSR.
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>GRIME — Sign in</title>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Average+Sans&family=Barrio&display=swap" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1 class="eyebrow">HUGEWITCH</h1>
+      </header>
+      <form id="auth-form" class="person-form login-form" novalidate>
+        <h2>Sign in</h2>
+        <label for="email">Email</label>
+        <input id="email" type="email" autocomplete="email" required />
+        <label for="password">Password</label>
+        <input id="password" type="password" autocomplete="current-password" minlength="8" required />
+        <p id="auth-error" class="error" role="alert"></p>
+        <div class="dialog-actions">
+          <button type="submit" data-action="login">Log in</button>
+        </div>
+      </form>
+    </main>
+    <script>
+      import { pb } from '../lib/pb';
+      import '../styles/index.scss';
+
+      if (pb.authStore.isValid) {
+        window.location.href = '/';
+      }
+
+      const form = document.querySelector<HTMLFormElement>('#auth-form')!;
+      const errorMessage = document.querySelector<HTMLElement>('#auth-error')!;
+
+      form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        errorMessage.textContent = '';
+        const email = (document.querySelector<HTMLInputElement>('#email')!).value.trim();
+        const password = (document.querySelector<HTMLInputElement>('#password')!).value;
+        if (!email || password.length < 8) {
+          errorMessage.textContent = 'An email and a password of at least 8 characters are required.';
+          return;
+        }
+        try {
+          await pb.collection('users').authWithPassword(email, password);
+          window.location.href = '/';
+        } catch (error) {
+          errorMessage.textContent = error instanceof Error ? error.message : 'Authentication failed.';
+        }
+      });
+    </script>
+  </body>
+</html>

@@ -1,0 +1,177 @@
+@use 'sass:map';
+
+// ==========================================================================
+// Biwheel SVG re-theme.
+//
+// The Starluck SVG ships its own <style> block keyed to semantic classes
+// (.chart-bg, .zodiac-band, .house-line, .planet-glyph-inner, .aspect, ...).
+// Because the SVG is inlined after our stylesheet, ties in the cascade go to
+// the SVG — so we win by SPECIFICITY: `.biwheel svg .x` (0,2,1) beats the
+// embedded `.x` (0,1,0). No !important needed; presentation attributes
+// (stroke="#000") always lose to any CSS rule.
+//
+// Real hooks (from the generated SVG):
+//   rects/circles: .chart-bg .outer-ring .center-circle .zodiac-band
+//                  .zodiac-cutout .planet-ring .house-circle
+//   lines:         .zodiac-divider .planet-ring-divider .house-line
+//                  .angle-tick .aspect
+//   text:          .sign-text .house-num .planet-degree .angle-text
+//                  .chart-label .planet-glyph-inner .planet-glyph-outer
+//   misc:          .angle-marker .angle-text-bg
+// Note: .aspect lines carry no per-aspect-type hook (all stroke="#000"), so
+// per-type aspect colors can't be themed until Starluck emits type classes.
+// ==========================================================================
+
+// 1. TYPOGRAPHY STACKS (fonts must be loaded separately — see index.astro)
+$chart-font-display: 'Cinzel', Georgia, serif;
+$chart-font-sans: 'Average Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+$chart-font-mono: 'Space Mono', monospace;
+
+// Symbol-capable fallbacks last so glyphs (♈, ☿, ♇) never render as boxes.
+$chart-font-symbol: 'Astronomicon', 'Segoe UI Symbol', 'Apple Symbols', 'DejaVu Sans', sans-serif;
+
+// 2. THEME TOKENS
+$chart-themes: (
+  dark: (
+    bg-canvas: #000,
+    wheel-fill: #32061f,
+    wheel-inner-fill: #000,
+    wheel-cutout: #000,
+    ring-stroke: #760e49,
+    house-line: #760e49,
+    ring-stroke-heavy: #000,
+    angle-line: #ff229b,
+    angle-text-bg: transparent,
+    text-primary: #ff229b,
+    text-muted: #6a6a6a,
+    glyph-planet: #a760f8,
+    glyph-planet-inner-bg: #001b29,
+    glyph-planet-innermost-bg: #001b29,
+    glyph-planet-bg: #000,
+    glyph-planet-outer: #f87171,
+    glyph-planet-outer-bg: #39072c,
+    glyph-sign: #ff229b,
+    aspect-line: #ffffff,
+  )
+);
+
+@function t($theme-map, $key) {
+  @return map.get($theme-map, $key);
+}
+
+// 3. THEME GENERATOR MIXIN
+@mixin apply-starluck-theme($theme) {
+  padding: 1rem;
+  border-radius: 16px;
+  background-color: t($theme, bg-canvas);
+
+  svg {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    height: auto;
+
+    // -- Canvas & wheel structure ---------------------------------------
+    circle[fill="#FFFFFF"] {
+      fill: t($theme, glyph-planet-bg) !important;
+    }
+    circle[fill="#FFFFFF"][r="193.2"] {
+      fill: t($theme, glyph-planet-innermost-bg) !important;
+    }
+    circle[fill="#FFE4E6"] {
+      fill: t($theme, glyph-planet-outer-bg) !important;
+    }
+    circle[fill="#E0F2FE"] {
+      fill: t($theme, glyph-planet-inner-bg) !important;
+    }
+    circle[fill="#FECDD3"] {
+      fill: t($theme, glyph-planet-inner-bg) !important;
+    }
+
+    circle[stroke="#BAE6FD"],
+    circle[stroke="#FECDD3"],
+    circle[stroke="#FFFFFF"] {
+      stroke: t($theme, ring-stroke) !important;
+    }
+g[opacity="0.6"] {
+  opacity: 0.85;
+}
+.aspect {
+  stroke: #fc0 !important;//t($theme, ring-stroke-heavy); 
+}
+    
+    .chart-bg { fill: t($theme, bg-canvas); }
+    .outer-ring { stroke: t($theme, ring-stroke-heavy); }
+    .center-circle {
+      fill: t($theme, wheel-inner-fill);
+      stroke: t($theme, ring-stroke);
+    }
+    .zodiac-band { fill: t($theme, wheel-fill); }
+    .zodiac-cutout { fill: t($theme, wheel-cutout); }
+    .zodiac-divider { stroke: t($theme, ring-stroke); }
+    .planet-ring { fill: t($theme, wheel-fill); stroke: t($theme, ring-stroke); }
+    .planet-ring-divider { stroke: t($theme, ring-stroke); }
+    .house-circle { stroke: t($theme, ring-stroke); }
+
+    // -- Houses & angles --------------------------------------------------
+    .house-line { stroke: t($theme, house-line); }
+    .angle-tick { stroke: t($theme, angle-line); }
+    .angle-marker {
+      fill: t($theme, angle-line);
+      stroke: t($theme, ring-stroke-heavy);
+    }
+    .angle-text-bg { fill: t($theme, angle-text-bg); }
+
+    // -- Aspect lines (single hook; see note above) -----------------------
+    .aspect {
+      stroke: t($theme, aspect-line);
+
+      &:hover {
+        opacity: 1;
+        stroke-width: 2.75px;
+      }
+    }
+
+    .planet-glyph-outer, 
+    .planet-glyph-inner {
+        filter: url(#glyph-glow);
+    } 
+
+
+    // -- Text -------------------------------------------------------------
+    .sign-text {
+      fill: t($theme, glyph-sign);
+      font-family: $chart-font-sans;
+    }
+    .house-num {
+      fill: t($theme, text-muted);
+      font-family: $chart-font-sans;
+    }
+    .planet-degree {
+      fill: t($theme, text-muted);
+      font-family: $chart-font-mono;
+      font-variant-numeric: tabular-nums;
+    }
+    .angle-text {
+      fill: t($theme, text-primary);
+      font-family: $chart-font-sans;
+    }
+    .chart-label {
+      fill: t($theme, text-primary);
+      font-family: $chart-font-sans;
+    }
+    .planet-glyph-inner {
+      fill: t($theme, glyph-planet);
+      font-family: $chart-font-symbol;
+    }
+    .planet-glyph-outer {
+      fill: t($theme, glyph-planet-outer);
+      font-family: $chart-font-symbol;
+    }
+  }
+}
+
+// 4. WRAPPER
+.biwheel {
+  @include apply-starluck-theme(map.get($chart-themes, dark));
+}

@@ -1,0 +1,21 @@
+---
+// Fieldset heading row: legend text left, action controls right.
+// The legend lives inside a <header>, so it is no longer a native legend for
+// accessibility purposes — pair it with aria-labelledby={legendId} on the
+// owning <fieldset>.
+interface Props {
+  legend: string;
+  legendId?: string;
+}
+const { legend, legendId } = Astro.props;
+const hasActions = Astro.slots.has('default');
+---
+
+<header class="fieldset-header">
+  <legend id={legendId}>{legend}</legend>
+  {hasActions && (
+    <div class="actions">
+      <slot />
+    </div>
+  )}
+</header>

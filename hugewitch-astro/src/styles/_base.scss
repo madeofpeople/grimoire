@@ -1,0 +1,47 @@
+:root {
+  font-family: system-ui, sans-serif;
+  color: var(--color-text);
+  background: var(--color-background);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+h1, h2 {
+  font-family: 'Average Sans', sans-serif;
+  font-weight: 400;
+}
+
+h1 {
+  margin: 24px 0 16px;
+  font-size: clamp(var(--font-size-title-min), var(--font-size-title-fluid), var(--font-size-title-max));
+  line-height: 1.05;
+  letter-spacing: -.03em;
+
+  em {
+    color: var(--color-accent);
+    font-weight: 400;
+  }
+}
+
+h2 {
+  font-size: var(--font-size-heading);
+  line-height: 1.1;
+  margin: 0 0 8px;
+}
+
+.eyebrow {
+  color: var(--color-eyebrow);
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  letter-spacing: .22em;
+}
+
+h1.eyebrow {
+  margin-bottom: 1rem;
+}

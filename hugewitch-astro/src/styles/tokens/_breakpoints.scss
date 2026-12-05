@@ -1,0 +1,6 @@
+$compact: 700px;
+
+// Media queries cannot resolve CSS variables; share their Sass source instead.
+:root {
+  --breakpoint-compact: #{$compact};
+}

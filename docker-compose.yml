@@ -1,0 +1,46 @@
+services:
+  pocketbase:
+    build:
+      context: ./hugewitch-astro
+      dockerfile: Dockerfile.pocketbase
+    container_name: pocketbase
+    restart: unless-stopped
+    ports:
+      - "8090:8080"
+    volumes:
+      - ./hugewitch-astro/pb_data:/pb/pb_data
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8080/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  starluck:
+    build:
+      context: ./starluck-epoch
+      dockerfile: Dockerfile
+    container_name: starluck
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      STARLUCK_ALLOWED_HOSTS: "*"
+      STARLUCK_CORS_ORIGINS: "http://localhost:4321"
+
+  astro:
+    build:
+      context: ./hugewitch-astro
+      dockerfile: Dockerfile
+    container_name: astro
+    restart: unless-stopped
+    ports:
+      - "4321:4321"
+    environment:
+      PB_INTERNAL_URL: "http://pocketbase:8080"
+      PUBLIC_PB_URL: "http://localhost:8090"
+      STARLUCK_API_URL: "http://starluck:8000/api/v1"
+    depends_on:
+      pocketbase:
+        condition: service_healthy
+      starluck:
+        condition: service_started

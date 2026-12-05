@@ -1,0 +1,143 @@
+@use 'tokens/breakpoints';
+
+.transits-layout {
+  display: grid;
+  grid-template-columns: var(--sidebar-width) minmax(0, 1fr) var(--sidebar-width);
+  gap: 30px;
+  align-items: start;
+  text-align: left;
+}
+
+.transit-filters {
+  margin-bottom: 2rem;
+
+  label {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    margin: 0 0 4px;
+    font-size: var(--font-size-description);
+    font-weight: 400;
+    text-transform: none;
+    letter-spacing: normal;
+    cursor: pointer;
+  }
+
+  .transit-filters-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+}
+
+@media (max-width: breakpoints.$compact) {
+  .transits-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+.transit-tooltip {
+  position: absolute;
+  z-index: 10;
+  width: 280px;
+  padding: 14px 16px;
+  border: 1px solid var(--color-border);
+  border-radius: 9px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-shadow: 0 10px 30px var(--color-shadow);
+  font-size: var(--font-size-description);
+
+  .transit-tooltip-title {
+    margin: 0 0 10px;
+    font-weight: 700;
+  }
+
+  dl {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 4px 12px;
+    margin: 0;
+  }
+
+  dt {
+    color: var(--color-section-text);
+  }
+
+  dd {
+    margin: 0;
+  }
+}
+
+.people-layout {
+  .people-option {
+    align-items: flex-start;
+
+    .transit-filters-dot {
+      margin-top: 6px;
+    }
+  }
+}
+
+.icon-button {
+  display: inline-flex;
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: var(--color-transparent);
+  color: var(--color-link);
+  cursor: pointer;
+}
+
+.people-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+
+  .people-option {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .people-edit-row {
+    margin-top: 3px;
+  }
+
+  .people-remove {
+    margin-top: 3px;
+    color: var(--color-error);
+  }
+}
+
+.explorer-city-label {
+  display: block;
+  margin: 14px 0 9px;
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .09em;
+}
+
+// Day cells where the moon phase name changes (data: api.tasta.space).
+.moon-change {
+  position: relative;
+  background: var(--color-surface);
+}
+
+.moon-change-label {
+  position: absolute;
+  z-index: 5;
+  top: 4px;
+  right: 6px;
+  font-size: var(--font-size-description);
+  line-height: 1;
+  pointer-events: auto;
+  cursor: help;
+}
+
+// Day number top row: date on the left (moon marker sits on the right).
+.day-cell-top {
+  justify-content: flex-start;
+  text-align: left;
+}
