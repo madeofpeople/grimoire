@@ -17,8 +17,8 @@ services:
 
   starluck:
     build:
-      context: ./starluck-epoch
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: Dockerfile.starluck
     container_name: starluck
     restart: unless-stopped
     ports:
