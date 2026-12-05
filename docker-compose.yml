@@ -24,8 +24,8 @@ services:
     ports:
       - "8000:8000"
     environment:
-      STARLUCK_ALLOWED_HOSTS: "*"
-      STARLUCK_CORS_ORIGINS: "http://localhost:4321"
+      STARLUCK_ALLOWED_HOSTS: '["astro","starluck","localhost","127.0.0.1"]'
+      STARLUCK_CORS_ORIGINS: '["http://localhost:4321"]'
 
   astro:
     build:
