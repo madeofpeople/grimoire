@@ -1,0 +1,187 @@
+---
+// Side-by-side comparison: the same Starluck `natal` response rendered twice.
+// Left: Starluck's server-rendered SVG. Right: @astrodraw/astrochart fed the
+// same planet longitudes, angles, and aspects.
+import { postStarluck } from '../lib/starluck';
+
+const birth = {
+  label: 'Person A — 1979-03-14 08:30, London',
+  datetime_local: '1979-03-14 08:30',
+  timezone: 'Europe/London',
+  location: { lat: 51.5074, lon: -0.1278 },
+};
+
+interface ApiPlanet {
+  lon: number;
+  sign: string;
+  deg: number;
+  house: number;
+  retro: boolean;
+}
+
+interface ApiAspect {
+  p1: string;
+  p2: string;
+  aspect: string;
+  glyph: string;
+  orb: number;
+  off: number;
+}
+
+const natalResponse = await postStarluck('natal', birth);
+if (!natalResponse.ok) {
+  throw new Error(`Starluck natal request failed (HTTP ${natalResponse.status}).`);
+}
+const natal = (await natalResponse.json()) as {
+  angles: Record<'ASC' | 'DS' | 'MC' | 'IC', number>;
+  houses: number[];
+  house_system: string;
+  planets: Record<string, ApiPlanet>;
+  aspects: ApiAspect[];
+};
+
+const svgResponse = await postStarluck('svg', { chart_data: natal });
+if (!svgResponse.ok) {
+  throw new Error(`Starluck SVG request failed (HTTP ${svgResponse.status}).`);
+}
+const { svg_content: svg } = (await svgResponse.json()) as { svg_content: string };
+
+// astrochart takes each point as [longitude, speed]; a negative speed marks it
+// retrograde. Everything else (glyphs, degrees, houses) it derives itself.
+const planets: Record<string, [number, number]> = {};
+for (const [name, planet] of Object.entries(natal.planets)) {
+  planets[name] = [planet.lon, planet.retro ? -1 : 1];
+}
+
+// astrochart anchors house 1 on the Ascendant, so build equal 30° cusps from
+// the API's Ascendant. This keeps every planet at its true longitude. (The API
+// uses whole-sign houses, so house numbers may differ by one sign.)
+const cusps = Array.from({ length: 12 }, (_, index) => (natal.angles.ASC + index * 30) % 360);
+
+const ASPECT_DEGREES: Record<string, number> = {
+  conjunction: 0,
+  opposition: 180,
+  trine: 120,
+  square: 90,
+  sextile: 60,
+  semisextile: 30,
+  semisquare: 45,
+  sesquiquadrate: 135,
+  quincunx: 150,
+  decile: 36,
+  tredecile: 108,
+  quintile: 72,
+  biquintile: 144,
+};
+
+const aspects = natal.aspects.map((aspect) => ({
+  point: { name: aspect.p1, position: natal.planets[aspect.p1].lon },
+  toPoint: { name: aspect.p2, position: natal.planets[aspect.p2].lon },
+  aspect: {
+    name: aspect.aspect,
+    degree: ASPECT_DEGREES[aspect.aspect] ?? 0,
+    orbit: aspect.orb,
+    color: '#5b6470',
+  },
+  precision: String(Math.abs(aspect.off)),
+}));
+
+const payload = {
+  label: birth.label,
+  houseSystem: natal.house_system,
+  chart: { planets, cusps, angles: { MC: natal.angles.MC } },
+  aspects,
+};
+---
+
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Starluck vs AstroChart</title>
+    <style is:global>
+      body {
+        margin: 0;
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        background: #f6f8fa;
+        color: #1f2328;
+      }
+      .chart-compare {
+        padding: 24px;
+      }
+      .chart-compare h1 {
+        font-size: 18px;
+        font-weight: 600;
+        margin: 0 0 4px;
+      }
+      .chart-compare p {
+        color: #59636e;
+        font-size: 13px;
+        margin: 0 0 20px;
+      }
+      .chart-compare .wheels {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 24px;
+        align-items: flex-start;
+      }
+      .chart-compare .wheel {
+        background: #fff;
+        border: 1px solid #d1d9e0;
+        border-radius: 8px;
+        padding: 12px;
+        flex: 1 1 420px;
+        max-width: 760px;
+      }
+      .chart-compare .wheel h2 {
+        font-size: 13px;
+        font-weight: 600;
+        margin: 0 0 8px;
+        color: #59636e;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+      }
+      .chart-compare .wheel svg,
+      .chart-compare .wheel canvas {
+        display: block;
+        width: 100%;
+        height: auto;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="chart-compare">
+      <h1>Same natal data, two renderers</h1>
+      <p>{payload.label} · houses: {payload.houseSystem} · {aspects.length} aspects</p>
+      <div class="wheels">
+        <section class="wheel">
+          <h2>Starluck SVG</h2>
+          <figure set:html={svg} />
+        </section>
+        <section class="wheel">
+          <h2>AstroChart</h2>
+          <div id="astrochart"></div>
+        </section>
+      </div>
+    </main>
+
+    <script type="application/json" id="chart-payload" set:html={JSON.stringify(payload)}></script>
+    <script is:inline src="/vendor/astrochart.js"></script>
+    <script>
+      const source = document.getElementById('chart-payload')!;
+      const payload = JSON.parse(source.textContent || '{}');
+      // The vendored bundle exposes a UMD global rather than an ES module.
+      const { Chart } = (window as unknown as { astrochart: { Chart: any } }).astrochart;
+      const chart = new Chart('astrochart', 700, 700, {
+        SHOW_DIGNITIES_TEXT: false,
+        COLOR_BACKGROUND: '#ffffff',
+        POINTS_COLOR: '#1f2328',
+        SIGNS_COLOR: '#1f2328',
+        CIRCLE_COLOR: '#c9d1d9',
+        LINE_COLOR: '#c9d1d9',
+      });
+      const radix = chart.radix(payload.chart);
+      radix.aspects(payload.aspects);
+    </script>
+  </body>
+</html>

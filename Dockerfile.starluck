@@ -1,7 +1,12 @@
 FROM python:3.11-slim
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends build-essential gcc g++ git && rm -rf /var/lib/apt/lists/*
-RUN git clone --depth 1 https://github.com/BerkePalamutcu/starluck-epoch.git .
+RUN git clone --depth 1 https://github.com/BerkePalamutcu/starluck-epoch.git . \
+ && git clone --depth 1 https://github.com/aloistr/swisseph.git /tmp/swisseph \
+ && mkdir -p /app/ephe \
+ && cp /tmp/swisseph/ephe/* /app/ephe/ \
+ && rm -rf /tmp/swisseph
 RUN pip install --no-cache-dir -r requirements.txt
+ENV STARLUCK_SWE_PATH=/app/ephe
 EXPOSE 8000
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

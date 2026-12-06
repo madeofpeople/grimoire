@@ -12,6 +12,7 @@
     "astro": "astro"
   },
   "dependencies": {
+    "@astrodraw/astrochart": "^3.0.2",
     "@astrojs/node": "^11.1.15",
     "@dile/ui": "^3.28.1",
     "@fontsource/barrio": "^5.3.0",
