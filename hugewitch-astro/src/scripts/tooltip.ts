@@ -6,6 +6,7 @@ import type { TransitSpan } from '../lib/transits';
 
 const shortDate = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 const formatDate = (date: string) => shortDate.format(new Date(`${date}T00:00:00Z`));
+const formatTime = (iso: string, tz?: string) => new Intl.DateTimeFormat('en-US', { hour: '2-digit', minute: '2-digit', timeZone: tz || 'UTC' }).format(new Date(iso));
 
 let tooltip: HTMLDivElement | null = null;
 
@@ -14,9 +15,19 @@ export function closeTooltip() {
   tooltip = null;
 }
 
-export function openTooltip(span: TransitSpan, anchor: HTMLElement, person?: string) {
+export function openTooltip(span: TransitSpan, anchor: HTMLElement, person?: string, tz?: string) {
   closeTooltip();
   const title = `${span.transit} ${span.aspect} natal ${span.natal}`;
+  let birthday = '';
+  let natalTz = '';
+  try {
+    const store = (window as unknown as { Alpine?: { store: (name: string) => { people: Array<{ name: string; date: string; tz?: string }> } } }).Alpine?.store('peopleList');
+    const foundPerson = store?.people.find((item) => item.name === person);
+    if (person) {
+      birthday = person.date;
+      natalTz = person.tz ?? '';
+    }
+  } catch {}
 
   tooltip = document.createElement('div');
   tooltip.className = 'transit-tooltip';
@@ -33,10 +44,13 @@ export function openTooltip(span: TransitSpan, anchor: HTMLElement, person?: str
 
   const rows: [string, string][] = [
     ...(person ? [['Person', person] as [string, string]] : []),
+    ...(birthday ? [['Birthday', birthday] as [string, string]] : []),
+    ...(natalTz ? [['Natal tz', natalTz] as [string, string]] : []),
     ['Dates', span.firstDate === span.lastDate
       ? formatDate(span.firstDate)
       : `${formatDate(span.firstDate)} – ${formatDate(span.lastDate)}`],
     ['Closest', `${formatDate(span.closest.date)} · orb ${formatDegree(span.closest.orb_diff)}`],
+    ...(tz ? [['Time', `${formatTime(span.closest.when_utc, tz)} ${tz}`] as [string, string]] : []),
     ['Natal house', String(span.natalHouse)],
     ['Retrograde', span.closest.is_retrograde ? 'Yes' : 'No'],
     ['Combust', span.closest.is_combust ? 'Yes' : 'No'],
@@ -68,7 +82,7 @@ export function calendarTooltipOptions() {
   let hoverTimer = 0;
 
   function open(info: EventInfo) {
-    openTooltip(info.event.extendedProps.span as TransitSpan, info.el, info.event.extendedProps.person as string | undefined);
+    openTooltip(info.event.extendedProps.span as TransitSpan, info.el, info.event.extendedProps.person as string | undefined, info.event.extendedProps.tz as string | undefined);
   }
 
   return {

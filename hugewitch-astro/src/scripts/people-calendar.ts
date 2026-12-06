@@ -78,7 +78,7 @@ export function initPeopleCalendar(el: HTMLElement, errorsEl: HTMLElement) {
             allDay: true,
             color: `var(${personColorToken(index)})`,
             contrastColor: 'var(--color-white)',
-            extendedProps: { span, person: person.name },
+            extendedProps: { span, person: person.name, tz: result.tz },
           }));
       }));
     },
@@ -130,11 +130,11 @@ export function initPeopleCalendar(el: HTMLElement, errorsEl: HTMLElement) {
       }
       const result = await postJson('/api/forecast', { chart, start: range.start, days: range.days }, request.signal, 'Unable to load transits.');
       if (generation !== startedGeneration) return;
-      results.set(personKey(person), { tz: chart!.location.tz, hits: result.transits });
+      results.set(personKey(person), { tz: 'America/New_York', hits: result.transits });
       errors.delete(person.name);
     } catch (reason) {
       if (generation !== startedGeneration) return;
-      results.set(personKey(person), { tz: 'UTC', hits: [] });
+      results.set(personKey(person), { tz: 'America/New_York', hits: [] });
       errors.set(person.name, reason instanceof Error ? reason.message : 'Unable to load transits.');
     }
     closeTooltip();

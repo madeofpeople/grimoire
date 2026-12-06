@@ -30,6 +30,7 @@ if (Astro.request.method !== 'POST') {
 
 const form = await Astro.request.formData();
 const date = form.get('date');
+const time = form.get('time');
 let chart: Record<string, unknown> | undefined;
 try {
   chart = JSON.parse(String(form.get('chart')));
@@ -40,6 +41,7 @@ const location = (chart as { location?: { lat?: unknown; lon?: unknown; tz?: unk
 
 if (
   typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+  (time !== null && (typeof time !== 'string' || !/^\d{2}:\d{2}$/.test(time))) ||
   !chart || typeof location?.lat !== 'number' || typeof location?.lon !== 'number' || typeof location?.tz !== 'string'
 ) {
   return new Response('A natal chart and a valid date are required.', { status: 400 });
@@ -47,7 +49,7 @@ if (
 
 try {
   const outer = await postStarluck('natal', {
-    datetime_local: `${date} 12:00`,
+    datetime_local: `${date} ${time || '12:00'}`,
     timezone: location.tz,
     location: { lat: location.lat, lon: location.lon },
   });
@@ -71,7 +73,7 @@ try {
     timezone: location.tz,
     start_date: date,
     days: 1,
-    step_hours: 24,
+    step_hours: 1,
   });
   if (!forecast.ok) throw new Error(`Transit forecast failed (API HTTP ${forecast.status}).`);
   // A 1-day forecast can sample a transit twice; keep its tightest orb.

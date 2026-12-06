@@ -19,7 +19,12 @@ function load(): Person[] {
     if (raw === null) return [...configPeople];
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) throw new Error('Stored people is not an array.');
-    return parsed.filter(isPerson);
+    return parsed.filter(isPerson).map((person) => {
+      if (person.cityId === '2643743' && (person.tz === undefined || person.lat === undefined)) {
+        return { ...person, tz: person.tz ?? 'Europe/London', lat: person.lat ?? 51.5074, lon: person.lon ?? -0.1278 };
+      }
+      return person;
+    });
   } catch (error) {
     console.error('Unable to read stored people:', error);
     return [...configPeople];
@@ -50,6 +55,24 @@ function personFilters() {
 
 export function registerPeopleStore() {
   const people = load();
+  // Backfill tz/lat/lon for people saved before those fields existed.
+  for (const person of people) {
+    if (person.tz !== undefined && person.lat !== undefined && person.lon !== undefined) continue;
+    fetch(`/api/cities?id=${encodeURIComponent(person.cityId)}`)
+      .then((response) => (response.ok ? response.json() : null))
+      .then((city) => {
+        if (!city) return;
+        const store = Alpine.store('peopleList') as PeopleListStore | undefined;
+        if (!store) return;
+        const target = store.people.find((item: Person) => item.name === person.name);
+        if (!target) return;
+        target.tz = target.tz ?? city.timezone;
+        target.lat = target.lat ?? city.latitude;
+        target.lon = target.lon ?? city.longitude;
+        save(store.people);
+      })
+      .catch(() => {});
+  }
   Alpine.store('peopleList', {
     people,
     editing: false,

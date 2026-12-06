@@ -72,6 +72,7 @@ const peopleRight: FilterGroup[] = [
             hx-swap="innerHTML"
           >
             <input type="hidden" name="date" id="chart-day-date" />
+            <input type="hidden" name="time" id="chart-day-time" />
             <input type="hidden" name="chart" id="chart-day-chart" />
           </form>
           <div class="biwheel-row chart">
@@ -88,8 +89,9 @@ const peopleRight: FilterGroup[] = [
                 x-show="person"
               >
                 <h2 x-text="person ? person.name : ''"></h2>
-                <p x-text="person ? person.date + ' · ' + person.time + ' · ' + person.place : ''"></p>
+                <p x-text="person ? person.date + ' · ' + person.time + ' · ' + person.place + (person.tz ? ' · ' + person.tz : '') + (person.lat != null && person.lon != null ? ' · ' + person.lat.toFixed(4) + ', ' + person.lon.toFixed(4) : '') : ''"></p>
               </header>
+              <p class="biwheel-caption">Inner: natal chart · Outer: selected date</p>
               <div id="biwheel-figure" class="biwheel-figure"></div>
             <div class="natal-data">
               <table>
@@ -233,7 +235,7 @@ const peopleRight: FilterGroup[] = [
       import 'fullcalendar/skeleton.css';
       import 'fullcalendar/themes/monarch/theme.css';
       import 'fullcalendar/themes/monarch/palettes/purple.css';
-      import { getDate, subscribeToDate } from '../scripts/date-channels';
+      import { getDate, setDate, subscribeToDate } from '../scripts/date-channels';
       import { formatDegree } from '../lib/format';
       import { setChart } from '../lib/chart-state';
       import { registerFilterStores } from '../scripts/filter-stores';
@@ -253,8 +255,10 @@ const peopleRight: FilterGroup[] = [
       const message = document.querySelector<HTMLElement>('#form-message')!;
       const tabs = Array.from(document.querySelectorAll<HTMLButtonElement>('.result-tabs [role="tab"]'));
       const chartDayDate = document.querySelector<HTMLInputElement>('#chart-day-date')!;
+      const chartDayTime = document.querySelector<HTMLInputElement>('#chart-day-time')!;
       const chartDayChart = document.querySelector<HTMLInputElement>('#chart-day-chart')!;
       let calendarDate = getDate('biwheel') ?? new Date().toISOString().slice(0, 10);
+      let chartTime = '12:00';
 
       registerFilterStores();
       registerPeopleStore();
@@ -367,7 +371,7 @@ const peopleRight: FilterGroup[] = [
         fillRows('planets-data', Object.entries(chart.planets).map(([name, p]) => [name, p.sign, formatDegree(p.deg), String(p.house), p.retro ? 'Yes' : '']));
         fillRows('angles-data', (['ASC', 'DS', 'MC', 'IC'] as const).map((name) => [name, ...signOf(chart.angles[name])]));
         document.getElementById('houses-caption')!.textContent = `House cusps (${chart.house_system})`;
-        fillRows('houses-data', chart.houses.map((cusp, index) => [String(index + 1), ...signOf(cusp)]));
+        fillRows('houses-data', chart.houses.map((cusp, index) => [String(index + 1), ...signOf(cusp)]).reverse());
         fillRows('aspects-data', chart.aspects.map((a) => [`${a.p1} – ${a.p2}`, `${a.glyph} ${a.aspect}`, formatDegree(Math.abs(a.off))]));
         fillRows('moon-sect-data', [['Moon phase', `${chart.moon_phase.name} (${formatDegree(chart.moon_phase.angle)})`], ['Sect', chart.sect]]);
       }
@@ -377,6 +381,7 @@ const peopleRight: FilterGroup[] = [
       function requestChartDay() {
         if (!chartDayChart.value) return;
         chartDayDate.value = calendarDate;
+        chartDayTime.value = chartTime;
         document.body.dispatchEvent(new Event('chart-day-changed'));
       }
 
@@ -389,6 +394,24 @@ const peopleRight: FilterGroup[] = [
         calendarDate = date;
         requestChartDay();
       });
+
+      const biwheelFigure = document.querySelector<HTMLElement>('#biwheel-figure');
+      biwheelFigure?.addEventListener('wheel', (event) => {
+        event.preventDefault();
+        const stepMinutes = 15;
+        const [hh, mm] = chartTime.split(':').map(Number);
+        let total = hh * 60 + mm + (event.deltaY > 0 ? stepMinutes : -stepMinutes);
+        let dayShift = 0;
+        while (total < 0) { total += 1440; dayShift -= 1; }
+        while (total >= 1440) { total -= 1440; dayShift += 1; }
+        chartTime = `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+        if (dayShift !== 0) {
+          const next = new Date(Date.parse(`${calendarDate}T00:00:00Z`) + dayShift * 86400000);
+          calendarDate = next.toISOString().slice(0, 10);
+          setDate('biwheel', calendarDate);
+        }
+        requestChartDay();
+      }, { passive: false });
 
       document.body.addEventListener('htmx:responseError', (event) => {
         const { xhr } = (event as CustomEvent<{ xhr: XMLHttpRequest }>).detail;
@@ -548,7 +571,7 @@ const peopleRight: FilterGroup[] = [
       });
       document.querySelector('#add-person-cancel')!.addEventListener('click', () => personDialog.close());
 
-      personForm.addEventListener('submit', (event) => {
+      personForm.addEventListener('submit', async (event) => {
         event.preventDefault();
         personError.textContent = '';
         const name = personName.value.trim();
@@ -560,10 +583,26 @@ const peopleRight: FilterGroup[] = [
         }
         const label = (personCity.options[cityId] as { label?: string } | undefined)?.label ?? '';
         const place = label.split(',')[0].trim() || label;
+        let tz: string | undefined;
+        let lat: number | undefined;
+        let lon: number | undefined;
+        try {
+          const cityResponse = await fetch(`/api/cities?id=${encodeURIComponent(cityId)}`);
+          if (cityResponse.ok) {
+            const city = await cityResponse.json();
+            if (city) {
+              tz = city.timezone;
+              lat = city.latitude;
+              lon = city.longitude;
+            }
+          }
+        } catch (error) {
+          console.error('Unable to load city details:', error);
+        }
         const store = Alpine.store('peopleList') as PeopleListStore;
         const failure = personEditingName
-          ? store.update(personEditingName, { name, date, time, place, cityId })
-          : store.add({ name, date, time, place, cityId });
+          ? store.update(personEditingName, { name, date, time, place, cityId, tz, lat, lon })
+          : store.add({ name, date, time, place, cityId, tz, lat, lon });
         if (failure) {
           personError.textContent = failure;
           return;
