@@ -9,7 +9,7 @@ services:
       - mop_proxy
       - mop_internal
     ports:
-      - "8091:8080"
+      - "127.0.0.1:8091:8080"
     volumes:
       - ./hugewitch-astro/pb_data:/pb/pb_data
     healthcheck:
@@ -27,12 +27,16 @@ services:
     networks:
       - mop_internal
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     environment:
       STARLUCK_ALLOWED_HOSTS: '["astro","starluck","localhost","127.0.0.1"]'
       STARLUCK_CORS_ORIGINS: '["http://localhost:4321"]'
+    volumes:
+      - ./data/ephe:/app/ephe:ro
 
   grimoire:
+    # Deploy artifact only. Local dev runs the app on the host (`just dev`).
+    profiles: ["prod"]
     build:
       context: ./hugewitch-astro
       dockerfile: Dockerfile
@@ -44,10 +48,9 @@ services:
       - mop_proxy
       - mop_internal
     ports:
-      - "4321:4321"
+      - "127.0.0.1:4321:4321"
     environment:
       PB_INTERNAL_URL: "http://grimoire_pb:8080"
-      PUBLIC_PB_URL: "https://grimoire.madeofpeople.org"
       STARLUCK_API_URL: "http://starluck:8000/api/v1"
     volumes:
       - ./hugewitch-astro/data:/app/data:ro

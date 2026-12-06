@@ -5,6 +5,12 @@ export default defineConfig({
   output: 'server',
   adapter: node({ mode: 'standalone' }),
   server: {
+    host: '127.0.0.1',
     allowedHosts: ['grimoire.madeofpeople.org', 'grimoire.hugewitch.com']
+  },
+  vite: {
+    server: {
+      strictPort: true
+    }
   }
 });

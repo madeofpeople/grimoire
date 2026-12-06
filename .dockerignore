@@ -1,0 +1,8 @@
+.git
+.gitignore
+.notes
+.kilo
+.astro
+vendor
+data
+hugewitch-astro
