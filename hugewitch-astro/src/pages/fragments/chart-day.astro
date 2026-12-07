@@ -1,7 +1,8 @@
 ---
-// htmx fragment: POST { chart (JSON), date } -> the biwheel figure for that
-// date, plus an out-of-band swap for the #day-panel (moon phase + transits).
-// The outer wheel samples the sky at 12:00 local time at the birth location.
+// htmx fragment: POST { chart (JSON), date, time } -> the astrochart biwheel
+// payload for that date, plus an out-of-band swap for the #day-panel (moon
+// phase + transits). The outer wheel samples the sky at the selected local
+// time (12:00 by default) at the birth location.
 import { formatDegree } from '../../lib/format';
 import { postStarluck } from '../../lib/starluck';
 
@@ -20,7 +21,7 @@ const SYMBOLS: Record<string, string> = {
   Saturn: '♄', Uranus: '♅', Neptune: '♆', Pluto: '♇', TrueNode: '☊',
   Chiron: '⚷', PartOfFortune: '⊕',
 };
-let svg = '';
+let payload = '';
 let moonPhase = { name: '', angle: 0 };
 let hits: Hit[] = [];
 
@@ -57,17 +58,6 @@ try {
   const outerChart = await outer.json();
   moonPhase = outerChart.moon_phase;
 
-  const biwheel = await postStarluck('biwheel', {
-    inner_chart: chart,
-    outer_chart: outerChart,
-    label_inner: 'Natal',
-    label_outer: date,
-  });
-  if (!biwheel.ok) throw new Error(`Biwheel rendering failed (API HTTP ${biwheel.status}).`);
-  const result = await biwheel.json();
-  if (typeof result.svg_content !== 'string') throw new Error('Invalid SVG response from Starluck API');
-  svg = result.svg_content;
-
   const forecast = await postStarluck('forecast', {
     natal_chart: chart,
     timezone: location.tz,
@@ -85,15 +75,22 @@ try {
     seen.add(key);
     return true;
   });
+
+  // The client renders this with astrochart; Starluck stays the data source.
+  payload = JSON.stringify({ natal: chart, transit: outerChart, hits });
 } catch (error) {
   console.error('Unable to build chart-day fragment:', error);
   const message = error instanceof Error ? error.message : 'Unable to generate the biwheel.';
   return new Response(message, { status: 502 });
 }
 ---
-<figure class="biwheel" role="img" aria-label="Biwheel: your natal chart inside, the sky for the calendar date outside">
-  <Fragment set:html={svg} />
-</figure>
+<div
+  id="astrochart-biwheel"
+  class="astrochart-biwheel"
+  role="img"
+  aria-label="Biwheel: your natal chart inside, the sky for the calendar date outside"
+  data-payload={payload}
+></div>
 <div id="day-panel" class="day-panel" hx-swap-oob="true">
   <h3>Moon phase</h3>
   <p>{moonPhase.name} ({formatDegree(moonPhase.angle)})</p>
