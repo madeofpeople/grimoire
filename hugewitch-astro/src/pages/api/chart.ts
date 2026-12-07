@@ -35,15 +35,9 @@ export const POST: APIRoute = async ({ request }) => {
       return Response.json({ error: `Birth chart calculation failed (API HTTP ${natal.status}).` }, { status: 502 });
     }
 
+    // The wheel is drawn client-side by astrochart; callers only need the data.
     const chart = await natal.json();
-    const svg = await postStarluck('svg', { chart_data: chart });
-    if (!svg.ok) {
-      console.error(`Starluck SVG request failed: HTTP ${svg.status}`);
-      return Response.json({ error: `Chart rendering failed (API HTTP ${svg.status}).` }, { status: 502 });
-    }
-    const result = await svg.json();
-    if (typeof result.svg_content !== 'string') throw new Error('Invalid SVG response from Starluck API');
-    return Response.json({ svg: result.svg_content, chart });
+    return Response.json({ chart });
   } catch (error) {
     console.error('Unable to generate chart:', error);
     return Response.json({ error: 'Unable to generate the chart. Check the API and server logs.' }, { status: 500 });
