@@ -1,0 +1,58 @@
+---
+// People bulk edit section: bulk table with per-row add/remove actions.
+// The Alpine data (bulkRow, commit, setDateTime) and createCitySelect/message
+// wiring stay in index.astro's script; this component only renders the HTML.
+---
+<section id="people-bulk" role="tabpanel" aria-labelledby="people-bulk-tab" tabindex="0" hidden>
+  <div class="bulk-people" x-data>
+    <button type="button" class="people-add bulk-add">
+      <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
+      Add person
+    </button>
+    <table class="bulk-table">
+      <thead>
+        <tr>
+          <th scope="col">Name</th>
+          <th scope="col">Birth date and time</th>
+          <th scope="col">Location</th>
+          <th scope="col"><span class="visually-hidden">Actions</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        <template x-for="person in $store.peopleList.people" :key="person.name">
+          <tr x-data="bulkRow(person)">
+            <td>
+              <input type="text" x-model="draft.name" @change="commit()" :aria-label="'Name for ' + original" />
+              <p class="error" x-text="error"></p>
+            </td>
+            <td>
+              <input
+                type="datetime-local"
+                :value="draft.date + 'T' + draft.time"
+                @change="setDateTime($event.target.value)"
+                :aria-label="'Birth date and time for ' + original"
+              />
+            </td>
+            <td>
+              <select :aria-label="'Location for ' + original"><option value="">Search for a city or country</option></select>
+            </td>
+            <td>
+              <button
+                type="button"
+                class="icon-button people-remove"
+                :aria-label="'Remove ' + original"
+                @click="$store.peopleList.remove(original)"
+              >
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
+              </button>
+            </td>
+          </tr>
+        </template>
+      </tbody>
+    </table>
+    <button type="button" class="people-add bulk-add">
+      <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
+      Add person
+    </button>
+  </div>
+</section>

@@ -1,34 +1,14 @@
 ---
-import DateFieldset from '../components/DateFieldset.astro';
-import FilterFieldset from '../components/FilterFieldset.astro';
-import PeopleFieldset from '../components/PeopleFieldset.astro';
-import { majorAspects, minorAspects, natalPoints, transitingPlanets } from '../lib/transit-config';
+import ChartTabs from '../components/chart-tabs/chart-tabs.astro';
+import AddPersonDialog from '../components/AddPersonDialog.astro';
+import Header from '../components/Header.astro';
+import BiwheelChart from '../components/biwheel-chart/biwheel-chart.astro';
+import Transits from '../components/Transits.astro';
+import PeopleBulk from '../components/PeopleBulk.astro';
+import PeopleView from '../components/PeopleView.astro';
+import Footer from '../components/Footer.astro';
 
-interface FilterGroup {
-  store: string;
-  group: string;
-  legend: string;
-  names: string[];
-  dots: boolean;
-}
-
-const transitLeft: FilterGroup[] = [
-  { store: 'transitFilters', group: 'transit', legend: 'Transiting planets', names: transitingPlanets.map((item) => item.name), dots: false },
-  { store: 'transitFilters', group: 'natal', legend: 'Natal points', names: natalPoints.map((item) => item.name), dots: false },
-];
-const transitRight: FilterGroup[] = [
-  { store: 'transitFilters', group: 'motion', legend: 'Motion', names: ['Direct', 'Retrograde'], dots: false },
-  { store: 'transitFilters', group: 'aspect', legend: 'Major aspects', names: majorAspects.map((item) => item.name), dots: true },
-  { store: 'transitFilters', group: 'aspect', legend: 'Minor aspects', names: minorAspects.map((item) => item.name), dots: true },
-];
-const peopleNatal: FilterGroup[] = [
-  { store: 'peopleFilters', group: 'natal', legend: 'Natal points', names: natalPoints.map((item) => item.name), dots: false },
-];
-const peopleRight: FilterGroup[] = [
-  { store: 'peopleFilters', group: 'motion', legend: 'Motion', names: ['Direct', 'Retrograde'], dots: false },
-  { store: 'peopleFilters', group: 'aspect', legend: 'Major aspects', names: majorAspects.map((item) => item.name), dots: false },
-  { store: 'peopleFilters', group: 'aspect', legend: 'Minor aspects', names: minorAspects.map((item) => item.name), dots: false },
-];
+let activeTab = 'chart-tab';
 ---
 
 <!doctype html>
@@ -49,569 +29,693 @@ const peopleRight: FilterGroup[] = [
   </feMerge>
 </filter>
     <main>
-      <header>
-        <p class="session-row"><span id="user-email"></span><button type="button" id="logout-button">Log out</button></p>
-      </header>
+      <Header />
 
       <p id="form-message" class="error" role="alert"></p>
 
       <section id="results" class="results">
-        <div class="result-tabs" role="tablist" aria-label="Results">
-          <button type="button" role="tab" id="chart-tab" aria-controls="chart" aria-selected="true">Biwheel Chart</button>
-          <button type="button" role="tab" id="people-tab" aria-controls="people" aria-selected="false" tabindex="-1">People</button>
-          <button type="button" role="tab" id="transits-tab" aria-controls="transits" aria-selected="false" tabindex="-1">Transits Explorer</button>
-          <button type="button" role="tab" id="people-bulk-tab" aria-controls="people-bulk" aria-selected="false" tabindex="-1">People Bulk edit</button>
-        </div>
+        <ChartTabs
+          tabs={[
+            { id: 'chart-tab', label: 'Biwheel Chart' },
+            { id: 'people-tab', label: 'People' },
+            { id: 'transits-tab', label: 'Transits Explorer' },
+            { id: 'people-bulk-tab', label: 'People Bulk edit' },
+          ]}
+          activeTab={activeTab}
+        />
         <section id="chart" class="chart" role="tabpanel" aria-labelledby="chart-tab" tabindex="0" aria-live="polite">
           <form
             id="chart-day"
             hidden
-            hx-post="/fragments/chart-day"
-            hx-trigger="chart-day-changed from:body"
-            hx-target="#biwheel-figure"
-            hx-swap="innerHTML"
           >
             <input type="hidden" name="date" id="chart-day-date" />
             <input type="hidden" name="time" id="chart-day-time" />
             <input type="hidden" name="chart" id="chart-day-chart" />
           </form>
-          <div class="biwheel-row chart">
-            <aside class="biwheel-side sidebar-left">
-              <DateFieldset legend="Biwheel date" channel="biwheel" label="Biwheel date" />
-              <div class="transit-filters chart-people" x-data>
-                <PeopleFieldset mode="radio" />
-              </div>
-            </aside>
-            <main class="biwheel-main main">
-              <header
-                class="chart-person-header"
-                x-data="{ get person() { return this.$store.peopleList.people.find((p) => p.name === this.$store.chartPerson.name) } }"
-                x-show="person"
-              >
-                <h2 x-text="person ? person.name : ''"></h2>
-                <p x-text="person ? person.date + ' · ' + person.time + ' · ' + person.place + (person.tz ? ' · ' + person.tz : '') + (person.lat != null && person.lon != null ? ' · ' + person.lat.toFixed(4) + ', ' + person.lon.toFixed(4) : '') : ''"></p>
-              </header>
-              <p class="biwheel-caption">Inner: natal chart · Outer: selected date</p>
-              <div id="biwheel-figure" class="biwheel-figure"></div>
-            <div class="natal-data">
-              <table>
-                <caption>Planets</caption>
-                <thead><tr><th scope="col">Planet</th><th scope="col">Sign</th><th scope="col">Degree</th><th scope="col">House</th><th scope="col">Retrograde</th></tr></thead>
-                <tbody id="planets-data"></tbody>
-              </table>
-              <table>
-                <caption>Angles</caption>
-                <thead><tr><th scope="col">Angle</th><th scope="col">Sign</th><th scope="col">Degree</th></tr></thead>
-                <tbody id="angles-data"></tbody>
-              </table>
-              <table>
-                <caption id="houses-caption">House cusps</caption>
-                <thead><tr><th scope="col">House</th><th scope="col">Sign</th><th scope="col">Degree</th></tr></thead>
-                <tbody id="houses-data"></tbody>
-              </table>
-              <table>
-                <caption>Aspects</caption>
-                <thead><tr><th scope="col">Planets</th><th scope="col">Aspect</th><th scope="col">Orb</th></tr></thead>
-                <tbody id="aspects-data"></tbody>
-              </table>
-              <table>
-                <caption>Moon phase &amp; sect</caption>
-                <tbody id="moon-sect-data"></tbody>
-              </table>
-            </div>
-            </main>
-            <div id="day-panel" class="day-panel"></div>
-          </div>
+          <BiwheelChart />
         </section>
-        <section id="transits" role="tabpanel" aria-labelledby="transits-tab" tabindex="0" hidden>
-          <div class="transits-layout explorer">
-            <aside class="transit-filters sidebar-left" aria-label="Transit bodies" x-data>
-              <DateFieldset legend="Natal" channel="explorerNatal" label="Natal date" cityId="explorer-city" cityErrorId="explorer-error" />
-              {transitLeft.map((filterGroup) => <FilterFieldset {...filterGroup} />)}
-            </aside>
-            <div class="transits-calendar">
-              <p id="transits-error" class="error" role="alert"></p>
-              <div id="transits-calendar"></div>
-            </div>
-            <aside class="transit-filters sidebar-right" aria-label="Aspects" x-data>
-              {transitRight.map((filterGroup) => <FilterFieldset {...filterGroup} />)}
-            </aside>
-          </div>
-        </section>
-        <section id="people" role="tabpanel" aria-labelledby="people-tab" tabindex="0" hidden>
-          <div class="transits-layout people">
-            <aside class="transit-filters sidebar-left" aria-label="People and natal points" x-data>
-              <DateFieldset legend="Calendar date" channel="peopleView" label="Calendar date" />
-              <PeopleFieldset mode="checkbox" />
-              {peopleNatal.map((filterGroup) => <FilterFieldset {...filterGroup} />)}
-            </aside>
-            <div class="transits-calendar">
-              <div id="people-errors"></div>
-              <div id="people-calendar"></div>
-            </div>
-            <aside class="transit-filters sidebar-right" aria-label="Aspects" x-data>
-              {peopleRight.map((filterGroup) => <FilterFieldset {...filterGroup} />)}
-            </aside>
-          </div>
-        </section>
-        <section id="people-bulk" role="tabpanel" aria-labelledby="people-bulk-tab" tabindex="0" hidden>
-          <div class="bulk-people" x-data>
-            <button type="button" class="people-add bulk-add">
-              <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
-              Add person
-            </button>
-            <table class="bulk-table">
-              <thead>
-                <tr>
-                  <th scope="col">Name</th>
-                  <th scope="col">Birth date and time</th>
-                  <th scope="col">Location</th>
-                  <th scope="col"><span class="visually-hidden">Actions</span></th>
-                </tr>
-              </thead>
-              <tbody>
-                <template x-for="person in $store.peopleList.people" :key="person.name">
-                  <tr x-data="bulkRow(person)">
-                    <td>
-                      <input type="text" x-model="draft.name" @change="commit()" :aria-label="'Name for ' + original" />
-                      <p class="error" x-text="error"></p>
-                    </td>
-                    <td>
-                      <input
-                        type="datetime-local"
-                        :value="draft.date + 'T' + draft.time"
-                        @change="setDateTime($event.target.value)"
-                        :aria-label="'Birth date and time for ' + original"
-                      />
-                    </td>
-                    <td>
-                      <select :aria-label="'Location for ' + original"><option value="">Search for a city or country</option></select>
-                    </td>
-                    <td>
-                      <button
-                        type="button"
-                        class="icon-button people-remove"
-                        :aria-label="'Remove ' + original"
-                        @click="$store.peopleList.remove(original)"
-                      >
-                        <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
-                      </button>
-                    </td>
-                  </tr>
-                </template>
-              </tbody>
-            </table>
-            <button type="button" class="people-add bulk-add">
-              <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
-              Add person
-            </button>
-          </div>
-        </section>
+        <Transits />
+        <PeopleView />
+        <PeopleBulk />
       </section>
-      <dialog id="add-person-dialog" aria-labelledby="add-person-title">
-        <form id="add-person-form" class="person-form" novalidate>
-          <h2 id="add-person-title">Add person</h2>
-          <label for="person-name">Name</label>
-          <input id="person-name" type="text" required />
-          <label for="person-datetime">Birth date and time</label>
-          <input id="person-datetime" type="datetime-local" required />
-          <label for="person-city">Birth city</label>
-          <select id="person-city"><option value="">Search for a city or country</option></select>
-          <p id="person-error" class="error" role="alert"></p>
-          <div class="dialog-actions">
-            <button type="button" id="add-person-cancel">Cancel</button>
-            <button type="submit">Add</button>
-          </div>
-        </form>
-      </dialog>
-      <footer>City data by <a href="https://www.geonames.org/">GeoNames</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></footer>
+      <AddPersonDialog />
+      <Footer />
     </main>
-    <script>
-      import TomSelect from 'tom-select';
-      import { pb, logout, storageKey } from '../lib/pb';
-      import 'tom-select/dist/css/tom-select.css';
-      import 'htmx.org';
-      import Alpine from 'alpinejs';
-      import 'fullcalendar/skeleton.css';
-      import 'fullcalendar/themes/monarch/theme.css';
-      import 'fullcalendar/themes/monarch/palettes/purple.css';
-      import { getDate, setDate, subscribeToDate } from '../scripts/date-channels';
-      import { formatDegree } from '../lib/format';
-      import { setChart } from '../lib/chart-state';
-      import { registerFilterStores } from '../scripts/filter-stores';
-      import { registerPeopleStore, type PeopleListStore } from '../scripts/people-store';
-      import { registerChartPerson } from '../scripts/chart-person';
-      import { restoreSelections } from '../scripts/selection-persistence';
-      import { initUrlState } from '../scripts/url-state';
-      import { registerMiniCalendar } from '../scripts/mini-calendar';
-      import { initPeopleCalendar } from '../scripts/people-calendar';
-      import { initTransitsCalendar } from '../scripts/transits-calendar';
-      import '../styles/index.scss';
-
-      if (!pb.authStore.isValid) window.location.replace('/login');
-      document.querySelector<HTMLElement>('#user-email')!.textContent = pb.authStore.record?.email ?? '';
-      document.querySelector<HTMLButtonElement>('#logout-button')!.addEventListener('click', logout);
-
-      const message = document.querySelector<HTMLElement>('#form-message')!;
-      const tabs = Array.from(document.querySelectorAll<HTMLButtonElement>('.result-tabs [role="tab"]'));
-      const chartDayDate = document.querySelector<HTMLInputElement>('#chart-day-date')!;
-      const chartDayTime = document.querySelector<HTMLInputElement>('#chart-day-time')!;
-      const chartDayChart = document.querySelector<HTMLInputElement>('#chart-day-chart')!;
-      let calendarDate = getDate('biwheel') ?? new Date().toISOString().slice(0, 10);
-      let chartTime = '12:00';
-
-      registerFilterStores();
-      registerPeopleStore();
-      restoreSelections();
-      registerChartPerson((chartJson) => {
-        message.textContent = '';
-        chartDayChart.value = chartJson;
-        renderNatalData(JSON.parse(chartJson));
-        requestChartDay();
-      }, (failure) => {
-        message.textContent = failure;
-      });
-      registerMiniCalendar();
-
-      // People Bulk edit rows: fields auto-save through the people store.
-      Alpine.data('bulkRow', (person: { name: string; date: string; time: string; place: string; cityId: string }) => ({
-        original: person.name,
-        draft: { ...person },
-        error: '',
-
-        init() {
-          const select = this.$el.querySelector('select') as HTMLSelectElement;
-          const city = createCitySelect(select, message);
-          city.addOption({ id: person.cityId, label: person.place });
-          city.setValue(person.cityId, true);
-          city.on('change', () => {
-            const cityId = String(city.getValue());
-            if (!cityId || cityId === this.draft.cityId) return;
-            const label = (city.options[cityId] as { label?: string } | undefined)?.label ?? '';
-            this.draft.cityId = cityId;
-            this.draft.place = label.split(',')[0].trim() || label;
-            this.commit();
-          });
-        },
-
-        setDateTime(value: string) {
-          const [date, time] = value.split('T');
-          if (!date || !time) return;
-          this.draft.date = date;
-          this.draft.time = time;
-          this.commit();
-        },
-
-        commit() {
-          const name = this.draft.name.trim();
-          if (!name) {
-            this.error = 'Name is required.';
-            return;
-          }
-          const failure = (Alpine.store('peopleList') as PeopleListStore).update(this.original, {
-            name, date: this.draft.date, time: this.draft.time, place: this.draft.place, cityId: this.draft.cityId,
-          });
-          if (failure) {
-            this.error = failure;
-            return;
-          }
-          this.error = '';
-          this.original = name;
-        },
-      }));
-
-      Alpine.start();
-
-      initPeopleCalendar(
-        document.querySelector<HTMLElement>('#people-calendar')!,
-        document.querySelector<HTMLElement>('#people-errors')!,
-      );
-
-      let transitsCalendarReady = false;
-      function ensureTransitsCalendar() {
-        if (transitsCalendarReady) return;
-        transitsCalendarReady = true;
-        initTransitsCalendar(
-          document.querySelector<HTMLElement>('#transits-calendar')!,
-          document.querySelector<HTMLElement>('#transits-error')!,
-        );
-      }
-
-      type NatalChart = {
-        angles: Record<'ASC' | 'DS' | 'MC' | 'IC', number>;
-        houses: number[];
-        house_system: string;
-        planets: Record<string, { sign: string; deg: number; house: number; retro: boolean }>;
-        aspects: { p1: string; p2: string; aspect: string; glyph: string; off: number }[];
-        moon_phase: { name: string; angle: number };
-        sect: string;
-      };
-
-      const SIGNS = ['Aries', 'Taurus', 'Gemini', 'Cancer', 'Leo', 'Virgo', 'Libra', 'Scorpio', 'Sagittarius', 'Capricorn', 'Aquarius', 'Pisces'];
-
-      function signOf(longitude: number): [string, string] {
-        const lon = ((longitude % 360) + 360) % 360;
-        return [SIGNS[Math.floor(lon / 30)], formatDegree(lon % 30)];
-      }
-
-      function fillRows(id: string, rows: string[][]) {
-        document.getElementById(id)!.replaceChildren(...rows.map((cells) => {
-          const row = document.createElement('tr');
-          cells.forEach((text, index) => {
-            const cell = document.createElement(index === 0 ? 'th' : 'td');
-            if (index === 0) cell.scope = 'row';
-            cell.textContent = text;
-            row.append(cell);
-          });
-          return row;
-        }));
-      }
-
-      function renderNatalData(chart: NatalChart) {
-        fillRows('planets-data', Object.entries(chart.planets).map(([name, p]) => [name, p.sign, formatDegree(p.deg), String(p.house), p.retro ? 'Yes' : '']));
-        fillRows('angles-data', (['ASC', 'DS', 'MC', 'IC'] as const).map((name) => [name, ...signOf(chart.angles[name])]));
-        document.getElementById('houses-caption')!.textContent = `House cusps (${chart.house_system})`;
-        fillRows('houses-data', chart.houses.map((cusp, index) => [String(index + 1), ...signOf(cusp)]).reverse());
-        fillRows('aspects-data', chart.aspects.map((a) => [`${a.p1} – ${a.p2}`, `${a.glyph} ${a.aspect}`, formatDegree(Math.abs(a.off))]));
-        fillRows('moon-sect-data', [['Moon phase', `${chart.moon_phase.name} (${formatDegree(chart.moon_phase.angle)})`], ['Sect', chart.sect]]);
-      }
-
-      // The biwheel + day panel load over htmx whenever this event fires; the
-      // hidden #chart-day form carries the chart JSON and selected date.
-      function requestChartDay() {
-        if (!chartDayChart.value) return;
-        chartDayDate.value = calendarDate;
-        chartDayTime.value = chartTime;
-        document.body.dispatchEvent(new Event('chart-day-changed'));
-      }
-
-      // If the first chart fetch resolves before htmx has processed the page,
-      // the dispatched event is missed; re-request once htmx is ready.
-      document.body.addEventListener('htmx:load', () => requestChartDay(), { once: true });
-
-      subscribeToDate('biwheel', (date) => {
-        if (date === calendarDate) return;
-        calendarDate = date;
-        requestChartDay();
-      });
-
-      const biwheelFigure = document.querySelector<HTMLElement>('#biwheel-figure');
-      biwheelFigure?.addEventListener('wheel', (event) => {
-        event.preventDefault();
-        const stepMinutes = 15;
-        const [hh, mm] = chartTime.split(':').map(Number);
-        let total = hh * 60 + mm + (event.deltaY > 0 ? stepMinutes : -stepMinutes);
-        let dayShift = 0;
-        while (total < 0) { total += 1440; dayShift -= 1; }
-        while (total >= 1440) { total -= 1440; dayShift += 1; }
-        chartTime = `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
-        if (dayShift !== 0) {
-          const next = new Date(Date.parse(`${calendarDate}T00:00:00Z`) + dayShift * 86400000);
-          calendarDate = next.toISOString().slice(0, 10);
-          setDate('biwheel', calendarDate);
-        }
-        requestChartDay();
-      }, { passive: false });
-
-      document.body.addEventListener('htmx:responseError', (event) => {
-        const { xhr } = (event as CustomEvent<{ xhr: XMLHttpRequest }>).detail;
-        message.textContent = xhr.responseText || `Biwheel request failed (HTTP ${xhr.status}).`;
-      });
-      document.body.addEventListener('htmx:sendError', () => {
-        message.textContent = 'Biwheel request failed: network error.';
-      });
-
-      function selectTab(selected: HTMLButtonElement) {
-        tabs.forEach((tab) => {
-          const active = tab === selected;
-          tab.setAttribute('aria-selected', String(active));
-          tab.tabIndex = active ? 0 : -1;
-          document.getElementById(tab.getAttribute('aria-controls')!)!.hidden = !active;
-        });
-        if (selected.id === 'transits-tab') ensureTransitsCalendar();
-        try {
-          localStorage.setItem(storageKey('tab'), selected.id);
-        } catch (error) {
-          console.error('Unable to save the active tab:', error);
-        }
-      }
-
-      // Restore the tab that was open on the last visit.
-      const urlTab = new URLSearchParams(window.location.search).get('tab');
-      if (!urlTab) {
-        const savedTab = tabs.find((tab) => tab.id === localStorage.getItem(storageKey('tab')));
-        if (savedTab) selectTab(savedTab);
-      }
-
-      tabs.forEach((tab) => {
-        tab.addEventListener('click', () => selectTab(tab));
-        tab.addEventListener('keydown', (event) => {
-          const visible = tabs.filter((item) => !item.hidden);
-          const index = visible.indexOf(tab);
-          let next: number;
-          if (event.key === 'ArrowRight') next = (index + 1) % visible.length;
-          else if (event.key === 'ArrowLeft') next = (index + visible.length - 1) % visible.length;
-          else if (event.key === 'Home') next = 0;
-          else if (event.key === 'End') next = visible.length - 1;
-          else return;
-          event.preventDefault();
-          selectTab(visible[next]);
-          visible[next].focus();
-        });
-      });
-
-      initUrlState();
-
-      function createCitySelect(selector: string | HTMLSelectElement, errorTarget: HTMLElement) {
-        let request: AbortController | undefined;
-        const select: TomSelect = new TomSelect(selector, {
-          valueField: 'id',
-          labelField: 'label',
-          searchField: [],
-          maxOptions: 50,
-          loadThrottle: 300,
-          shouldLoad: (query: string) => query.trim().length >= 2,
-          load: (query: string, callback: (results?: { id: string; label: string }[]) => void) => {
-            request?.abort();
-            const currentRequest = new AbortController();
-            request = currentRequest;
-            fetch(`/api/cities?q=${encodeURIComponent(query)}`, { signal: currentRequest.signal })
-              .then(async (response) => {
-                if (!response.ok) throw new Error('City search is unavailable. Check the server setup.');
-                return response.json();
-              })
-              .then((results) => {
-                if (request !== currentRequest) return callback();
-                errorTarget.textContent = '';
-                select.clearOptions();
-                callback(results);
-              })
-              .catch((error: unknown) => {
-                if (currentRequest.signal.aborted) return callback();
-                errorTarget.textContent = error instanceof Error ? error.message : 'City search failed.';
-                callback();
-              });
-          },
-        });
-        return select;
-      }
-
-      // Transits Explorer natal inputs: date (channel, wheel-debounced) + city.
-      // The chart is sampled at 12:00 local time on the picked date.
-      const explorerError = document.querySelector<HTMLElement>('#explorer-error')!;
-      const explorerCity = createCitySelect('#explorer-city', explorerError);
-      let explorerDate = getDate('explorerNatal');
-      let explorerRequest: AbortController | undefined;
-
-      async function fetchExplorerNatal() {
-        const cityId = String(explorerCity.getValue());
-        if (!cityId || !explorerDate) return;
-        explorerRequest?.abort();
-        const current = new AbortController();
-        explorerRequest = current;
-        explorerError.textContent = '';
-        try {
-          const response = await fetch('/api/chart', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ date: explorerDate, time: '12:00', cityId }),
-            signal: current.signal,
-          });
-          const result = await response.json();
-          if (!response.ok) throw new Error(result.error || 'Unable to load the chart.');
-          setChart(result.chart);
-        } catch (error) {
-          if (current.signal.aborted) return;
-          explorerError.textContent = error instanceof Error ? error.message : 'Unable to load the chart.';
-        }
-      }
-
-      subscribeToDate('explorerNatal', (date) => {
-        if (date === explorerDate) return;
-        explorerDate = date;
-        fetchExplorerNatal();
-      });
-      explorerCity.on('change', () => void fetchExplorerNatal());
-
-      // Add-person dialog
-      const personDialog = document.querySelector<HTMLDialogElement>('#add-person-dialog')!;
-      const personForm = document.querySelector<HTMLFormElement>('#add-person-form')!;
-      const personName = document.querySelector<HTMLInputElement>('#person-name')!;
-      const personDateTime = document.querySelector<HTMLInputElement>('#person-datetime')!;
-      const personError = document.querySelector<HTMLElement>('#person-error')!;
-      const personCity = createCitySelect('#person-city', personError);
-
-      const personTitle = document.querySelector<HTMLElement>('#add-person-title')!;
-      const personSubmit = personForm.querySelector<HTMLButtonElement>('button[type=submit]')!;
-      let personEditingName: string | null = null;
-
-      function openPersonDialog(person?: { name: string; date: string; time: string; place: string; cityId: string }) {
-        personError.textContent = '';
-        personForm.reset();
-        personCity.clear(true);
-        if (person) {
-          personEditingName = person.name;
-          personTitle.textContent = 'Edit person';
-          personSubmit.textContent = 'Save';
-          personName.value = person.name;
-          personDateTime.value = `${person.date}T${person.time}`;
-          personCity.addOption({ id: person.cityId, label: person.place });
-          personCity.setValue(person.cityId, true);
-        } else {
-          personEditingName = null;
-          personTitle.textContent = 'Add person';
-          personSubmit.textContent = 'Add';
-        }
-        personDialog.showModal();
-      }
-
-      document.querySelectorAll('.people-add').forEach((button) => button.addEventListener('click', () => openPersonDialog()));
-      document.body.addEventListener('open-person-editor', (event) => {
-        openPersonDialog((event as CustomEvent<{ name: string; date: string; time: string; place: string; cityId: string }>).detail);
-      });
-      document.querySelector('#add-person-cancel')!.addEventListener('click', () => personDialog.close());
-
-      personForm.addEventListener('submit', async (event) => {
-        event.preventDefault();
-        personError.textContent = '';
-        const name = personName.value.trim();
-        const [date, time] = personDateTime.value.split('T');
-        const cityId = String(personCity.getValue());
-        if (!name || !date || !time || !cityId) {
-          personError.textContent = 'Please fill in a name, birth date and time, and city.';
-          return;
-        }
-        const label = (personCity.options[cityId] as { label?: string } | undefined)?.label ?? '';
-        const place = label.split(',')[0].trim() || label;
-        let tz: string | undefined;
-        let lat: number | undefined;
-        let lon: number | undefined;
-        try {
-          const cityResponse = await fetch(`/api/cities?id=${encodeURIComponent(cityId)}`);
-          if (cityResponse.ok) {
-            const city = await cityResponse.json();
-            if (city) {
-              tz = city.timezone;
-              lat = city.latitude;
-              lon = city.longitude;
-            }
-          }
-        } catch (error) {
-          console.error('Unable to load city details:', error);
-        }
-        const store = Alpine.store('peopleList') as PeopleListStore;
-        const failure = personEditingName
-          ? store.update(personEditingName, { name, date, time, place, cityId, tz, lat, lon })
-          : store.add({ name, date, time, place, cityId, tz, lat, lon });
-        if (failure) {
-          personError.textContent = failure;
-          return;
-        }
-        personForm.reset();
-        personCity.clear();
-        personDialog.close();
-      });
-
-    </script>
+    <script is:inline src="/vendor/astrochart.js"></script>
   </body>
 </html>
+
+<script>
+  import TomSelect from 'tom-select';
+  import { pb, logout, storageKey } from '../lib/pb';
+  import 'tom-select/dist/css/tom-select.css';
+  import 'htmx.org';
+  import Alpine from 'alpinejs';
+  import 'fullcalendar/skeleton.css';
+  import 'fullcalendar/themes/monarch/theme.css';
+  import 'fullcalendar/themes/monarch/palettes/purple.css';
+  import { getDate, setDate, subscribeToDate } from '../scripts/date-channels';
+  import { formatDegree } from '../lib/format';
+  import { setChart } from '../lib/chart-state';
+  import { registerFilterStores } from '../scripts/filter-stores';
+  import { registerPeopleStore, type PeopleListStore } from '../scripts/people-store';
+  import { registerChartPerson } from '../scripts/chart-person';
+  import { restoreSelections } from '../scripts/selection-persistence';
+  import { initUrlState } from '../scripts/url-state';
+  import { registerMiniCalendar } from '../scripts/mini-calendar';
+  import { initPeopleCalendar } from '../scripts/people-calendar';
+  import { initTransitsCalendar } from '../scripts/transits-calendar';
+  import '../styles/index.scss';
+  import { postStarluck } from '../lib/starluck';
+
+  if (!pb.authStore.isValid) window.location.replace('/login');
+  document.querySelector<HTMLElement>('#user-email')!.textContent = pb.authStore.record?.email ?? '';
+  document.querySelector<HTMLButtonElement>('#logout-button')!.addEventListener('click', logout);
+
+  const message = document.querySelector<HTMLElement>('#form-message')!;
+  const chartDayDate = document.querySelector<HTMLInputElement>('#chart-day-date')!;
+  const chartDayTime = document.querySelector<HTMLInputElement>('#chart-day-time')!;
+  const chartDayChart = document.querySelector<HTMLInputElement>('#chart-day-chart')!;
+  let calendarDate = getDate('biwheel') ?? new Date().toISOString().slice(0, 10);
+  let activeTab = new URLSearchParams(window.location.search).get('tab') ?? localStorage.getItem(storageKey('tab')) ?? 'chart-tab';
+  let chartTime = '12:00';
+
+  registerFilterStores();
+  registerPeopleStore();
+  restoreSelections();
+  registerChartPerson((chartJson) => {
+    message.textContent = '';
+    chartDayChart.value = chartJson;
+    renderNatalData(JSON.parse(chartJson));
+    requestChartDay();
+  }, (failure) => {
+    message.textContent = failure;
+  });
+  registerMiniCalendar();
+
+  // People Bulk edit rows: fields auto-save through the people store.
+  Alpine.data('bulkRow', (person: { name: string; date: string; time: string; place: string; cityId: string }) => ({
+    original: person.name,
+    draft: { ...person },
+    error: '',
+
+    init() {
+      const select = this.$el.querySelector('select') as HTMLSelectElement;
+      const city = createCitySelect(select, message);
+      city.addOption({ id: person.cityId, label: person.place });
+      city.setValue(person.cityId, true);
+      city.on('change', () => {
+        const cityId = String(city.getValue());
+        if (!cityId || cityId === this.draft.cityId) return;
+        const label = (city.options[cityId] as { label?: string } | undefined)?.label ?? '';
+        this.draft.cityId = cityId;
+        this.draft.place = label.split(',')[0].trim() || label;
+        this.commit();
+      });
+    },
+
+    setDateTime(value: string) {
+      const [date, time] = value.split('T');
+      if (!date || !time) return;
+      this.draft.date = date;
+      this.draft.time = time;
+      this.commit();
+    },
+
+    commit() {
+      const name = this.draft.name.trim();
+      if (!name) {
+        this.error = 'Name is required.';
+        return;
+      }
+      const failure = (Alpine.store('peopleList') as PeopleListStore).update(this.original, {
+        name, date: this.draft.date, time: this.draft.time, place: this.draft.place, cityId: this.draft.cityId,
+      });
+      if (failure) {
+        this.error = failure;
+        return;
+      }
+      this.error = '';
+      this.original = name;
+    },
+  }));
+
+  Alpine.start();
+
+  initPeopleCalendar(
+    document.querySelector<HTMLElement>('#people-calendar')!,
+    document.querySelector<HTMLElement>('#people-errors')!,
+  );
+
+  let transitsCalendarReady = false;
+  function ensureTransitsCalendar() {
+    if (transitsCalendarReady) return;
+    transitsCalendarReady = true;
+    initTransitsCalendar(
+      document.querySelector<HTMLElement>('#transits-calendar')!,
+      document.querySelector<HTMLElement>('#transits-error')!,
+    );
+  }
+
+  type NatalChart = {
+    angles: Record<'ASC' | 'DS' | 'MC' | 'IC', number>;
+    houses: number[];
+    house_system: string;
+    planets: Record<string, { sign: string; deg: number; house: number; retro: boolean }>;
+    aspects: { p1: string; p2: string; aspect: string; glyph: string; off: number }[];
+    moon_phase: { name: string; angle: number };
+    sect: string;
+  };
+
+  const SIGNS = ['Aries', 'Taurus', 'Gemini', 'Cancer', 'Leo', 'Virgo', 'Libra', 'Scorpio', 'Sagittarius', 'Capricorn', 'Aquarius', 'Pisces'];
+
+  function signOf(longitude: number): [string, string] {
+    const lon = ((longitude % 360) + 360) % 360;
+    return [SIGNS[Math.floor(lon / 30)], formatDegree(lon % 30)];
+  }
+
+  function fillRows(id: string, rows: string[][]) {
+    document.getElementById(id)!.replaceChildren(...rows.map((cells) => {
+      const row = document.createElement('tr');
+      cells.forEach((text, index) => {
+        const cell = document.createElement(index === 0 ? 'th' : 'td');
+        if (index === 0) cell.scope = 'row';
+        cell.textContent = text;
+        row.append(cell);
+      });
+      return row;
+    }));
+  }
+
+  function renderNatalData(chart: NatalChart) {
+    fillRows('planets-data', Object.entries(chart.planets).map(([name, p]) => [name, p.sign, formatDegree(p.deg), String(p.house), p.retro ? 'Yes' : '']));
+    fillRows('angles-data', (['ASC', 'DS', 'MC', 'IC'] as const).map((name) => [name, ...signOf(chart.angles[name])]));
+    document.getElementById('houses-caption')!.textContent = `House cusps (${chart.house_system})`;
+    fillRows('houses-data', chart.houses.map((cusp, index) => [String(index + 1), ...signOf(cusp)]).reverse());
+    fillRows('aspects-data', chart.aspects.map((a) => [`${a.p1} – ${a.p2}`, `${a.glyph} ${a.aspect}`, formatDegree(Math.abs(a.off))]));
+    fillRows('moon-sect-data', [['Moon phase', `${chart.moon_phase.name} (${formatDegree(chart.moon_phase.angle)})`], ['Sect', chart.sect]]);
+  }
+
+  // Client-side biwheel + Chart Tab via astrochart (replaces Starluck SVG swap).
+  async function requestChartDay() {
+    if (!chartDayChart.value) return;
+    chartDayDate.value = calendarDate;
+    chartDayTime.value = chartTime;
+    try {
+      await renderBiwheel();
+    } catch (error) {
+      message.textContent = error instanceof Error ? error.message : 'Unable to render the biwheel.';
+      console.error('Biwheel render failed:', error);
+    }
+  }
+
+  const ASPECT_DEGREES: Record<string, number> = {
+    conjunction: 0, opposition: 180, trine: 120, square: 90, sextile: 60,
+    semisextile: 30, semisquare: 45, sesquiquadrate: 135, quincunx: 150,
+    decile: 36, tredecile: 108, quintile: 72, biquintile: 144,
+  };
+
+  function toAstroData(chart: any) {
+    const planets: Record<string, [number, number]> = {};
+    for (const [name, p] of Object.entries(chart.planets)) {
+      planets[name] = [p.lon, p.retro ? -1 : 1];
+    }
+    // South Node is the antipode of TrueNode
+    if (planets.TrueNode && !planets.SouthNode) {
+      planets.SouthNode = [(planets.TrueNode[0] + 180) % 360, -1];
+    }
+    const cusps = Array.from({ length: 12 }, (_, i) => (chart.angles.ASC + i * 30) % 360);
+    return { planets, cusps };
+  }
+
+  function buildAspects(chart: any) {
+    return chart.aspects.map((a: any) => ({
+      point: { name: a.p1, position: chart.planets[a.p1].lon },
+      toPoint: { name: a.p2, position: chart.planets[a.p2].lon },
+      aspect: {
+        name: a.aspect,
+        degree: ASPECT_DEGREES[a.aspect] ?? 0,
+        orbit: Math.abs(a.off),
+        color: `var(--color-aspect-${a.aspect}, #5b6470)`,
+      },
+      precision: String(Math.abs(a.off)),
+    }));
+  }
+
+  const SYMBOLS: Record<string, string> = {
+    Sun: '☉', Moon: '☽', Mercury: '☿', Venus: '♀', Mars: '♂', Jupiter: '♃',
+    Saturn: '♄', Uranus: '♅', Neptune: '♆', Pluto: '♇', TrueNode: '☊', SouthNode: '☋',
+    Chiron: '⚷', PartOfFortune: '⊕',
+  };
+
+  const BASE_STROKE_WIDTH = 2;
+  const STROKE_WIDTH_DELTA = 0.75;
+  const BASE_STROKE_OPACITY = 0.3;
+  const STROKE_OPACITY_DELTA = 0.25;
+
+  function calculateStrokeWidth(orb: number, point: string, toPoint: string, aspectName: string): number {
+    let width = BASE_STROKE_WIDTH;
+
+    // Tighter orb = thicker
+    if (orb < 1) width += STROKE_WIDTH_DELTA * 3;
+    else if (orb < 3) width += STROKE_WIDTH_DELTA * 2;
+    else if (orb < 5) width += STROKE_WIDTH_DELTA * 1;
+
+    // Major aspects = thicker
+    const majorAspects = ['conjunction', 'opposition', 'trine', 'square', 'sextile'];
+    if (majorAspects.includes(aspectName)) width += STROKE_WIDTH_DELTA * 1;
+
+    // Luminaries = thicker
+    const luminaries = ['Sun', 'Moon'];
+    if (luminaries.includes(point) || luminaries.includes(toPoint)) width += STROKE_WIDTH_DELTA * 1;
+
+    // Angles = thicker
+    const angles = ['As', 'Mc', 'Ds', 'Ic'];
+    if (angles.includes(point) || angles.includes(toPoint)) width += STROKE_WIDTH_DELTA * 1;
+
+    return width;
+  }
+
+  function calculateStrokeOpacity(orb: number): number {
+    if (orb < 1) return Math.min(1, BASE_STROKE_OPACITY + STROKE_OPACITY_DELTA);
+    if (orb < 3) return Math.min(1, BASE_STROKE_OPACITY + STROKE_OPACITY_DELTA * 0.5);
+    if (orb < 5) return Math.min(1, BASE_STROKE_OPACITY + STROKE_OPACITY_DELTA * 0.25);
+    return BASE_STROKE_OPACITY;
+  }
+
+  let tooltipTimer: any;
+  let tooltipsReady = false;
+  const tooltip = document.createElement('div');
+  tooltip.style.position = 'absolute';
+  tooltip.style.padding = '6px 8px';
+  tooltip.style.background = '#1f2328';
+  tooltip.style.color = '#ffffff';
+  tooltip.style.borderRadius = '4px';
+  tooltip.style.fontSize = '12px';
+  tooltip.style.pointerEvents = 'none';
+  tooltip.style.zIndex = '1000';
+  tooltip.style.display = 'none';
+  document.body.appendChild(tooltip);
+
+  function updateTooltipPosition(event: MouseEvent) {
+    tooltip.style.left = (event.clientX + 12) + 'px';
+    tooltip.style.top = (event.clientY + 12) + 'px';
+  }
+
+  function setupTooltips(container: HTMLElement) {
+    if (tooltipsReady) return;
+    tooltipsReady = true;
+    container.addEventListener('mouseover', (event) => {
+      const target = event.target as Element;
+      const line = target.closest('[data-name]');
+      if (line) {
+        clearTimeout(tooltipTimer);
+        tooltipTimer = setTimeout(() => {
+          const name = line.getAttribute('data-name') ?? '';
+          const point = line.getAttribute('data-point') ?? '';
+          const toPoint = line.getAttribute('data-toPoint') ?? '';
+          const precision = line.getAttribute('data-precision') ?? '';
+          tooltip.textContent = `${point} ${name} ${toPoint} · ${precision}°`;
+          tooltip.style.display = 'block';
+          updateTooltipPosition(event);
+        }, 180);
+        return;
+      }
+      const body = target.closest('[data-planet]');
+      if (body) {
+        clearTimeout(tooltipTimer);
+        tooltipTimer = setTimeout(() => {
+          const name = body.getAttribute('data-planet') ?? '';
+          const lonStr = body.getAttribute('data-lon');
+          if (lonStr !== null) {
+            const lon = parseFloat(lonStr);
+            const [sign, deg] = signOf(lon);
+            tooltip.textContent = `${name} · ${deg} ${sign}`;
+          } else {
+            tooltip.textContent = name;
+          }
+          tooltip.style.display = 'block';
+          updateTooltipPosition(event);
+        }, 180);
+        return;
+      }
+    });
+    container.addEventListener('mousemove', (event) => {
+      if (tooltip.style.display === 'block') updateTooltipPosition(event);
+    });
+    container.addEventListener('mouseout', () => {
+      clearTimeout(tooltipTimer);
+      tooltip.style.display = 'none';
+    });
+  }
+
+  async function renderBiwheel() {
+    const inner = JSON.parse(chartDayChart.value);
+    const location = inner.location;
+    const date = chartDayDate.value;
+    const time = chartDayTime.value || '12:00';
+
+    const outerResp = await postStarluck('natal', {
+      datetime_local: `${date} ${time}`,
+      timezone: location.tz,
+      location: { lat: location.lat, lon: location.lon },
+    });
+    if (!outerResp.ok) throw new Error(`Outer chart failed (HTTP ${outerResp.status}).`);
+    const outer = await outerResp.json();
+
+    const container = document.getElementById('biwheel-figure');
+    if (!container) return;
+    container.innerHTML = '';
+
+    const { Chart } = (window as unknown as { astrochart: { Chart: any } }).astrochart;
+    const chart = new Chart('biwheel-figure', 700, 700, {
+      SHOW_DIGNITIES_TEXT: true,
+      COLOR_BACKGROUND: 'transparent',
+      POINTS_COLOR: 'var(--color-accent)',
+      POINTS_TEXT_SIZE: 8,
+      POINTS_STROKE: 1.8,
+      SIGNS_COLOR: 'var(--color-accent)',
+      SIGNS_STROKE: 1.5,
+      CIRCLE_COLOR: 'var(--color-border)',
+      CIRCLE_STRONG: 2,
+      LINE_COLOR: 'var(--color-border)',
+      SYMBOL_AXIS_FONT_COLOR: 'var(--color-text)',
+      SYMBOL_AXIS_STROKE: 1.6,
+      CUSPS_STROKE: 1,
+      CUSPS_FONT_COLOR: '#fff',
+    });
+    const svgEl = chart.paper.root;
+    svgEl.setAttribute('viewBox', '0 0 800 800');
+    svgEl.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+
+    const caption = document.querySelector('.biwheel-caption');
+    if (caption) {
+      caption.textContent = `Inner: natal chart · Outer: ${chartDayDate.value} ${chartDayTime.value}`;
+    }
+
+    const innerData = toAstroData(inner);
+    const outerData = toAstroData(outer);
+
+    const radix = chart.radix(innerData);
+    radix.addPointsOfInterest({
+      As: [inner.angles.ASC],
+      Mc: [inner.angles.MC],
+      Ds: [inner.angles.DS],
+      Ic: [inner.angles.IC],
+    });
+    radix.aspects(buildAspects(inner));
+
+    const transit = radix.transit(outerData);
+    transit.aspects();
+
+    // Weight aspect lines by orb and planet importance
+    container.querySelectorAll('[data-name]').forEach((line) => {
+      const orb = parseFloat(line.getAttribute('data-precision') || '0');
+      const point = line.getAttribute('data-point') ?? '';
+      const toPoint = line.getAttribute('data-toPoint') ?? '';
+      const name = line.getAttribute('data-name') ?? '';
+      const width = calculateStrokeWidth(orb, point, toPoint, name);
+      line.setAttribute('stroke-width', String(width));
+      line.setAttribute('stroke-opacity', String(calculateStrokeOpacity(orb)));
+    });
+
+    // Attach data-planet attributes to celestial body glyphs
+    for (const glyph of container.querySelectorAll('[id*="-planets-"]')) {
+      const name = glyph.id.split('-').pop();
+      const natal = innerData.planets[name];
+      const transit = outerData.planets[name];
+      const lon = natal?.[0] ?? transit?.[0];
+      glyph.setAttribute('data-planet', name);
+      if (lon !== undefined) {
+        glyph.setAttribute('data-lon', String(lon));
+      }
+      glyph.setAttribute('style', (glyph.getAttribute('style') || '') + ' pointer-events: all; cursor: help;');
+    }
+
+    await renderChartTab(inner, outer);
+    setupTooltips(container);
+  }
+
+  async function renderChartTab(inner: any, outer: any) {
+    const panel = document.getElementById('day-panel');
+    if (!panel) return;
+
+    const moonPhase = outer.moon_phase ?? { name: '', angle: 0 };
+    let transitsHtml = '<p>No transits.</p>';
+
+    try {
+      const forecastResp = await postStarluck('forecast', {
+        natal_chart: inner,
+        timezone: inner.location.tz,
+        start_date: chartDayDate.value,
+        days: 1,
+        step_hours: 1,
+      });
+      if (forecastResp.ok) {
+        const { transits } = await forecastResp.json();
+        const sorted = [...(transits as any[])].sort((a: any, b: any) => a.orb_diff - b.orb_diff);
+        const seen = new Set<string>();
+        const hits = sorted.filter((hit: any) => {
+          const key = `${hit.transit}-${hit.aspect}-${hit.natal}`;
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        });
+        if (hits.length > 0) {
+          const rows = hits.map((hit: any) => `
+            <tr>
+              <td>${SYMBOLS[hit.transit] ?? hit.transit}${hit.is_retrograde ? ' ℞' : ''}</td>
+              <td>${hit.aspect}</td>
+              <td>${SYMBOLS[hit.natal] ?? hit.natal}</td>
+              <td>${formatDegree(hit.orb_diff)}</td>
+            </tr>
+          `).join('');
+          transitsHtml = `<table class="day-transits"><thead><tr><th>Transit</th><th>Aspect</th><th>Natal</th><th>Orb</th></tr></thead><tbody>${rows}</tbody></table>`;
+        } else {
+          transitsHtml = '<p>No transits.</p>';
+        }
+      }
+    } catch (error) {
+      console.error('Transits fetch failed:', error);
+      transitsHtml = '<p>Transits unavailable.</p>';
+    }
+
+    panel.innerHTML = `
+      <h3>Moon phase</h3>
+      <p>${moonPhase.name} (${formatDegree(moonPhase.angle)})</p>
+      <h3>Transits</h3>
+      ${transitsHtml}
+    `;
+  }
+
+  // If the first chart fetch resolves before htmx has processed the page,
+  // the dispatched event is missed; re-request once htmx is ready.
+  document.body.addEventListener('htmx:load', () => requestChartDay(), { once: true });
+
+  subscribeToDate('biwheel', (date) => {
+    if (date === calendarDate) return;
+    calendarDate = date;
+    requestChartDay();
+  });
+
+  const biwheelFigure = document.querySelector<HTMLElement>('#biwheel-figure');
+  biwheelFigure?.addEventListener('wheel', (event) => {
+    event.preventDefault();
+    const stepMinutes = 15;
+    const [hh, mm] = chartTime.split(':').map(Number);
+    let total = hh * 60 + mm + (event.deltaY > 0 ? stepMinutes : -stepMinutes);
+    let dayShift = 0;
+    while (total < 0) { total += 1440; dayShift -= 1; }
+    while (total >= 1440) { total -= 1440; dayShift += 1; }
+    chartTime = `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+    if (dayShift !== 0) {
+      const next = new Date(Date.parse(`${calendarDate}T00:00:00Z`) + dayShift * 86400000);
+      calendarDate = next.toISOString().slice(0, 10);
+      setDate('biwheel', calendarDate);
+    }
+    requestChartDay();
+  }, { passive: false });
+
+  document.body.addEventListener('htmx:responseError', (event) => {
+    const { xhr } = (event as CustomEvent<{ xhr: XMLHttpRequest }>).detail;
+    message.textContent = xhr.responseText || `Biwheel request failed (HTTP ${xhr.status}).`;
+  });
+  document.body.addEventListener('htmx:sendError', () => {
+    message.textContent = 'Biwheel request failed: network error.';
+  });
+
+  initUrlState();
+
+  // Tab switching: show/hide panels based on which actuator is clicked.
+  document.addEventListener('tab-changed', (event) => {
+    const { tabId } = event.detail;
+    activeTab = tabId;
+    if (tabId === 'transits-tab') ensureTransitsCalendar();
+    try {
+      localStorage.setItem(storageKey('tab'), tabId);
+    } catch (error) {
+      console.error('Unable to save the active tab:', error);
+    }
+  });
+
+  function createCitySelect(selector: string | HTMLSelectElement, errorTarget: HTMLElement) {
+    let request: AbortController | undefined;
+    const select: TomSelect = new TomSelect(selector, {
+      valueField: 'id',
+      labelField: 'label',
+      searchField: [],
+      maxOptions: 50,
+      loadThrottle: 300,
+      shouldLoad: (query: string) => query.trim().length >= 2,
+      load: (query: string, callback: (results?: { id: string; label: string }[]) => void) => {
+        request?.abort();
+        const currentRequest = new AbortController();
+        request = currentRequest;
+        fetch(`/api/cities?q=${encodeURIComponent(query)}`, { signal: currentRequest.signal })
+          .then(async (response) => {
+            if (!response.ok) throw new Error('City search is unavailable. Check the server setup.');
+            return response.json();
+          })
+          .then((results) => {
+            if (request !== currentRequest) return callback();
+            errorTarget.textContent = '';
+            select.clearOptions();
+            callback(results);
+          })
+          .catch((error: unknown) => {
+            if (currentRequest.signal.aborted) return callback();
+            errorTarget.textContent = error instanceof Error ? error.message : 'City search failed.';
+            callback();
+          });
+      },
+    });
+    return select;
+  }
+
+  // Transits Explorer natal inputs: date (channel, wheel-debounced) + city.
+  // The chart is sampled at 12:00 local time on the picked date.
+  const explorerError = document.querySelector<HTMLElement>('#explorer-error')!;
+  const explorerCity = createCitySelect('#explorer-city', explorerError);
+  let explorerDate = getDate('explorerNatal');
+  let explorerRequest: AbortController | undefined;
+
+  async function fetchExplorerNatal() {
+    const cityId = String(explorerCity.getValue());
+    if (!cityId || !explorerDate) return;
+    explorerRequest?.abort();
+    const current = new AbortController();
+    explorerRequest = current;
+    explorerError.textContent = '';
+    try {
+      const response = await fetch('/api/chart', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ date: explorerDate, time: '12:00', cityId }),
+        signal: current.signal,
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Unable to load the chart.');
+      setChart(result.chart);
+    } catch (error) {
+      if (current.signal.aborted) return;
+      explorerError.textContent = error instanceof Error ? error.message : 'Unable to load the chart.';
+    }
+  }
+
+  subscribeToDate('explorerNatal', (date) => {
+    if (date === explorerDate) return;
+    explorerDate = date;
+    fetchExplorerNatal();
+  });
+  explorerCity.on('change', () => void fetchExplorerNatal());
+
+  // Add-person dialog
+  const personDialog = document.querySelector<HTMLDialogElement>('#add-person-dialog')!;
+  const personForm = document.querySelector<HTMLFormElement>('#add-person-form')!;
+  const personName = document.querySelector<HTMLInputElement>('#person-name')!;
+  const personDateTime = document.querySelector<HTMLInputElement>('#person-datetime')!;
+  const personError = document.querySelector<HTMLElement>('#person-error')!;
+  const personCity = createCitySelect('#person-city', personError);
+
+  const personTitle = document.querySelector<HTMLElement>('#add-person-title')!;
+  const personSubmit = personForm.querySelector<HTMLButtonElement>('button[type=submit]')!;
+  let personEditingName: string | null = null;
+
+  function openPersonDialog(person?: { name: string; date: string; time: string; place: string; cityId: string }) {
+    personError.textContent = '';
+    personForm.reset();
+    personCity.clear(true);
+    if (person) {
+      personEditingName = person.name;
+      personTitle.textContent = 'Edit person';
+      personSubmit.textContent = 'Save';
+      personName.value = person.name;
+      personDateTime.value = `${person.date}T${person.time}`;
+      personCity.addOption({ id: person.cityId, label: person.place });
+      personCity.setValue(person.cityId, true);
+    } else {
+      personEditingName = null;
+      personTitle.textContent = 'Add person';
+      personSubmit.textContent = 'Add';
+    }
+    personDialog.showModal();
+  }
+
+  document.querySelectorAll('.people-add').forEach((button) => button.addEventListener('click', () => openPersonDialog()));
+  document.body.addEventListener('open-person-editor', (event) => {
+    openPersonDialog((event as CustomEvent<{ name: string; date: string; time: string; place: string; cityId: string }>).detail);
+  });
+  document.querySelector('#add-person-cancel')!.addEventListener('click', () => personDialog.close());
+
+  personForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    personError.textContent = '';
+    const name = personName.value.trim();
+    const [date, time] = personDateTime.value.split('T');
+    const cityId = String(personCity.getValue());
+    if (!name || !date || !time || !cityId) {
+      personError.textContent = 'Please fill in a name, birth date and time, and city.';
+      return;
+    }
+    const label = (personCity.options[cityId] as { label?: string } | undefined)?.label ?? '';
+    const place = label.split(',')[0].trim() || label;
+    let tz: string | undefined;
+    let lat: number | undefined;
+    let lon: number | undefined;
+    try {
+      const cityResponse = await fetch(`/api/cities?id=${encodeURIComponent(cityId)}`);
+      if (cityResponse.ok) {
+        const city = await cityResponse.json();
+        if (city) {
+          tz = city.timezone;
+          lat = city.latitude;
+          lon = city.longitude;
+        }
+      }
+    } catch (error) {
+      console.error('Unable to load city details:', error);
+    }
+    const store = Alpine.store('peopleList') as PeopleListStore;
+    const failure = personEditingName
+      ? store.update(personEditingName, { name, date, time, place, cityId, tz, lat, lon })
+      : store.add({ name, date, time, place, cityId, tz, lat, lon });
+    if (failure) {
+      personError.textContent = failure;
+      return;
+    }
+    personForm.reset();
+    personCity.clear();
+    personDialog.close();
+  });
+
+</script>
+
+<style type="scss">
+    .biwheel-figure {
+        overflow: visible !important;
+    }
+    .biwheel-figure svg {
+        overflow: visible !important;
+        padding: 3rem;
+    }
+</style>

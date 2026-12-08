@@ -87,6 +87,15 @@
       width: 100%;
       height: auto;
       margin: 30px auto;
+      cursor: default;
+
+      [data-planet] {
+        cursor: help;
+
+        &:hover {
+          opacity: 0.8;
+        }
+      }
     }
   }
 }

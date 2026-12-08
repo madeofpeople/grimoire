@@ -1,0 +1,35 @@
+---
+// Transits section: date fieldset, transit filter groups, and transits calendar.
+import DateFieldset from './date-fieldset/date-fieldset.astro';
+import FilterFieldset from './FilterFieldset.astro';
+import { majorAspects, minorAspects, natalPoints, transitingPlanets } from '../lib/transit-config';
+
+interface Props {}
+const { } = Astro.props;
+
+const transitLeft = [
+  { store: 'transitFilters', group: 'transit', legend: 'Transiting planets', names: transitingPlanets.map((item) => item.name), dots: false },
+  { store: 'transitFilters', group: 'natal', legend: 'Natal points', names: natalPoints.map((item) => item.name), dots: false },
+];
+const transitRight = [
+  { store: 'transitFilters', group: 'motion', legend: 'Motion', names: ['Direct', 'Retrograde'], dots: false },
+  { store: 'transitFilters', group: 'aspect', legend: 'Major aspects', names: majorAspects.map((item) => item.name), dots: true },
+  { store: 'transitFilters', group: 'aspect', legend: 'Minor aspects', names: minorAspects.map((item) => item.name), dots: true },
+];
+---
+
+<section id="transits" role="tabpanel" aria-labelledby="transits-tab" tabindex="0" hidden>
+  <div class="transits-layout explorer">
+    <aside class="transit-filters sidebar-left" aria-label="Transit bodies" x-data>
+      <DateFieldset legend="Natal" channel="explorerNatal" label="Natal date" cityId="explorer-city" cityErrorId="explorer-error" />
+      {transitLeft.map((filterGroup) => <FilterFieldset {...filterGroup} />)}
+    </aside>
+    <div class="transits-calendar">
+      <p id="transits-error" class="error" role="alert"></p>
+      <div id="transits-calendar"></div>
+    </div>
+    <aside class="transit-filters sidebar-right" aria-label="Aspects" x-data>
+      {transitRight.map((filterGroup) => <FilterFieldset {...filterGroup} />)}
+    </aside>
+  </div>
+</section>

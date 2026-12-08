@@ -35,8 +35,8 @@ export const POST: APIRoute = async ({ request }) => {
       return Response.json({ error: `Birth chart calculation failed (API HTTP ${natal.status}).` }, { status: 502 });
     }
 
-    // The wheel is drawn client-side by astrochart; callers only need the data.
     const chart = await natal.json();
+
     return Response.json({ chart });
   } catch (error) {
     console.error('Unable to generate chart:', error);

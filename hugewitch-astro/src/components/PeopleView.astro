@@ -1,0 +1,37 @@
+---
+// People section: calendar date fieldset, people fieldset, natal filter groups,
+// and people calendar.
+import DateFieldset from './date-fieldset/date-fieldset.astro';
+import PeopleFieldset from './people-fieldset/people-fieldset.astro';
+import FilterFieldset from './FilterFieldset.astro';
+import { majorAspects, minorAspects, natalPoints } from '../lib/transit-config';
+
+interface Props {}
+const { } = Astro.props;
+
+const peopleNatal = [
+  { store: 'peopleFilters', group: 'natal', legend: 'Natal points', names: natalPoints.map((item) => item.name), dots: false },
+];
+const peopleRight = [
+  { store: 'peopleFilters', group: 'motion', legend: 'Motion', names: ['Direct', 'Retrograde'], dots: false },
+  { store: 'peopleFilters', group: 'aspect', legend: 'Major aspects', names: majorAspects.map((item) => item.name), dots: false },
+  { store: 'peopleFilters', group: 'aspect', legend: 'Minor aspects', names: minorAspects.map((item) => item.name), dots: false },
+];
+---
+
+<section id="people" role="tabpanel" aria-labelledby="people-tab" tabindex="0" hidden>
+  <div class="transits-layout people">
+    <aside class="transit-filters sidebar-left" aria-label="People and natal points" x-data>
+      <DateFieldset legend="Calendar date" channel="peopleView" label="Calendar date" />
+      <PeopleFieldset mode="checkbox" />
+      {peopleNatal.map((filterGroup) => <FilterFieldset {...filterGroup} />)}
+    </aside>
+    <div class="transits-calendar">
+      <div id="people-errors"></div>
+      <div id="people-calendar"></div>
+    </div>
+    <aside class="transit-filters sidebar-right" aria-label="Aspects" x-data>
+      {peopleRight.map((filterGroup) => <FilterFieldset {...filterGroup} />)}
+    </aside>
+  </div>
+</section>
