@@ -32,6 +32,7 @@
     "typescript": "^6.0.3"
   },
   "allowScripts": {
-    "@parcel/watcher@2.6.0": true
+    "@parcel/watcher@2.6.0": true,
+    "fsevents@2.3.3": true
   }
 }
