@@ -1,0 +1,16 @@
+    <dialog id="add-person-dialog" aria-labelledby="add-person-title">
+    <form id="add-person-form" class="person-form" novalidate>
+        <h2 id="add-person-title">Add person</h2>
+        <label for="person-name">Name</label>
+        <input id="person-name" type="text" required />
+        <label for="person-datetime">Birth date and time</label>
+        <input id="person-datetime" type="datetime-local" required />
+        <label for="person-city">Birth city</label>
+        <select id="person-city"><option value="">Search for a city or country</option></select>
+        <p id="person-error" class="error" role="alert"></p>
+        <div class="dialog-actions">
+        <button type="button" id="add-person-cancel">Cancel</button>
+        <button type="submit">Add</button>
+        </div>
+    </form>
+    </dialog>

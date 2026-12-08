@@ -11,7 +11,7 @@ interface Props {
   dots?: boolean;
 }
 const { store, group, legend, names, dots = false } = Astro.props;
-const legendId = `legend-${store}-${group}-${legend.toLowerCase().replace(/[^a-z]+/g, '-')}`;
+const legendId = `legend-${store}-${group}-${(legend || '').toLowerCase().replace(/[^a-z]+/g, '-')}`;
 ---
 
 <fieldset aria-labelledby={legendId}>

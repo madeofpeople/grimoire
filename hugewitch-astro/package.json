@@ -26,8 +26,12 @@
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
+    "@babel/eslint-parser": "^8.1.5",
+    "@babel/preset-env": "^8.1.5",
+    "@eslint/js": "^10.0.1",
     "@types/alpinejs": "^3.17.0",
     "@types/node": "^26.6.11",
+    "eslint": "^10.16.0",
     "sass": "^1.94.0",
     "typescript": "^6.0.3"
   },
