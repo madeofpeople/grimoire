@@ -31,9 +31,25 @@ const input = mode === 'radio'
     </button>
   </FieldsetHeader>
   {mode === 'checkbox' && (
-    <div class="fieldset-bulk">
-      <button type="button" @click="$store.peopleList.selectAll(true)">Select all</button>
-      <button type="button" @click="$store.peopleList.selectAll(false)">Unselect all</button>
+    <div>
+      <div class="fieldset-bulk">
+        <button type="button" @click="$store.peopleList.selectAll(true)">Select all</button>
+        <button type="button" @click="$store.peopleList.selectAll(false)">Unselect all</button>
+      </div>
+      <div class="orb-threshold">
+        <label>
+          <span>Orb threshold:</span>
+          <input
+            type="range"
+            min="1"
+            max="10"
+            step="1"
+            x-model="$store.peopleFilters.orbThreshold"
+            aria-label="Orb threshold in degrees"
+          />
+          <output x-text="$store.peopleFilters.orbThreshold + '°'"></output>
+        </label>
+      </div>
     </div>
   )}
   <template x-for="(person, index) in $store.peopleList.people" :key="person.name">
@@ -50,7 +66,7 @@ const input = mode === 'radio'
         class="icon-button people-edit-row"
         x-show="$store.peopleList.editing"
         :aria-label="'Edit ' + person.name"
-        @click="$dispatch('open-person-editor', { name: person.name, date: person.date, time: person.time, place: person.place, cityId: person.cityId })"
+        @click="$dispatch('open-person-editor', { name: person.name, birth_date: person.birth_date, birth_time: person.birth_time, birth_city: person.birth_city, birth_city_id: person.birth_city_id })"
       >
         <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M3 17.25V21h3.75L17.8 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>
       </button>

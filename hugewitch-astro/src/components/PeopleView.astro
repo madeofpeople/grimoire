@@ -5,6 +5,7 @@ import DateFieldset from './date-fieldset/date-fieldset.astro';
 import PeopleFieldset from './people-fieldset/people-fieldset.astro';
 import FilterFieldset from './FilterFieldset.astro';
 import { majorAspects, minorAspects, natalPoints } from '../lib/transit-config';
+import { initPeopleCalendar } from '../scripts/people-calendar';
 
 interface Props {}
 const { } = Astro.props;
@@ -22,7 +23,7 @@ const peopleRight = [
 <section id="people" role="tabpanel" aria-labelledby="people-tab" tabindex="0" hidden>
   <div class="transits-layout people">
     <aside class="transit-filters sidebar-left" aria-label="People and natal points" x-data>
-      <DateFieldset legend="Calendar date" channel="peopleView" label="Calendar date" />
+      <DateFieldset legend="Calendar date" channel="peopleView" label="Calendar date" cityId="people-city" cityErrorId="people-error" />
       <PeopleFieldset mode="checkbox" />
       {peopleNatal.map((filterGroup) => <FilterFieldset {...filterGroup} />)}
     </aside>
@@ -35,3 +36,52 @@ const peopleRight = [
     </aside>
   </div>
 </section>
+
+<script>
+  import { initPeopleCalendar } from '../scripts/people-calendar';
+  import { createCitySelect } from '../lib/city-select';
+
+  const peopleError = document.querySelector<HTMLElement>('#people-error')!;
+  const peopleCity = createCitySelect('#people-city', peopleError);
+
+  const saved = localStorage.getItem('grimoire.location');
+  if (saved) {
+    try {
+      const city = JSON.parse(saved);
+      peopleCity.addOption({ id: city.id, label: city.label });
+      peopleCity.setValue(city.id, true);
+    } catch {
+      // ignore malformed saved location
+    }
+  }
+
+  peopleCity.on('change', () => {
+    const cityId = peopleCity.getValue();
+    if (cityId) {
+      fetch(`/api/cities?id=${encodeURIComponent(String(cityId))}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((city) => {
+          if (city) {
+            localStorage.setItem(
+              'grimoire.location',
+              JSON.stringify({ id: city.id, label: city.name, timezone: city.timezone }),
+            );
+          }
+        });
+    }
+  });
+
+  console.log('[PeopleView] script loaded, setting up people:init listener');
+  let peopleCalendarReady = false;
+  document.addEventListener('people:init', () => {
+    console.log('[PeopleView] people:init event received');
+    if (peopleCalendarReady) return;
+    const calendarEl = document.querySelector('#people-calendar');
+    const errorsEl = document.querySelector('#people-errors');
+    console.log('[PeopleView] elements found:', !!calendarEl, !!errorsEl);
+    if (!(calendarEl instanceof HTMLElement) || !(errorsEl instanceof HTMLElement)) return;
+    peopleCalendarReady = true;
+    console.log('[PeopleView] calling initPeopleCalendar');
+    initPeopleCalendar(calendarEl, errorsEl);
+  });
+</script>

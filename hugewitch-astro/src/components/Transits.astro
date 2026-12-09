@@ -3,6 +3,10 @@
 import DateFieldset from './date-fieldset/date-fieldset.astro';
 import FilterFieldset from './FilterFieldset.astro';
 import { majorAspects, minorAspects, natalPoints, transitingPlanets } from '../lib/transit-config';
+import { initTransitsCalendar } from '../scripts/transits-calendar';
+import { createCitySelect } from '../lib/city-select';
+import { getDate, subscribeToDate } from '../scripts/date-channels';
+import { setChart } from '../lib/chart-state';
 
 interface Props {}
 const { } = Astro.props;
@@ -33,3 +37,56 @@ const transitRight = [
     </aside>
   </div>
 </section>
+
+<script>
+  import { createCitySelect } from '../lib/city-select';
+  import { getDate, subscribeToDate } from '../scripts/date-channels';
+  /* ──► Transits.astro ── ensureTransitsCalendar (lazy init via tab-changed event) ── */
+  let transitsCalendarReady = false;
+  document.addEventListener('transits:init', () => {
+    if (transitsCalendarReady) return;
+    transitsCalendarReady = true;
+    initTransitsCalendar(
+      document.querySelector<HTMLElement>('#transits-calendar')!,
+      document.querySelector<HTMLElement>('#transits-error')!,
+    );
+  });
+
+  /* ──► Transits.astro ── Transits Explorer (city + fetch + subscribeToDate) ── */
+  // Transits Explorer natal inputs: date (channel, wheel-debounced) + city.
+  // The chart is sampled at 12:00 local time on the picked date.
+  const explorerError = document.querySelector<HTMLElement>('#explorer-error')!;
+  const explorerCity = createCitySelect('#explorer-city', explorerError);
+  let explorerDate = getDate('explorerNatal');
+  let explorerRequest: AbortController | undefined;
+
+  async function fetchExplorerNatal() {
+    const cityId = String(explorerCity.getValue());
+    if (!cityId || !explorerDate) return;
+    explorerRequest?.abort();
+    const current = new AbortController();
+    explorerRequest = current;
+    explorerError.textContent = '';
+    try {
+      const response = await fetch('/api/chart', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ date: explorerDate, time: '12:00', cityId }),
+        signal: current.signal,
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Unable to load the chart.');
+      setChart(result.chart);
+    } catch (error) {
+      if (current.signal.aborted) return;
+      explorerError.textContent = error instanceof Error ? error.message : 'Unable to load the chart.';
+    }
+  }
+
+  subscribeToDate('explorerNatal', (date) => {
+    if (date === explorerDate) return;
+    explorerDate = date;
+    fetchExplorerNatal();
+  });
+  explorerCity.on('change', () => void fetchExplorerNatal());
+</script>

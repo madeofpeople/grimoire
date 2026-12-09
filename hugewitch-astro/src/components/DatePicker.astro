@@ -16,8 +16,6 @@ const { channel, label } = Astro.props;
 
   <dile-wheel-picker visibleitems="5" label={`Scroll to pick the ${label.toLowerCase()}`}></dile-wheel-picker>
 
-  <span class="calendar-tz">America/New_York</span>
-
   <div class="mini-calendar-grid">
     <template x-for="(day, index) in weekdays" :key="index">
       <span aria-hidden="true" x-text="day"></span>
@@ -31,6 +29,7 @@ const { channel, label } = Astro.props;
         :aria-pressed="day.date === selected ? 'true' : 'false'"
         :aria-label="title + ' ' + day.num"
         @click="pick(day.date)"
+        :data-date="day.date"
         x-text="day.num"
       ></button>
     </template>
