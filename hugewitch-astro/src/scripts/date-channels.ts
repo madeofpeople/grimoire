@@ -19,14 +19,15 @@ function channel(name: string): Channel {
 
 export function setDate(name: string, value: string) {
   const target = channel(name);
-  if (target.date === value) return;
   target.date = value;
+  console.log('[date-channels] setDate', { name, value, listenerCount: target.listeners.size });
   for (const listener of target.listeners) listener(value);
 }
 
 export function subscribeToDate(name: string, listener: (date: string) => void) {
   const target = channel(name);
   target.listeners.add(listener);
+  console.log('[date-channels] subscribeToDate', { name, listenerCount: target.listeners.size, currentDate: target.date });
   if (target.date) listener(target.date);
   return () => { target.listeners.delete(listener); };
 }
