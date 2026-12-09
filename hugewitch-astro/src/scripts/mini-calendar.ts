@@ -10,7 +10,7 @@ const wheelDate = new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 's
 // The wheel lists this many days on each side of the committed date and
 // re-centers after each (debounced) pick.
 const WHEEL_RADIUS = 182;
-const WHEEL_DEBOUNCE_MS = 400;
+const WHEEL_DEBOUNCE_MS = 500;
 
 interface WheelPickerElement extends HTMLElement {
   items: { value: string; label: string }[];
@@ -51,6 +51,18 @@ export function registerMiniCalendar() {
         window.clearTimeout(this.wheelTimer);
         this.wheelTimer = window.setTimeout(() => setDate(channel, value), WHEEL_DEBOUNCE_MS);
       });
+
+      // Fallback: handle day clicks via DOM delegation in case Alpine's
+      // @click inside x-for doesn't fire. Uses data-date attribute for reliability.
+      this.$root.addEventListener('click', (event) => {
+        const target = event.target as HTMLElement;
+        const btn = target.closest('.mini-calendar-grid button') as HTMLElement | null;
+        if (!btn) return;
+        const date = btn.dataset.date;
+        if (!date) return;
+        console.log('[miniCalendar] fallback click', { channel, date });
+        setDate(channel, date);
+      });
     },
 
     showMonthOf(date: string) {
@@ -82,6 +94,7 @@ export function registerMiniCalendar() {
     },
 
     pick(date: string) {
+      console.log('[miniCalendar] pick called', { channel, date });
       setDate(channel, date);
     },
 

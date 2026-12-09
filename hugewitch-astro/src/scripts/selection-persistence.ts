@@ -1,10 +1,11 @@
-// Persists the filter checkbox states (both tabs) in localStorage and
+// Persists the filter checkbox states (both tabs) in session storage and
 // restores them on load. Call after all filter stores are registered.
+// Session storage is tab-scoped, so different tabs keep different filter state.
 
 import Alpine from 'alpinejs';
-import { storageKey } from '../lib/pb';
+import { getSession, setSession } from '../lib/session-state';
 
-const STORAGE_KEY = storageKey('selections');
+const STORAGE_KEY = 'selections';
 const GROUPS: Record<string, string[]> = {
   transitFilters: ['transit', 'natal', 'aspect', 'motion'],
   peopleFilters: ['people', 'natal', 'aspect', 'motion'],
@@ -15,7 +16,7 @@ type Snapshot = Record<string, Record<string, Record<string, boolean>>>;
 export function restoreSelections() {
   let saved: unknown;
   try {
-    saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null');
+    saved = JSON.parse(getSession(STORAGE_KEY) ?? 'null');
   } catch (error) {
     console.error('Unable to read saved selections:', error);
   }
@@ -32,7 +33,7 @@ export function restoreSelections() {
     }
   }
 
-  // Reading every value keeps the effect subscribed to all checkboxes.
+  // Writing every value keeps the effect subscribed to all checkboxes.
   Alpine.effect(() => {
     const snapshot: Snapshot = {};
     for (const [storeName, groups] of Object.entries(GROUPS)) {
@@ -41,7 +42,7 @@ export function restoreSelections() {
       for (const group of groups) snapshot[storeName][group] = { ...store[group] };
     }
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
+      setSession(STORAGE_KEY, JSON.stringify(snapshot));
     } catch (error) {
       console.error('Unable to save selections:', error);
     }

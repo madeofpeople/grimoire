@@ -61,3 +61,32 @@ fieldset:has(> .fieldset-header) {
 .fieldset-header .actions .icon-button {
   text-decoration: none;
 }
+
+.orb-threshold {
+  margin-top: 1.25rem;
+
+  label {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: var(--font-size-sm);
+    color: var(--color-link);
+
+    span:first-child {
+      min-width: 100px;
+      font-weight: 500;
+      color: var(--color-text);
+    }
+
+    input[type="range"] {
+      flex: 1;
+      accent-color: var(--color-primary);
+    }
+
+    output {
+      min-width: 36px;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+  }
+}

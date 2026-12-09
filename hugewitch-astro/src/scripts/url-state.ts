@@ -1,12 +1,8 @@
 import Alpine from 'alpinejs';
 import { getDate, setDate, subscribeToDate } from './date-channels';
+import { getSession, setSession } from '../lib/session-state';
 
 const TABS = ['chart-tab', 'people-tab', 'transits-tab', 'people-bulk-tab'];
-const FILTER_STORES = ['transitFilters', 'peopleFilters'];
-const FILTER_GROUPS: Record<string, string[]> = {
-  transitFilters: ['transit', 'natal', 'aspect', 'motion'],
-  peopleFilters: ['people', 'natal', 'aspect', 'motion'],
-};
 const DATE_CHANNELS = ['biwheel', 'explorerNatal', 'peopleView'];
 
 function readParams() {
@@ -24,39 +20,39 @@ function applyTab(id: string) {
   btn.click();
 }
 
-function applyFilters(storeName: string, raw: string) {
-  let parsed: unknown;
-  try { parsed = JSON.parse(raw); } catch { return; }
-  if (!parsed || typeof parsed !== 'object') return;
-  const store = Alpine.store(storeName) as Record<string, Record<string, boolean>>;
-  const saved = parsed as Record<string, Record<string, boolean>>;
-  for (const group of FILTER_GROUPS[storeName]) {
-    const savedGroup = saved[group];
-    if (!savedGroup || typeof savedGroup !== 'object') continue;
-    for (const key of Object.keys(store[group] ?? {})) {
-      if (typeof savedGroup[key] === 'boolean') store[group][key] = savedGroup[key];
-    }
+// People whose peopleFilters.people flag is true.
+function selectedPeople(): string[] {
+  const filters = Alpine.store('peopleFilters') as { people: Record<string, boolean> };
+  return Object.entries(filters.people ?? {})
+    .filter(([, on]) => on)
+    .map(([name]) => name);
+}
+
+function applySelectedPeople(names: string[]) {
+  const filters = Alpine.store('peopleFilters') as { people: Record<string, boolean> };
+  for (const name of Object.keys(filters.people)) filters.people[name] = false;
+  for (const name of names) {
+    if (filters.people[name] !== undefined) filters.people[name] = true;
   }
 }
 
-function buildSnapshot(storeName: string) {
-  const store = Alpine.store(storeName) as Record<string, Record<string, boolean>>;
-  const out: Record<string, Record<string, boolean>> = {};
-  for (const group of FILTER_GROUPS[storeName]) out[group] = { ...store[group] };
-  return out;
-}
-
+// Only shareable state lives in the URL: tab, and (on the people tab) the
+// calendar date and selected people. Everything else lives in session storage.
 export function updateUrl() {
   const params = readParams();
   const tab = activeTabId();
   if (tab) params.set('tab', tab);
-  for (const storeName of FILTER_STORES) {
-    params.set(storeName, JSON.stringify(buildSnapshot(storeName)));
+
+  if (tab === 'people-tab') {
+    const date = getDate('peopleView');
+    if (date) params.set('date', date);
+    const people = selectedPeople();
+    if (people.length) params.set('people', people.join(','));
+  } else {
+    params.delete('date');
+    params.delete('people');
   }
-  for (const ch of DATE_CHANNELS) {
-    const d = getDate(ch);
-    if (d) params.set(ch, d);
-  }
+
   const query = params.toString();
   const url = query ? `${window.location.pathname}?${query}` : window.location.pathname;
   window.history.replaceState(null, '', url);
@@ -65,39 +61,55 @@ export function updateUrl() {
 export function initUrlState() {
   const params = readParams();
 
-  // URL takes precedence over localStorage on load.
+  // URL takes precedence for tab on load.
   const tab = params.get('tab');
   if (tab && TABS.includes(tab)) applyTab(tab);
 
-  for (const storeName of FILTER_STORES) {
-    const raw = params.get(storeName);
-    if (raw) applyFilters(storeName, raw);
-  }
-
+  // Restore calendar dates from session storage (not URL).
   for (const ch of DATE_CHANNELS) {
-    const d = params.get(ch);
+    const d = getSession(`date.${ch}`);
     if (d) setDate(ch, d);
   }
 
-  // Keep URL in sync with filter checkbox state.
-  Alpine.effect(() => {
-    for (const storeName of FILTER_STORES) {
-      const store = Alpine.store(storeName) as Record<string, Record<string, boolean>>;
-      for (const group of FILTER_GROUPS[storeName]) void store[group];
-    }
-    updateUrl();
-  });
+  // For the people tab, date and selected people come from the URL (deep links).
+  if (tab === 'people-tab') {
+    const date = params.get('date');
+    if (date) setDate('peopleView', date);
 
-  // Keep URL in sync with open calendar dates.
-  for (const ch of DATE_CHANNELS) {
-    subscribeToDate(ch, () => updateUrl());
+    const people = params.get('people');
+    if (people) applySelectedPeople(people.split(','));
   }
 
-  // Keep URL in sync with tab changes.
+  // Persist dates to session storage (not URL) on every change.
+  for (const ch of DATE_CHANNELS) {
+    subscribeToDate(ch, () => {
+      const d = getDate(ch);
+      if (d) setSession(`date.${ch}`, d);
+    });
+  }
+
+  // Keep tab synced to the URL.
   for (const id of TABS) {
     const btn = document.getElementById(id);
     if (btn) btn.addEventListener('click', () => setTimeout(updateUrl, 0));
   }
+
+  // Keep people selection synced to the URL.
+  Alpine.effect(() => {
+    const tab = activeTabId();
+    if (tab !== 'people-tab') return;
+    // Access peopleList to re-run when people are added/removed.
+    const list = Alpine.store('peopleList') as { people: Array<{ name: string }> } | undefined;
+    if (list?.people) {
+      for (const person of list.people) void person.name;
+    }
+    // Access peopleFilters.people to track reactivity for current people.
+    const filters = Alpine.store('peopleFilters') as { people: Record<string, boolean> };
+    for (const name of Object.keys(filters.people ?? {})) {
+      void filters.people[name];
+    }
+    updateUrl();
+  });
 
   updateUrl();
 }

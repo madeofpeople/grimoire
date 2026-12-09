@@ -1,0 +1,76 @@
+// PocketBase service for the people list. Mirrors the Person shape and adds
+// the PocketBase record id so updates/deletes can target the right record.
+// Requires the "people" collection to exist in PocketBase (see setup notes
+// below). Falls back to localStorage when the user isn't authenticated.
+// PocketBase field names: Name, birth_date, birth_time, birth_city,
+// birth_city_id, birth_city_tz, birth_lat, birth_lon, user.
+
+import { pb } from './pb';
+import type { Person } from './people';
+
+export interface PeopleRecord extends Person {
+  id: string;
+  created: string;
+  updated: string;
+}
+
+function toPerson(record: unknown): PeopleRecord {
+  const r = record as Record<string, unknown>;
+  return {
+    id: r.id as string,
+    created: r.created as string,
+    updated: r.updated as string,
+    name: r.Name as string,
+    birth_date: r.birth_date as string,
+    birth_time: r.birth_time as string,
+    birth_city: r.birth_city as string,
+    birth_city_id: r.birth_city_id as string,
+    birth_city_tz: (r.birth_city_tz as string) ?? undefined,
+    birth_lat: (r.birth_lat as number) ?? undefined,
+    birth_lon: (r.birth_lon as number) ?? undefined,
+  };
+}
+
+export async function fetchPeople(): Promise<PeopleRecord[]> {
+  const records = await pb.collection('people').getFullList(200, {
+    sort: 'created',
+  });
+  return records.map(toPerson);
+}
+
+export async function createPerson(person: Person): Promise<PeopleRecord> {
+  const record = await pb.collection('people').create({
+    Name: person.name,
+    birth_date: person.birth_date,
+    birth_time: person.birth_time,
+    birth_city: person.birth_city,
+    birth_city_id: person.birth_city_id,
+    birth_city_tz: person.birth_city_tz ?? null,
+    birth_lat: person.birth_lat ?? null,
+    birth_lon: person.birth_lon ?? null,
+    user: pb.authStore.record?.id ?? null,
+  });
+  return toPerson(record);
+}
+
+export async function updatePersonRecord(id: string, person: Person): Promise<PeopleRecord> {
+  const record = await pb.collection('people').update(id, {
+    Name: person.name,
+    birth_date: person.birth_date,
+    birth_time: person.birth_time,
+    birth_city: person.birth_city,
+    birth_city_id: person.birth_city_id,
+    birth_city_tz: person.birth_city_tz ?? null,
+    birth_lat: person.birth_lat ?? null,
+    birth_lon: person.birth_lon ?? null,
+  });
+  return toPerson(record);
+}
+
+export async function deletePersonRecord(id: string): Promise<void> {
+  await pb.collection('people').delete(id);
+}
+
+export function isPbAuthenticated(): boolean {
+  return pb.authStore.isValid && !!pb.authStore.record;
+}

@@ -6,6 +6,7 @@ import type { TransitSpan } from '../lib/transits';
 
 const shortDate = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 const formatDate = (date: string) => shortDate.format(new Date(`${date}T00:00:00Z`));
+const formatPeakDate = (iso: string) => shortDate.format(new Date(iso));
 const formatTime = (iso: string, tz?: string) => new Intl.DateTimeFormat('en-US', { hour: '2-digit', minute: '2-digit', timeZone: tz || 'UTC' }).format(new Date(iso));
 
 let tooltip: HTMLDivElement | null = null;
@@ -21,11 +22,11 @@ export function openTooltip(span: TransitSpan, anchor: HTMLElement, person?: str
   let birthday = '';
   let natalTz = '';
   try {
-    const store = (window as unknown as { Alpine?: { store: (name: string) => { people: Array<{ name: string; date: string; tz?: string }> } } }).Alpine?.store('peopleList');
+    const store = (window as unknown as { Alpine?: { store: (name: string) => { people: Array<{ name: string; birth_date: string; birth_city_tz?: string }> } } }).Alpine?.store('peopleList');
     const foundPerson = store?.people.find((item) => item.name === person);
     if (person) {
-      birthday = person.date;
-      natalTz = person.tz ?? '';
+      birthday = person.birth_date;
+      natalTz = person.birth_city_tz ?? '';
     }
   } catch {}
 
@@ -49,8 +50,8 @@ export function openTooltip(span: TransitSpan, anchor: HTMLElement, person?: str
     ['Dates', span.firstDate === span.lastDate
       ? formatDate(span.firstDate)
       : `${formatDate(span.firstDate)} – ${formatDate(span.lastDate)}`],
+    ['Peak', `${formatPeakDate(span.peakUtc)} · ${formatTime(span.peakUtc, tz || 'UTC')} ${tz || 'UTC'} · orb ${formatDegree(span.peakOrb)}`],
     ['Closest', `${formatDate(span.closest.date)} · orb ${formatDegree(span.closest.orb_diff)}`],
-    ...(tz ? [['Time', `${formatTime(span.closest.when_utc, tz)} ${tz}`] as [string, string]] : []),
     ['Natal house', String(span.natalHouse)],
     ['Retrograde', span.closest.is_retrograde ? 'Yes' : 'No'],
     ['Combust', span.closest.is_combust ? 'Yes' : 'No'],

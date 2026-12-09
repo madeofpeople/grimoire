@@ -76,7 +76,9 @@
   .biwheel-main {
     background-color: black;
     border-radius: 1rem;
-    padding: 2rem 2rem 3rem 0;
+    padding: 2rem 2rem 3rem 2rem;
+    flex: 1;
+    min-width: 700px;
   }
 
   .biwheel {

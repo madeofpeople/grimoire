@@ -1,11 +1,9 @@
 // Marks calendar day cells on the dates the moon phase name changes,
-// including the intermediate phases (crescent/gibbous). Data comes straight
-// from the tasta.space moon API (CORS-enabled, no server involved):
-// https://api.tasta.space/moon — one cached request per calendar month.
+// including the intermediate phases (crescent/gibbous). Moon phase is
+// calculated locally with suncalc — no API calls, no rate limits.
 
 import { addDays } from '../lib/transits';
-
-const months = new Map<string, Promise<Map<string, { name: string; emoji: string }>>>();
+import { getMoonIllumination } from 'suncalc';
 
 interface CalendarDay {
   date: string;
@@ -13,24 +11,21 @@ interface CalendarDay {
   emoji: string;
 }
 
-function monthPhases(month: string, timeZone: string): Promise<Map<string, { name: string; emoji: string }>> {
-  const key = `${month}|${timeZone}`;
-  let pending = months.get(key);
-  if (!pending) {
-    pending = fetch(`https://api.tasta.space/v1/moon/calendar?month=${month}&tz=${encodeURIComponent(timeZone)}`)
-      .then(async (response) => {
-        if (!response.ok) throw new Error(`Moon phase lookup failed (HTTP ${response.status}).`);
-        const result = await response.json();
-        return new Map((result.data.days as CalendarDay[]).map((day) => [day.date, { name: day.phase_name, emoji: day.emoji }]));
-      });
-    pending.catch(() => months.delete(key));
-    months.set(key, pending);
-  }
-  return pending;
-}
-
 function localDate(date: Date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+function moonPhase(date: Date): { name: string; emoji: string } {
+  const phase = getMoonIllumination(date).phase;
+
+  if (phase < 0.035 || phase > 0.965) return { name: 'New Moon', emoji: '🌑' };
+  if (phase < 0.215) return { name: 'Waxing Crescent', emoji: '🌒' };
+  if (phase < 0.285) return { name: 'First Quarter', emoji: '🌓' };
+  if (phase < 0.465) return { name: 'Waxing Gibbous', emoji: '🌔' };
+  if (phase < 0.535) return { name: 'Full Moon', emoji: '🌕' };
+  if (phase < 0.715) return { name: 'Waning Gibbous', emoji: '🌖' };
+  if (phase < 0.785) return { name: 'Last Quarter', emoji: '🌗' };
+  return { name: 'Waning Crescent', emoji: '🌘' };
 }
 
 export function createMoonPhaseMarker() {
@@ -63,13 +58,13 @@ export function createMoonPhaseMarker() {
 
     async load(start: string, days: number, onError: (message: string) => void) {
       try {
-        const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-        // Include the day before the range so a change on the first day counts.
         const dates = Array.from({ length: days + 1 }, (_, index) => addDays(start, index - 1));
-        const needed = [...new Set(dates.map((date) => date.slice(0, 7)))];
-        const maps = await Promise.all(needed.map((month) => monthPhases(month, timeZone)));
+
         const byDate = new Map<string, { name: string; emoji: string }>();
-        for (const map of maps) for (const [date, phase] of map) byDate.set(date, phase);
+        for (const dateStr of dates) {
+          const date = new Date(dateStr + 'T00:00:00');
+          byDate.set(dateStr, moonPhase(date));
+        }
 
         phaseByDate.clear();
         for (let index = 1; index < dates.length; index++) {
