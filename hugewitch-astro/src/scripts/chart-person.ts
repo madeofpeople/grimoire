@@ -1,18 +1,19 @@
-// The Chart tab's selected person. The choice persists in localStorage and
+// The Chart tab's selected person. The choice persists in session storage and
 // the person's natal chart is fetched (and cached) on selection.
+// Session storage is tab-scoped, so different tabs keep different selections.
 
 import Alpine from 'alpinejs';
 import type { Person } from '../lib/people';
-import { storageKey } from '../lib/pb';
+import { getSession, setSession } from '../lib/session-state';
 import { peopleList, personKey } from './people-store';
 
-const STORAGE_KEY = storageKey('chartPerson');
+const STORAGE_KEY = 'chartPerson';
 
 export function registerChartPerson(
   onChart: (chartJson: string) => void,
   onError: (message: string) => void,
 ) {
-  Alpine.store('chartPerson', { name: localStorage.getItem(STORAGE_KEY) ?? '' });
+  Alpine.store('chartPerson', { name: getSession(STORAGE_KEY) ?? '' });
   const charts = new Map<string, string>();
   let request: AbortController | undefined;
 
@@ -29,7 +30,7 @@ export function registerChartPerson(
       const response = await fetch('/api/chart', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ date: person.date, time: person.time, cityId: person.cityId }),
+        body: JSON.stringify({ birth_date: person.birth_date, birth_time: person.birth_time, birth_city_id: person.birth_city_id }),
         signal: current.signal,
       });
       const result = await response.json();
@@ -53,7 +54,7 @@ export function registerChartPerson(
     // `person` directly rather than returning and waiting for a re-run.
     if (store.name !== person.name) store.name = person.name;
     try {
-      localStorage.setItem(STORAGE_KEY, person.name);
+      setSession(STORAGE_KEY, person.name);
     } catch (error) {
       console.error('Unable to save the selected person:', error);
     }
