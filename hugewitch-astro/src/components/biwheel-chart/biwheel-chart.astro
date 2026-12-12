@@ -11,6 +11,19 @@ import PeopleFieldset from '../people-fieldset/people-fieldset.astro';
     <div class="transit-filters chart-people" x-data>
       <PeopleFieldset mode="radio" />
     </div>
+    <fieldset id="orb-threshold-fieldset">
+        <legend style="display: block">Orb threshold</legend>
+      <input
+        type="range"
+        id="orb-threshold-input"
+        min="3"
+        max="10"
+        step="0.5"
+        value="5"
+        style="border: none; background: transparent; width: 100%; accent-color: var(--color-accent);"
+      />
+      <span id="orb-threshold-value">5</span>°
+    </fieldset>
   </aside>
   <main class="biwheel-main main">
     <header
@@ -19,7 +32,8 @@ import PeopleFieldset from '../people-fieldset/people-fieldset.astro';
       x-show="person"
     >
       <h2 x-text="person ? person.name : ''"></h2>
-      <p x-text="person ? person.date + ' · ' + person.time + ' · ' + person.place + (person.tz ? ' · ' + person.tz : '') : ''"></p>
+      <p x-text="person ? person.birth_date + ' · ' + person.birth_time + ' · ' + person.birth_city + (person.birth_city_tz ? ' · ' + person.birth_city_tz : '') : ''"></p>
+
     </header>
     <p class="biwheel-caption">Inner: natal chart · Outer: selected date</p>
     <div id="biwheel-figure" class="biwheel-figure"></div>
@@ -52,3 +66,401 @@ import PeopleFieldset from '../people-fieldset/people-fieldset.astro';
   </main>
   <div id="day-panel" class="day-panel"></div>
 </div>
+
+<style type="scss">
+    .biwheel-figure {
+        min-width: 600px;
+        min-height: 600px;
+        padding: 3rem;
+        overflow: visible !important;
+        svg {
+            overflow: visible !important;
+        }
+    }
+</style>
+
+<script>
+  import Alpine from 'alpinejs';
+  import { postStarluck } from '../../lib/starluck';
+  import { getDate, setDate, subscribeToDate } from '../../scripts/date-channels';
+  import { formatDegree } from '../../lib/format';
+  import { createCitySelect } from '../../lib/city-select';
+  /* ──► BiwheelChart.astro ── shared elements (server-rendered in index.astro) ── */
+  const message = document.getElementById('form-message')!;
+  const chartDayDate = document.getElementById('chart-day-date') as HTMLInputElement;
+  const chartDayTime = document.getElementById('chart-day-time') as HTMLInputElement;
+  const chartDayChart = document.getElementById('chart-day-chart') as HTMLInputElement;
+
+  const biwheelError = document.querySelector<HTMLElement>('#biwheel-error');
+  const biwheelCityEl = document.getElementById('biwheel-city');
+  let biwheelCity;
+
+  /* ──► BiwheelChart.astro ── component state ────────────────────────────────── */
+  let calendarDate = '';
+  let chartTime = '12:00';
+
+  type NatalChart = {
+    planets: Record<string, { lon: number; retro?: boolean }>;
+    angles: { ASC: number; MC: number; DS: number; IC: number };
+    aspects?: Array<{ p1: string; p2: string; aspect: string; orb: number; off: number }>;
+    location: { tz: string; lat: number; lon: number };
+  };
+
+  const SIGNS = [
+    'Aries', 'Taurus', 'Gemini', 'Cancer', 'Leo', 'Virgo',
+    'Libra', 'Scorpio', 'Sagittarius', 'Capricorn', 'Aquarius', 'Pisces'
+  ];
+
+  function signOf(lon: number) {
+    const idx = Math.floor(((lon % 360) + 360) % 360 / 30);
+    return SIGNS[idx];
+  }
+
+  function fillRows(tbodyId: string, rows: Array<[string, string, string]>) {
+    const tbody = document.getElementById(tbodyId)!;
+    tbody.innerHTML = rows.map(([a, b, c]) => `<tr><th>${a}</th><td>${b}</td><td>${c}</td></tr>`).join('');
+  }
+
+  function renderNatalData(chart: NatalChart) {
+    const planetRows = Object.entries(chart.planets).map(([name, p]) => [
+      name,
+      `${signOf(p.lon)} ${formatDegree(p.lon % 30)}`,
+      formatDegree(p.lon),
+      '',
+      p.retro ? '℞' : ''
+    ]);
+    fillRows('planets-data', planetRows);
+
+    const angleRows = Object.entries(chart.angles).map(([name, lon]) => [
+      name,
+      `${signOf(lon)} ${formatDegree(lon % 30)}`,
+      formatDegree(lon)
+    ]);
+    fillRows('angles-data', angleRows);
+
+    const houseRows = Array.from({ length: 12 }, (_, i) => {
+      const lon = (chart.angles.ASC + i * 30) % 360;
+      return [`${i + 1}`, `${signOf(lon)} ${formatDegree(lon % 30)}`, formatDegree(lon)];
+    });
+    fillRows('houses-data', houseRows);
+
+    const aspectRows = (chart.aspects ?? []).map(a => [
+      `${a.p1} ${a.p2}`,
+      a.aspect,
+      formatDegree(Math.abs(a.off))
+    ]);
+    fillRows('aspects-data', aspectRows);
+
+    // Moon phase & sect would need additional data from Starluck
+    const moonSectBody = document.getElementById('moon-sect-data')!;
+    moonSectBody.innerHTML = '<tr><td colspan="2">Moon phase &amp; sect data not yet implemented</td></tr>';
+  }
+
+  /* ──► BiwheelChart.astro ── requestChartDay ────────────────────────────────── */
+  // Client-side biwheel + Chart Tab via astrochart (replaces Starluck SVG swap).
+  async function requestChartDay() {
+    console.log('[BiwheelChart] requestChartDay', { hasChart: !!chartDayChart.value });
+    if (!chartDayChart.value) return;
+    chartDayDate.value = calendarDate;
+    chartDayTime.value = chartTime;
+    try {
+      await renderBiwheel();
+    } catch (error) {
+      const errMsg = error instanceof Error ? error.message : 'Unable to render the biwheel.';
+      message.textContent = errMsg;
+      console.error('Biwheel render failed:', error);
+      const errContainer = document.getElementById('biwheel-figure');
+      if (errContainer) errContainer.innerHTML = '<div style="padding:2rem;color:#c00;text-align:center;">' + errMsg + '</div>';
+    }
+  }
+
+  const ASPECT_DEGREES: Record<string, number> = {
+    conjunction: 0, opposition: 180, trine: 120, square: 90, sextile: 60,
+    semisextile: 30, semisquare: 45, sesquiquadrate: 135, quincunx: 150,
+    decile: 36, tredecile: 108, quintile: 72, biquintile: 144,
+  };
+
+  function toAstroData(chart: any) {
+    const planets: Record<string, [number, number]> = {};
+    for (const [name, p] of Object.entries(chart.planets)) {
+      // Rename to astrochart-compatible symbol names
+      let astroName = name;
+      if (name === 'TrueNode') astroName = 'NNode';
+      if (name === 'SouthNode') astroName = 'SNode';
+      planets[astroName] = [p.lon, p.retro ? -1 : 1];
+    }
+    // South Node is the antipode of TrueNode
+    if (planets.NNode && !planets.SNode) {
+      planets.SNode = [(planets.NNode[0] + 180) % 360, -1];
+    }
+    const cusps = Array.from({ length: 12 }, (_, i) => (chart.angles.ASC + i * 30) % 360);
+    return { planets, cusps };
+  }
+
+  function buildAspects(chart: any) {
+    return chart.aspects.map((a: any) => ({
+      point: { name: a.p1, position: chart.planets[a.p1].lon },
+      toPoint: { name: a.p2, position: chart.planets[a.p2].lon },
+      aspect: {
+        name: a.aspect,
+        degree: ASPECT_DEGREES[a.aspect] ?? 0,
+        orbit: Math.abs(a.off),
+        color: `var(--color-aspect-${a.aspect}, #5b6470)`,
+      },
+      precision: String(Math.abs(a.off)),
+    }));
+  }
+
+  /* ──► BiwheelChart.astro ── SYMBOLS + stroke calc + tooltip ────────────────── */
+  const SYMBOLS: Record<string, string> = {
+    Sun: '☉', Moon: '☽', Mercury: '☿', Venus: '♀', Mars: '♂',
+    Jupiter: '♃', Saturn: '♄', Uranus: '♅', Neptune: '♆', Pluto: '♇',
+    TrueNode: '☊', SouthNode: '☋', Chiron: '⚷', PartOfFortune: '⊕',
+  };
+
+  const BASE_STROKE_WIDTH = 1.8;
+  const STROKE_WIDTH_DELTA = 0.75;
+  const BASE_STROKE_OPACITY = 0.55;
+  const STROKE_OPACITY_DELTA = 0.125;
+
+  function calculateStrokeWidth(aspectName: string, p1: string, p2: string) {
+    console.log("CALCULATE STROKE WIDTH");
+    let width = BASE_STROKE_WIDTH;
+    const majorAspects = ['conjunction', 'opposition', 'trine', 'square', 'sextile'];
+    const luminaries = ['Sun', 'Moon'];
+    const angles = ['As', 'Mc', 'Ds', 'Ic'];
+
+    if (majorAspects.includes(aspectName)) width += STROKE_WIDTH_DELTA;
+    if (luminaries.includes(p1) || luminaries.includes(p2)) width += STROKE_WIDTH_DELTA;
+    if (angles.includes(p1) || angles.includes(p2)) width += STROKE_WIDTH_DELTA * 0.5;
+    return width;
+  }
+
+  function calculateStrokeOpacity(orb: number) {
+    console.log("CALCULATE STROKE OPACITY");
+    return BASE_STROKE_OPACITY - Math.min(orb * STROKE_OPACITY_DELTA, BASE_STROKE_OPACITY - 0.1);
+  }
+
+  let tooltipTimer: number;
+  let tooltipsReady = false;
+  const tooltip = document.createElement('div');
+  tooltip.id = 'chart-tooltip';
+  tooltip.style.cssText = 'position:fixed;pointer-events:none;background:#1a1a1a;color:#fff;padding:6px 10px;border-radius:4px;font-size:12px;z-index:1000;display:none;border:1px solid #333;';
+  document.body.appendChild(tooltip);
+
+  function updateTooltipPosition(x: number, y: number) {
+    tooltip.style.left = `${x + 12}px`;
+    tooltip.style.top = `${y + 12}px`;
+  }
+
+  function setupTooltips() {
+    const svg = document.querySelector('#biwheel-figure svg');
+    if (!svg) return;
+
+    svg.querySelectorAll('[data-name], [data-planet]').forEach(el => {
+      el.addEventListener('mouseenter', (e: MouseEvent) => {
+        clearTimeout(tooltipTimer);
+        const name = el.getAttribute('data-planet') || el.getAttribute('data-name');
+        const lon = el.getAttribute('data-lon');
+        const point = el.getAttribute('data-point');
+        const toPoint = el.getAttribute('data-toPoint');
+        const precision = el.getAttribute('data-precision');
+        if (point !== null && toPoint !== null) {
+          // Aspect line
+          tooltip.textContent = `${point} ${name} ${toPoint} (orb ${precision}°)`;
+        } else {
+          // Planet / celestial body
+          tooltip.textContent = `${name}${lon ? ' ' + lon + '°' : ''}`;
+        }
+        tooltip.style.display = 'block';
+        updateTooltipPosition(e.clientX, e.clientY);
+      });
+      el.addEventListener('mousemove', (e: MouseEvent) => {
+        updateTooltipPosition(e.clientX, e.clientY);
+      });
+      el.addEventListener('mouseleave', () => {
+        tooltipTimer = window.setTimeout(() => { tooltip.style.display = 'none'; }, 100);
+      });
+    });
+
+    tooltipsReady = true;
+  }
+
+  /* ──► BiwheelChart.astro ── renderBiwheel (astrochart + Starluck) ───────────── */
+  async function renderBiwheel() {
+    const inner = JSON.parse(chartDayChart.value);
+    const location = inner.location;
+    const date = chartDayDate.value;
+    const time = chartDayTime.value || '12:00';
+
+    const outerResp = await postStarluck('natal', {
+      datetime_local: `${date} ${time}`,
+      timezone: location.tz,
+      location: { lat: location.lat, lon: location.lon },
+    });
+    if (!outerResp.ok) throw new Error(`Outer chart failed (HTTP ${outerResp.status}).`);
+    const outer = await outerResp.json();
+
+    const container = document.getElementById('biwheel-figure');
+    if (!container) return;
+
+    container.innerHTML = '';
+
+    const astrochart = (window as unknown as { astrochart?: { Chart: any } }).astrochart;
+    if (!astrochart?.Chart) {
+      container.innerHTML = '<div style="padding:2rem;color:#c00;text-align:center;">Astrochart library not loaded. Check the vendor script.</div>';
+      return;
+    }
+    const { Chart } = astrochart;
+    const chart = new Chart('biwheel-figure', 600, 600, {
+      SHOW_DIGNITIES_TEXT: true,
+      COLOR_BACKGROUND: 'transparent',
+      POINTS_COLOR: 'var(--color-accent)',
+      POINTS_TEXT_SIZE: 8,
+      POINTS_STROKE: 1.8,
+      SIGNS_COLOR: '#000',
+      SIGNS_STROKE: 1.5,
+      CIRCLE_COLOR: 'var(--color-accent-dim)',
+      CIRCLE_STRONG: 1.5,
+      LINE_COLOR: 'var(--color-accent-dim)',
+      SYMBOL_AXIS_FONT_COLOR: '#0af',
+      SYMBOL_AXIS_STROKE: 1.6,
+      CUSPS_STROKE: 1,
+      CUSPS_FONT_COLOR: 'var(--color-accent)',
+    });
+    const svgEl = chart.paper.root;
+    svgEl.setAttribute('viewBox', '0 0 600 600');
+    svgEl.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+    svgEl.style.overflow = 'visible !important;';
+
+    const caption = document.querySelector('.biwheel-caption');
+    if (caption) {
+      caption.textContent = `Inner: natal chart · Outer: ${chartDayDate.value} ${chartDayTime.value}`;
+    }
+
+    const innerData = toAstroData(inner);
+    const outerData = toAstroData(outer);
+
+    const radix = chart.radix(innerData);
+    // Only angles go in addPointsOfInterest — TrueNode/SouthNode are already planets
+    // via toAstroData() and render with proper glyphs (☊ ☋). addPointsOfInterest
+    // renders them as simple placeholder dots instead.
+    radix.addPointsOfInterest({
+      As: [inner.angles.ASC],
+      Mc: [inner.angles.MC],
+      Ds: [inner.angles.DS],
+      Ic: [inner.angles.IC],
+    });
+    radix.aspects(buildAspects(inner));
+
+    const natalLines = new Set(container.querySelectorAll('[data-name]'));
+    const transit = radix.transit(outerData);
+    transit.aspects();
+    // Mark natal lines so they can be toggled without re-rendering
+    natalLines.forEach((line) => {
+      line.setAttribute('data-natal', 'true');
+    });
+
+    // Weight aspect lines by orb and planet importance
+    const threshold = parseFloat(document.getElementById('orb-threshold-input')?.value || '5');
+    container.querySelectorAll('[data-name]').forEach((lineEl) => {
+      const aspectName = lineEl.getAttribute('data-name');
+      const point = lineEl.getAttribute('data-point');
+      const toPoint = lineEl.getAttribute('data-toPoint');
+      const precision = parseFloat(lineEl.getAttribute('data-precision') || '0');
+      if (precision > threshold) {
+        lineEl.style.display = 'none';
+        return;
+      }
+      lineEl.setAttribute('stroke-width', String(calculateStrokeWidth(aspectName, point, toPoint)));
+      lineEl.setAttribute('stroke-opacity', String(calculateStrokeOpacity(precision)));
+    });
+
+    renderNatalData(inner);
+
+    // Tooltips (SVG is already in the DOM)
+    setupTooltips();
+  }
+
+  /* ──► BiwheelChart.astro ── renderChartTab (data tables) ───────────────────── */
+  async function renderChartTab(chartJson: string) {
+    const panel = document.getElementById('chart');
+    if (!panel || panel.hidden) return;
+
+    const inner = JSON.parse(chartJson);
+    const moonPhase = inner.moon_phase;
+
+    document.getElementById('planets-data')!.innerHTML = Object.entries(inner.planets).map(([name, p]: [string, any]) =>
+      `<tr><th>${name}</th><td>${signOf(p.lon)} ${formatDegree(p.lon % 30)}</td><td>${formatDegree(p.lon)}</td><td>${p.house ?? ''}</td><td>${p.retro ? '℞' : ''}</td></tr>`
+    ).join('');
+
+    document.getElementById('angles-data')!.innerHTML = Object.entries(inner.angles).map(([name, lon]) =>
+      `<tr><th>${name}</th><td>${signOf(lon as number)} ${formatDegree((lon as number) % 30)}</td><td>${formatDegree(lon as number)}</td></tr>`
+    ).join('');
+
+    document.getElementById('houses-data')!.innerHTML = Array.from({ length: 12 }, (_, i) => {
+      const lon = (inner.angles.ASC + i * 30) % 360;
+      return `<tr><th>${i + 1}</th><td>${signOf(lon)} ${formatDegree(lon % 30)}</td><td>${formatDegree(lon)}</td></tr>`;
+    }).join('');
+
+    document.getElementById('aspects-data')!.innerHTML = (inner.aspects ?? []).map((a: any) =>
+      `<tr><th>${a.p1} ${a.p2}</th><td>${a.aspect}</td><td>${formatDegree(Math.abs(a.off))}</td></tr>`
+    ).join('');
+
+    document.getElementById('moon-sect-data')!.innerHTML =
+      `<tr><th>${moonPhase?.name ?? 'Moon'}</th><td>${moonPhase ? formatDegree(moonPhase.angle) : 'N/A'}</td></tr>
+       <tr><th>Sect</th><td>${inner.sect ?? 'N/A'}</td></tr>`;
+  }
+
+  /* ──► BiwheelChart.astro ── htmx:load re-request + subscribeToDate ─────────── */
+  // If the first chart fetch resolves before htmx has processed the page,
+  // the dispatched event is missed; re-request once htmx is ready.
+  document.body.addEventListener('htmx:load', () => requestChartDay(), { once: true });
+
+  // Chart data arrives asynchronously via registerChartPerson. Listen for it so
+  // the biwheel renders once the natal chart JSON is available, regardless of
+  // whether init ran before the fetch completed.
+  document.addEventListener('chart:person-loaded', () => {
+    console.log('[BiwheelChart] chart:person-loaded → requesting render');
+    requestChartDay();
+  });
+
+  subscribeToDate('biwheel', (date) => {
+    console.log('[BiwheelChart] date changed', { date, calendarDate });
+    if (date === calendarDate) return;
+    calendarDate = date;
+    requestChartDay();
+  });
+
+  /* ──► BiwheelChart.astro ── debounce helper ───────────────────────────────── */
+  const debounce = (fn: Function, wait: number) => {
+    let t: number;
+    return (...args: any[]) => {
+      clearTimeout(t);
+      t = window.setTimeout(() => fn(...args), wait);
+    };
+  };
+
+  /* ──► BiwheelChart.astro ── wheel listener (time scrubbing) ───────────────── */
+  const biwheelFigure = document.getElementById('biwheel-figure');
+  biwheelFigure?.addEventListener('wheel', (event) => {
+    event.preventDefault(); // immediate — prevents page scroll
+    debouncedWheel(event);
+  }, { passive: false });
+
+  const debouncedWheel = debounce((event: WheelEvent) => {
+    const stepMinutes = 5;
+    const [hh, mm] = chartTime.split(':').map(Number);
+    let total = hh * 60 + mm + (event.deltaY > 0 ? stepMinutes : -stepMinutes);
+    let dayShift = 0;
+    while (total < 0) { total += 1440; dayShift -= 1; }
+    while (total >= 1440) { total -= 1440; dayShift += 1; }
+    chartTime = `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+    if (dayShift !== 0) {
+      const next = new Date(Date.parse(`${calendarDate}T00:00:00Z`) + dayShift * 86400000);
+      calendarDate = next.toISOString().slice(0, 10);
+      setDate('biwheel', calendarDate);
+    }
+    requestChartDay();
+  }, 12);
+</script>

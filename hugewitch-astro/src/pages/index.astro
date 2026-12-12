@@ -3,12 +3,11 @@ import ChartTabs from '../components/chart-tabs/chart-tabs.astro';
 import AddPersonDialog from '../components/AddPersonDialog.astro';
 import Header from '../components/Header.astro';
 import BiwheelChart from '../components/biwheel-chart/biwheel-chart.astro';
-import Transits from '../components/Transits.astro';
 import PeopleBulk from '../components/PeopleBulk.astro';
 import PeopleView from '../components/PeopleView.astro';
 import Footer from '../components/Footer.astro';
 
-let activeTab = 'chart-tab';
+let activeTab = 'chart';
 ---
 
 <!doctype html>
@@ -38,7 +37,6 @@ let activeTab = 'chart-tab';
           tabs={[
             { id: 'chart-tab', label: 'Biwheel Chart' },
             { id: 'people-tab', label: 'People' },
-            { id: 'transits-tab', label: 'Transits Explorer' },
             { id: 'people-bulk-tab', label: 'People Bulk edit' },
           ]}
           activeTab={activeTab}
@@ -54,7 +52,6 @@ let activeTab = 'chart-tab';
           </form>
           <BiwheelChart />
         </section>
-        <Transits />
         <PeopleView />
         <PeopleBulk />
       </section>
@@ -114,10 +111,10 @@ let activeTab = 'chart-tab';
   /* ──► index.astro (keep) ── initUrlState ────────────────────────────── */
   initUrlState();
 
-  let activeTab = new URLSearchParams(window.location.search).get("tab") ?? getSession(sessionKey("tab")) ?? "chart-tab";
+  let activeTab = new URLSearchParams(window.location.search).get("tab")?.replace(/-tab$/, '') ?? getSession(sessionKey("tab"))?.replace(/-tab$/, '') ?? "chart";
 
   /* ──► index.astro (keep) ── init active tab on load ─────────────────── */
-  if (activeTab === 'people-tab' || activeTab === 'people') {
+  if (activeTab === 'people') {
     document.querySelectorAll('section[role="tabpanel"]').forEach((el) => { el.hidden = true; });
     const peoplePanel = document.getElementById('people');
     if (peoplePanel) peoplePanel.hidden = false;
@@ -126,15 +123,30 @@ let activeTab = 'chart-tab';
   }
 
   /* ──► index.astro (keep) ── tab-changed listener ────────────────────── */
+  document.addEventListener('tab-changing', (event) => {
+    const { fromTab, toTab } = (event as CustomEvent).detail;
+    console.log('[index] tab-changing:', fromTab, '→', toTab);
+    // Outgoing tabs abort in-flight requests here
+  });
+
   document.addEventListener('tab-changed', (event) => {
-    const { tabId } = event.detail;
+    const { tabId } = (event as CustomEvent).detail;
     console.log('[index] tab-changed:', tabId);
     activeTab = tabId;
+
+    // Update URL without adding history entry
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.set('tab', tabId);
+      window.history.replaceState(null, '', url.toString());
+    } catch (error) {
+      console.error('Unable to update URL:', error);
+    }
+
     if (tabId === 'people') {
       console.log('[index] dispatching people:init');
       document.dispatchEvent(new CustomEvent('people:init'));
     }
-    if (tabId === 'transits-tab') document.dispatchEvent(new CustomEvent('transits:init'));
     try {
       setSession(sessionKey('tab'), tabId);
     } catch (error) {

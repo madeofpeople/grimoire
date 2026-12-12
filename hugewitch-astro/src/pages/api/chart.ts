@@ -12,21 +12,21 @@ export const POST: APIRoute = async ({ request }) => {
 
   if (
     typeof input !== 'object' || input === null ||
-    !('date' in input) || typeof input.date !== 'string' ||
-    !('time' in input) || typeof input.time !== 'string' ||
-    !('cityId' in input) || typeof input.cityId !== 'string' ||
-    !/^\d{4}-\d{2}-\d{2}$/.test(input.date) ||
-    !/^\d{2}:\d{2}$/.test(input.time)
+    !('birth_date' in input) || typeof input.birth_date !== 'string' ||
+    !('birth_time' in input) || typeof input.birth_time !== 'string' ||
+    !('birth_city_id' in input) || typeof input.birth_city_id !== 'string' ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(input.birth_date) ||
+    !/^\d{2}:\d{2}$/.test(input.birth_time)
   ) {
     return Response.json({ error: 'Choose a birth date, time, and city.' }, { status: 400 });
   }
 
   try {
-    const city = (await getCities()).find((item) => item.id === input.cityId);
+    const city = (await getCities()).find((item) => item.id === input.birth_city_id);
     if (!city) return Response.json({ error: 'Please choose a city from the search results.' }, { status: 400 });
 
     const natal = await postStarluck('natal', {
-        datetime_local: `${input.date} ${input.time}`,
+        datetime_local: `${input.birth_date} ${input.birth_time}`,
         timezone: city.timezone,
         location: { lat: city.latitude, lon: city.longitude },
     });

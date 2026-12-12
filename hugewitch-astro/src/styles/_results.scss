@@ -85,9 +85,10 @@
     margin: 0;
 
     svg {
+        border: 3px #0af solid;
       display: block;
-      width: 100%;
-      height: auto;
+      // width: 100%;
+      // height: auto;
       margin: 30px auto;
       cursor: default;
 

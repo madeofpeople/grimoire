@@ -2,8 +2,8 @@ import Alpine from 'alpinejs';
 import { getDate, setDate, subscribeToDate } from './date-channels';
 import { getSession, setSession } from '../lib/session-state';
 
-const TABS = ['chart-tab', 'people-tab', 'transits-tab', 'people-bulk-tab'];
-const DATE_CHANNELS = ['biwheel', 'explorerNatal', 'peopleView'];
+const TABS = ['chart-tab', 'people-tab', 'people-bulk-tab'];
+const DATE_CHANNELS = ['biwheel', 'peopleView'];
 
 function readParams() {
   return new URLSearchParams(window.location.search);
@@ -32,7 +32,7 @@ function applySelectedPeople(names: string[]) {
   const filters = Alpine.store('peopleFilters') as { people: Record<string, boolean> };
   for (const name of Object.keys(filters.people)) filters.people[name] = false;
   for (const name of names) {
-    if (filters.people[name] !== undefined) filters.people[name] = true;
+    filters.people[name] = true;
   }
 }
 
