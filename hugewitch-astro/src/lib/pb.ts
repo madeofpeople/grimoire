@@ -49,7 +49,7 @@ export function getUserId(): string | null {
 // browser don't overwrite each other's data.
 export function storageKey(name: string): string {
   const userId = getUserId();
-  return userId ? `grimoire.${userId}.${name}` : `grimoire.${name}`;
+  return userId ? `astrologue.${userId}.${name}` : `astrologue.${name}`;
 }
 
 export function logout(): void {

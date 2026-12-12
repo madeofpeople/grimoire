@@ -48,7 +48,7 @@ async function resolvePlaceOnServer(cityId: string): Promise<PlaceLookup> {
  */
 async function resolvePlaceOverHttp(cityId: string): Promise<PlaceLookup> {
   try {
-    const response = await fetch(`/api/cities?id=${encodeURIComponent(cityId)}`);
+    const response = await fetch(`/api/cities?id=${encodeURIComponent(cityId)}`, { credentials: 'include' });
     if (!response.ok) {
       return { ok: false, reason: 'unavailable' };
     }

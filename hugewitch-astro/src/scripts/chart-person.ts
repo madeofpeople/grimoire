@@ -49,6 +49,7 @@ export function registerChartPerson(
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ birth_date: person.birth_date, birth_time: person.birth_time, birth_city_id: person.birth_city_id }),
         signal: current.signal,
+        credentials: 'include',
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Unable to load the chart.');

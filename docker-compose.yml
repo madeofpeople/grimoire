@@ -1,21 +1,21 @@
 services:
-  grimoire_pb:
+  astrologue_pb:
     build:
       context: ./hugewitch-astro
       dockerfile: Dockerfile.pocketbase
-    container_name: grimoire-pocketbase
+    container_name: astrologue-pocketbase
     restart: unless-stopped
     networks:
       - mop_proxy
       - mop_internal
     ports:
-      - "127.0.0.1:8091:8080"
+      - "127.0.0.1:8092:8080"
     volumes:
       # PocketBase's data directory lives on a named volume, not a host bind
       # mount. SQLite over virtiofs (Docker Desktop's bind mount filesystem)
       # cannot create its -wal/-shm files reliably, which corrupts data.db
       # and makes PocketBase fail with "file is not a database".
-      - grimoire_pb_data:/pb/pb_data
+      - astrologue_pb_data:/pb/pb_data
       # Migrations are plain JS files and are safe on a bind mount. Keeping
       # them in the repository makes the schema reproducible from scratch.
       - ./hugewitch-astro/pb_migrations:/pb/pb_migrations
@@ -25,49 +25,47 @@ services:
       timeout: 5s
       retries: 5
 
-  starluck:
+  starluck2:
     build:
       context: .
       dockerfile: Dockerfile.starluck
-    container_name: starluck
+    container_name: starluck2
     restart: unless-stopped
     networks:
       - mop_internal
     ports:
-      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:8003:8000"
     environment:
-      STARLUCK_ALLOWED_HOSTS: '["astro","starluck","localhost","127.0.0.1"]'
+      STARLUCK_ALLOWED_HOSTS: '["astro","starluck","starluck2","localhost","127.0.0.1"]'
       STARLUCK_CORS_ORIGINS: '["http://localhost:4321"]'
     volumes:
       - ./data/ephe:/app/ephe:ro
 
-  grimoire:
+  astologue:
     # Deploy artifact only. Local dev runs the app on the host (`just dev`).
     profiles: ["prod"]
     build:
       context: ./hugewitch-astro
       dockerfile: Dockerfile
       args:
-        PUBLIC_PB_URL: "https://grimoire.madeofpeople.org"
-    container_name: grimoire
+        PUBLIC_PB_URL: "https://astrologue.itztlacoliuhqui.org"
+    container_name: astrologue
     restart: unless-stopped
     networks:
       - mop_proxy
       - mop_internal
-    ports:
-      - "127.0.0.1:4321:4321"
     environment:
-      PB_INTERNAL_URL: "http://grimoire_pb:8080"
-      STARLUCK_API_URL: "http://starluck:8000/api/v1"
+      PB_INTERNAL_URL: "http://astrologue_pb:8080"
+      STARLUCK_API_URL: "http://starluck2:8000/api/v1"
     volumes:
-      - ./hugewitch-astro/data:/app/data:ro
+      - ./data:/app/data:ro
     depends_on:
-      grimoire_pb:
+      astrologue_pb:
         condition: service_healthy
-      starluck:
+      starluck2:
         condition: service_started
 volumes:
-  grimoire_pb_data:
+  astrologue_pb_data:
 
 networks:
   mop_proxy:

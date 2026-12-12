@@ -22,7 +22,7 @@ interface StoredPerson extends Person {
 function backfillGeo(people: StoredPerson[]): void {
   for (const person of people) {
     if (person.birth_city_tz !== undefined && person.birth_lat !== undefined && person.birth_lon !== undefined) continue;
-    fetch(`/api/cities?id=${encodeURIComponent(person.birth_city_id)}`)
+    fetch(`/api/cities?id=${encodeURIComponent(person.birth_city_id)}`, { credentials: 'include' })
       .then((response) => (response.ok ? response.json() : null))
       .then((city) => {
         if (!city) return;

@@ -13,7 +13,7 @@ export function createCitySelect(selector: string | HTMLSelectElement, errorTarg
       request?.abort();
       const currentRequest = new AbortController();
       request = currentRequest;
-      fetch(`/api/cities?q=${encodeURIComponent(query)}`, { signal: currentRequest.signal })
+      fetch(`/api/cities?q=${encodeURIComponent(query)}`, { signal: currentRequest.signal, credentials: 'include' })
         .then(async (response) => {
           if (!response.ok) throw new Error('City search is unavailable. Check the server setup.');
           return response.json();

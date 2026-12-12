@@ -535,6 +535,7 @@ import PeopleFieldset from '../people-fieldset/people-fieldset.astro';
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ instantUtc, placeId: place.id }),
+      credentials: 'include',
     });
     if (!outerResp.ok) throw new Error(`Outer chart failed (HTTP ${outerResp.status}).`);
     const { chart: outer } = await outerResp.json();
@@ -688,6 +689,7 @@ import PeopleFieldset from '../people-fieldset/people-fieldset.astro';
           days: 1,
           step_hours: 1,
         }),
+        credentials: 'include',
       });
       if (!forecastResp.ok) throw new Error(`Transit forecast failed (HTTP ${forecastResp.status}).`);
 

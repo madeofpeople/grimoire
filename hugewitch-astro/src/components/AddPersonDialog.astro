@@ -77,7 +77,7 @@
     let birth_lat: number | undefined;
     let birth_lon: number | undefined;
     try {
-      const cityResponse = await fetch(`/api/cities?id=${encodeURIComponent(birth_city_id)}`);
+      const cityResponse = await fetch(`/api/cities?id=${encodeURIComponent(birth_city_id)}`, { credentials: 'include' });
       if (cityResponse.ok) {
         const city = await cityResponse.json();
         if (city) {

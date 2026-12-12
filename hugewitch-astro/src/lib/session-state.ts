@@ -7,7 +7,7 @@ import { getUserId } from './pb';
 
 export function sessionKey(name: string): string {
   const userId = getUserId();
-  return userId ? `grimoire.${userId}.session.${name}` : `grimoire.session.${name}`;
+  return userId ? `astrologue.${userId}.session.${name}` : `astrologue.session.${name}`;
 }
 
 export function getSession(name: string): string | null {

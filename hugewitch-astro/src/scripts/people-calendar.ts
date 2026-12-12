@@ -19,7 +19,7 @@ import 'temporal-polyfill/global';
 export const personColorToken = (index: number) => `--color-person-${(index % 6) + 1}`;
 
 async function postJson(url: string, body: unknown, signal: AbortSignal, failure: string) {
-  const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal });
+  const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal, credentials: 'include' });
   const result = await response.json();
   if (!response.ok) throw new Error(result.error || failure);
   return result;

@@ -98,7 +98,7 @@ import { TAB_DOM_IDS } from '../types/app-state';
           this.defaultPlaceSelect.setValue(cityId, true);
           this.selectedCityId = cityId;
           // Fetch the city label
-          const response = await fetch(`/api/cities?id=${encodeURIComponent(cityId)}`);
+          const response = await fetch(`/api/cities?id=${encodeURIComponent(cityId)}`, { credentials: 'include' });
           if (response.ok) {
             const city = await response.json();
             if (city) {

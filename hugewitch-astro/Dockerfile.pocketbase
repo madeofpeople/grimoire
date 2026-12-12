@@ -8,4 +8,4 @@ RUN apk add --no-cache unzip ca-certificates wget \
     && rm "pocketbase_${PB_VERSION}_linux_${TARGETARCH}.zip"
 
 EXPOSE 8080
-CMD ["/pb/pocketbase", "serve", "--http=0.0.0.0:8080"]
+CMD ["/pb/pocketbase", "serve", "--http=0.0.0.0:8080", "--dir=/pb/pb_data"]
