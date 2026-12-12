@@ -4,7 +4,6 @@
 
 import Alpine from 'alpinejs';
 import { getSession, setSession } from '../lib/session-state';
-import { hasUrlPeopleDeepLink } from './url-state';
 
 const STORAGE_KEY = 'selections';
 const GROUPS: Record<string, string[]> = {
@@ -25,11 +24,6 @@ export function restoreSelections() {
     for (const [storeName, groups] of Object.entries(GROUPS)) {
       const store = Alpine.store(storeName) as Record<string, Record<string, boolean>>;
       for (const group of groups) {
-        // Skip the people filter group when a URL people deep link is active;
-        // URL selection replaces persisted selection.
-        if (storeName === 'peopleFilters' && group === 'people' && hasUrlPeopleDeepLink()) {
-          continue;
-        }
         const savedGroup = (saved as Snapshot)[storeName]?.[group];
         if (!savedGroup) continue;
         for (const key of Object.keys(store[group])) {

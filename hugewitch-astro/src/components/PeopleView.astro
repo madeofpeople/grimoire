@@ -1,15 +1,43 @@
 ---
 // People section: calendar date fieldset, people fieldset, natal filter groups,
 // and people calendar.
+//
+// The component can be rendered more than once. `variant` picks the date
+// control: 'classic' (mini month grid + date wheel in the sidebar) or
+// 'wheels' (the horizontal year/month/day/hour/minute wheel bar above the
+// three columns). Both edit the same shared observation and the same people
+// selection, so the two tabs stay in sync.
 import DateFieldset from './date-fieldset/date-fieldset.astro';
+import DateWheelBar from './date-wheel-bar/date-wheel-bar.astro';
 import PeopleFieldset from './people-fieldset/people-fieldset.astro';
 import FilterFieldset from './FilterFieldset.astro';
 import { majorAspects, minorAspects, natalPoints } from '../lib/transit-config';
 import { TAB_DOM_IDS } from '../types/app-state';
-import { initPeopleCalendar } from '../scripts/people-calendar';
 
-interface Props {}
-const { } = Astro.props;
+interface Props {
+  /** Which date control to render. */
+  variant?: 'classic' | 'wheels';
+  /** Prefix for the element ids, so several instances can coexist. */
+  idPrefix?: string;
+  /** The DOM id of the tab button that owns this panel. */
+  tabId?: string;
+  /** The canonical tab key, used to match the tab lifecycle events. */
+  tabKey?: string;
+}
+const {
+  variant = 'classic',
+  idPrefix = 'people',
+  tabId = TAB_DOM_IDS.people,
+  tabKey = 'people',
+} = Astro.props;
+
+const useWheels = variant === 'wheels';
+// The panel id matches the tab bar convention: the button id without '-tab'.
+const panelId = tabId.replace(/-tab$/, '');
+const cityId = `${idPrefix}-city`;
+const cityErrorId = `${idPrefix}-error`;
+const errorsId = `${idPrefix}-errors`;
+const calendarId = `${idPrefix}-calendar`;
 
 const peopleNatal = [
   { store: 'peopleFilters', group: 'natal', legend: 'Natal points', names: natalPoints.map((item) => item.name), dots: false },
@@ -21,17 +49,36 @@ const peopleRight = [
 ];
 ---
 
-<section id="people" role="tabpanel" aria-labelledby={TAB_DOM_IDS.people} tabindex="0" hidden>
+<section
+  id={panelId}
+  class="people-view"
+  role="tabpanel"
+  aria-labelledby={tabId}
+  tabindex="0"
+  hidden
+  data-people-view={idPrefix}
+  data-people-tab={tabKey}
+>
+  {useWheels && (
+    <DateWheelBar label="Calendar date" cityId={cityId} cityErrorId={cityErrorId} />
+  )}
   <div class="transits-layout people">
     <aside class="transit-filters sidebar-left" aria-label="People and natal points" x-data>
-      <!-- R1: DateFieldset uses the shared observation (no channel needed) -->
-      <DateFieldset legend="Calendar date" channel="observation" label="Calendar date" cityId="people-city" cityErrorId="people-error" />
+      {/* R1: DateFieldset uses the shared observation (no channel needed) */}
+      {!useWheels && (
+        <DateFieldset legend="Calendar date" channel="observation" label="Calendar date" cityId={cityId} cityErrorId={cityErrorId} />
+      )}
       <PeopleFieldset mode="checkbox" />
       {peopleNatal.map((filterGroup) => <FilterFieldset {...filterGroup} />)}
     </aside>
     <div class="transits-calendar">
-      <div id="people-errors"></div>
-      <div id="people-calendar"></div>
+      <div id={errorsId}></div>
+      <div class="people-calendar-wrap">
+        <div id={calendarId}></div>
+        <div class="calendar-loader" data-calendar-loader aria-hidden="true" role="status">
+          <span class="calendar-loader-spinner" aria-hidden="true"></span>
+        </div>
+      </div>
     </div>
     <aside class="transit-filters sidebar-right" aria-label="Aspects" x-data>
       {peopleRight.map((filterGroup) => <FilterFieldset {...filterGroup} />)}
@@ -49,84 +96,98 @@ const peopleRight = [
   import { observationStore } from '../scripts/observation-state';
   import { resolvePlaceForResolver } from '../lib/observation-place';
 
-  const peopleError = document.querySelector<HTMLElement>('#people-error')!;
-  const peopleCity = createCitySelect('#people-city', peopleError);
-
-  // Initialize city select from observation store
+  // This component can be rendered more than once, so every instance is wired
+  // from the DOM: each section carries its own id prefix.
   const store = observationStore();
 
-  // Helper to get current city ID from TomSelect
-  function currentCityId(): string {
-    const rawValue = peopleCity.getValue();
-    return String(Array.isArray(rawValue) ? rawValue[0] ?? '' : rawValue ?? '');
+  for (const view of document.querySelectorAll<HTMLElement>('[data-people-view]')) {
+    const prefix = view.dataset.peopleView ?? 'people';
+    // The canonical tab key, used to match the tab-changed events.
+    const tabKey = view.dataset.peopleTab ?? 'people';
+    const cityError = view.querySelector<HTMLElement>(`#${prefix}-error`);
+    const citySelectEl = view.querySelector<HTMLSelectElement>(`#${prefix}-city`);
+    if (!cityError || !citySelectEl) continue;
+
+    const city = createCitySelect(citySelectEl, cityError);
+
+    // Helper to get current city ID from TomSelect
+    function currentCityId(): string {
+      const rawValue = city.getValue();
+      return String(Array.isArray(rawValue) ? rawValue[0] ?? '' : rawValue ?? '');
+    }
+
+    // Reflect the shared observation in the select without firing a change event,
+    // so the control can never disagree with the store it edits.
+    function syncCitySelect(place: { id: string; label: string } | null): void {
+      if (!place) return;
+      if (currentCityId() === place.id) return;
+      city.addOption({ id: place.id, label: place.label }, true);
+      city.setValue(place.id, true);
+    }
+
+    // Initial sync
+    syncCitySelect(store.place);
+    // Subscribe to observation store changes so the city select updates when
+    // the place is asynchronously restored from URL/session on page reload.
+    // Without this, the city select stays blank because it initializes before
+    // initUrlState() completes and applyResolvedState() sets the place.
+    store.subscribe((obs) => {
+      syncCitySelect(obs.place);
+    });
+
+    city.on('change', async () => {
+      const cityId = currentCityId();
+      if (!cityId) return;
+
+      const place = await resolvePlaceForResolver(cityId);
+      if (!place) return;
+
+      const result = store.changePlace(place);
+      if (!result.ok) {
+        // Spring-forward gap: the wall time does not exist in the new zone.
+        // Revert the select to the previous place.
+        syncCitySelect(store.place);
+        return;
+      }
+      if (result.ambiguous) {
+        // Fall-back: wall time occurs twice — later occurrence was used.
+        // No action needed; the place is already set correctly.
+      }
+    });
+
+    // The calendar is created when this tab first becomes active.
+    let calendarReady = false;
+    function initCalendar(): void {
+      if (calendarReady) return;
+      const calendarEl = view.querySelector(`#${prefix}-calendar`);
+      const errorsEl = view.querySelector(`#${prefix}-errors`);
+      if (!(calendarEl instanceof HTMLElement) || !(errorsEl instanceof HTMLElement)) return;
+      calendarReady = true;
+      initPeopleCalendar(calendarEl, errorsEl);
+    }
+
+    // The app dispatches 'people:init' with the tab that is opening. Other
+    // instances ignore it, so each calendar is built by its own tab.
+    document.addEventListener('people:init', (event) => {
+      const detail = (event as CustomEvent<{ tabId?: string }>).detail;
+      if (detail?.tabId && detail.tabId !== tabKey) return;
+      initCalendar();
+    });
+
+    // Tab lifecycle: abort in-flight requests when leaving this tab
+    document.addEventListener('tab-changing', (event) => {
+      const { fromTab, toTab } = (event as CustomEvent).detail;
+      if (fromTab === tabKey) {
+        console.log('[PeopleView] tab-changing away from people:', toTab);
+      }
+    });
+
+    // Build the calendar the first time this tab is opened.
+    document.addEventListener('tab-changed', (event) => {
+      const { tabId: activeTabId } = (event as CustomEvent).detail;
+      if (activeTabId === tabKey) {
+        initCalendar();
+      }
+    });
   }
-
-  // Reflect the shared observation in the select without firing a change event,
-  // so the control can never disagree with the store it edits.
-  function syncCitySelect(place: { id: string; label: string } | null): void {
-    if (!place) return;
-    if (currentCityId() === place.id) return;
-    peopleCity.addOption({ id: place.id, label: place.label }, true);
-    peopleCity.setValue(place.id, true);
-  }
-
-  // Initial sync
-  syncCitySelect(store.place);
-  // Subscribe to observation store changes so the city select updates when
-  // the place is asynchronously restored from URL/session on page reload.
-  // Without this, the city select stays blank because it initializes before
-  // initUrlState() completes and applyResolvedState() sets the place.
-  store.subscribe((obs) => {
-    syncCitySelect(obs.place);
-  });
-
-  peopleCity.on('change', async () => {
-    const cityId = currentCityId();
-    if (!cityId) return;
-
-    const place = await resolvePlaceForResolver(cityId);
-    if (!place) return;
-
-    const result = store.changePlace(place);
-    if (!result.ok) {
-      // Spring-forward gap: the wall time does not exist in the new zone.
-      // Revert the select to the previous place.
-      syncCitySelect(store.place);
-      return;
-    }
-    if (result.ambiguous) {
-      // Fall-back: wall time occurs twice — later occurrence was used.
-      // No action needed; the place is already set correctly.
-    }
-  });
-
-  console.log('[PeopleView] script loaded, setting up people:init listener');
-  let peopleCalendarReady = false;
-  document.addEventListener('people:init', () => {
-    console.log('[PeopleView] people:init event received');
-    if (peopleCalendarReady) return;
-    const calendarEl = document.querySelector('#people-calendar');
-    const errorsEl = document.querySelector('#people-errors');
-    console.log('[PeopleView] elements found:', !!calendarEl, !!errorsEl);
-    if (!(calendarEl instanceof HTMLElement) || !(errorsEl instanceof HTMLElement)) return;
-    peopleCalendarReady = true;
-    console.log('[PeopleView] calling initPeopleCalendar');
-    initPeopleCalendar(calendarEl, errorsEl);
-  });
-
-  // Tab lifecycle: abort in-flight requests when leaving the people tab
-  document.addEventListener('tab-changing', (event) => {
-    const { fromTab, toTab } = (event as CustomEvent).detail;
-    if (fromTab === 'people') {
-      console.log('[PeopleView] tab-changing away from people:', toTab);
-    }
-  });
-
-  // Re-initialize when the people tab becomes active
-  document.addEventListener('tab-changed', (event) => {
-    const { tabId } = (event as CustomEvent).detail;
-    if (tabId === 'people') {
-      console.log('[PeopleView] tab-changed to people');
-    }
-  });
 </script>

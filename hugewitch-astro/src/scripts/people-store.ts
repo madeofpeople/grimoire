@@ -38,15 +38,22 @@ function backfillGeo(people: StoredPerson[]): void {
   }
 }
 
+// Result of loading people during the initialization barrier.
+// The three cases are distinct: "signed out" is not an error, while a
+// PocketBase failure means the URL people could not be validated.
+export type PeopleLoadResult =
+  | { status: 'ok'; people: { id: string; name: string }[] }
+  | { status: 'signed-out' }
+  | { status: 'failed'; error: unknown };
+
 // Load people safely for the initialization barrier.
-// Returns null on failure.
-export async function loadPeopleSafely(): Promise<{ id: string; name: string }[] | null> {
-  if (!isPbAuthenticated()) return null;
+export async function loadPeopleSafely(): Promise<PeopleLoadResult> {
+  if (!isPbAuthenticated()) return { status: 'signed-out' };
   try {
     const records = await fetchPeople();
-    return records.map(r => ({ id: r.id, name: r.name }));
-  } catch {
-    return null;
+    return { status: 'ok', people: records.map(r => ({ id: r.id, name: r.name })) };
+  } catch (error) {
+    return { status: 'failed', error };
   }
 }
 
@@ -123,7 +130,10 @@ export function registerPeopleStore() {
         return null;
       } catch (error) {
         console.error('Unable to save person to PocketBase:', error);
-        return 'Unable to save person to PocketBase.';
+        // Surface the reason. A bare "unable to save" gives no clue whether
+        // the session expired, the record was rejected, or the network failed.
+        const detail = error instanceof Error ? error.message : String(error);
+        return `Unable to save person to PocketBase: ${detail}`;
       }
     },
 

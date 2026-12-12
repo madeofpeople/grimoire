@@ -12,7 +12,10 @@ import { TAB_DOM_IDS, CANONICAL_TABS } from '../types/app-state';
 let activeTab = 'chart';
 const tabs = CANONICAL_TABS.map((canonicalId) => ({
   id: TAB_DOM_IDS[canonicalId],
-  label: canonicalId === 'chart' ? 'Biwheel Chart' : canonicalId === 'people' ? 'People' : 'Profile / Settings',
+  label: canonicalId === 'chart' ? 'Biwheel Chart'
+    : canonicalId === 'people' ? 'People'
+    : canonicalId === 'peopleAlt' ? 'People alt nav'
+    : 'Profile / Settings',
 }));
 ---
 
@@ -56,6 +59,7 @@ const tabs = CANONICAL_TABS.map((canonicalId) => ({
           <BiwheelChart />
         </section>
         <PeopleView />
+        <PeopleView variant="wheels" idPrefix="people-alt" tabId={TAB_DOM_IDS.peopleAlt} tabKey="peopleAlt" />
         <ProfileSettings />
       </section>
       <AddPersonDialog />
@@ -66,7 +70,7 @@ const tabs = CANONICAL_TABS.map((canonicalId) => ({
 </html>
 
 <script>
-  import { storageKey } from '../lib/pb';
+  import { storageKey, restoreSession } from '../lib/pb';
   import { getSession, setSession } from '../lib/session-state';
   import { SESSION_KEY_TAB } from '../types/app-state';
   import 'htmx.org';
@@ -95,8 +99,11 @@ const tabs = CANONICAL_TABS.map((canonicalId) => ({
   registerNotifications();
   restoreSelections();
 
-  /* ──► initUrlState runs the async initialization barrier ──────────────── */
-  initUrlState().then(() => {
+  /* ──► Restore the PocketBase session before anything reads it ─────────── */
+  /* The auth cookie holds a slim token; the user record only arrives after  */
+  /* authRefresh(). Every people load and write needs the record, so this   */
+  /* must settle before initUrlState() runs.                                */
+  restoreSession().then(() => initUrlState()).then((resolved) => {
     /* ──► app-level people sync (loads once globally, not per tab) ── */
     void syncFromPb();
     /* ──► index.astro (keep) ── registerChartPerson (before Alpine.start) ── */
@@ -107,7 +114,7 @@ const tabs = CANONICAL_TABS.map((canonicalId) => ({
       document.dispatchEvent(new CustomEvent('chart:person-loaded', { detail: { chartJson } }));
     }, (failure) => {
       message.textContent = failure;
-    });
+    }, resolved.peopleChartPersonId);
     /* ──► index.astro (keep) ── registerMiniCalendar ────────────────────── */
     registerMiniCalendar();
 

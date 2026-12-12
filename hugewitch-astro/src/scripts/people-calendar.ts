@@ -101,27 +101,85 @@ import { transitLabel } from '../lib/format';
 
 export function initPeopleCalendar(el: HTMLElement, errorsEl: HTMLElement) {
   const charts = new Map<string, { location: { tz: string } }>();
-  const results = new Map<string, { tz: string; hits: TransitHit[] }>();
+  // Each result is tied to the request it was loaded for (visible range plus
+  // step size). A result from another range must never be rendered and must
+  // never suppress a refetch.
+  const results = new Map<string, { tz: string; hits: TransitHit[]; key: string }>();
   const errors = new Map<string, string>();
   const birthData = new Map<string, { birth_date: string; birth_time: string; birth_city_id: string }>();
+
+  // Loading overlay: shown while the calendar has no data for the visible
+  // range, so an empty grid reads as "loading" instead of "broken".
+  const wrap = el.parentElement;
+  const loader = wrap?.querySelector<HTMLElement>('[data-calendar-loader]') ?? null;
+  let pendingRequests = 0;
+
+  function setLoading(loading: boolean): void {
+    if (wrap) wrap.setAttribute('aria-busy', loading ? 'true' : 'false');
+    if (!loader) return;
+    loader.classList.toggle('is-loading', loading);
+    loader.setAttribute('aria-hidden', loading ? 'false' : 'true');
+  }
 
   // R2: Separate focus date from forecast range
   let forecastRange: { start: string; days: number } | null = null;
   let focusDate: string | null = null; // 'YYYY-MM-DD' in observation place timezone
   let generation = 0;
 
+  /**
+   * Key of the forecast request for the visible range: padded UTC range plus
+   * step size. A result loaded for another key belongs to another range and
+   * must not be rendered nor block a refetch.
+   */
+  function currentRequestKey(): string | null {
+    if (!forecastRange) return null;
+    const stepHours = Number(filters().stepHours ?? 1);
+    const padded = buildPaddedUtcRange(forecastRange.start, forecastRange.days, getCalendarTimeZone());
+    return `${padded.utcStart}:${padded.utcDays}:${stepHours}`;
+  }
+
+  /** True while the visible range has no transits for the checked people. */
+  function visibleRangePending(): boolean {
+    const key = currentRequestKey();
+    if (!key) return false;
+    const current = filters();
+    const checked = peopleList().filter((person) => current.people[person.id]);
+    if (checked.length === 0) return false;
+    return checked.some((person) => results.get(personKey(person))?.key !== key);
+  }
+
+  /**
+   * The throbber covers every moment the calendar cannot show the visible
+   * range: a request in flight, or a range whose transits are not loaded yet.
+   */
+  function updateLoading(): void {
+    setLoading(pendingRequests > 0 || visibleRangePending());
+  }
+
+  function beginRequest(): void {
+    pendingRequests += 1;
+    updateLoading();
+  }
+
+  function endRequest(): void {
+    pendingRequests = Math.max(0, pendingRequests - 1);
+    updateLoading();
+  }
+
   function highlightFocusDate() {
-    document.querySelectorAll<HTMLElement>('[role="cell"].date-selected').forEach((el) => {
-      el.classList.remove('date-selected');
+    // Scoped to this calendar: several calendars can be on the page at once
+    // (the People tab and its alt-nav twin), and each owns its own cells.
+    el.querySelectorAll<HTMLElement>('[role="cell"].date-selected').forEach((cell) => {
+      cell.classList.remove('date-selected');
     });
     if (focusDate) {
-      const cell = document.querySelector<HTMLElement>(`[role="cell"][data-date="${focusDate}"]`);
+      const cell = el.querySelector<HTMLElement>(`[role="cell"][data-date="${focusDate}"]`);
       if (cell) cell.classList.add('date-selected');
     }
   }
 
-  // In-flight request deduplication: key -> { controller, promise }
-  const inflight = new Map<string, { controller: AbortController; promise: Promise<void> }>();
+  // In-flight request deduplication: key -> { controller, promise, generation }
+  const inflight = new Map<string, { controller: AbortController; promise: Promise<void>; generation: number }>();
 
   function filters() {
     return Alpine.store('peopleFilters') as Record<string, Record<string, boolean>> & { orbThreshold: number; stepHours: number };
@@ -143,6 +201,27 @@ export function initPeopleCalendar(el: HTMLElement, errorsEl: HTMLElement) {
   function getCalendarTimeZone(): string {
     const place = observationStore().place;
     return place?.timezone ?? 'America/New_York';
+  }
+
+  // The calendar runs in the observation place timezone. Formatting its dates
+  // with the browser timezone shifts the range by a day for every browser that
+  // is not on the place timezone.
+  // Declared before the calendar is created: `datesSet` fires while
+  // `calendar.render()` runs and formats the first range.
+  const dateFormatters = new Map<string, Intl.DateTimeFormat>();
+
+  function dateFormatter(timeZone: string): Intl.DateTimeFormat {
+    let formatter = dateFormatters.get(timeZone);
+    if (!formatter) {
+      formatter = new Intl.DateTimeFormat('en-CA', {
+        timeZone,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      });
+      dateFormatters.set(timeZone, formatter);
+    }
+    return formatter;
   }
 
   // Initialize focusDate from observation store
@@ -169,10 +248,17 @@ export function initPeopleCalendar(el: HTMLElement, errorsEl: HTMLElement) {
       const viewType = (info as { view?: { type: string } }).view?.type ?? 'dayGridMonth';
       const isMonthView = viewType === 'dayGridMonth';
       const orbThreshold = Number(current.orbThreshold ?? 5);
+      // Only results loaded for the visible range may be rendered. Results of
+      // another range are invisible here, so the calendar does not show
+      // transits of a month the user already navigated away from.
+      const rangeKey = currentRequestKey();
 
       const events = peopleList().flatMap((person, index) => {
         const result = results.get(personKey(person));
         if (!current.people[person.id] || !result) return [];
+        // Without a range there is nothing to compare against: keep the
+        // result, it belongs to the range the calendar is about to show.
+        if (rangeKey && result.key !== rangeKey) return [];
         return groupTransits(result.hits, result.tz,
           (hit) => Boolean(current.natal[hit.natal] && current.aspect[hit.aspect]
             && current.motion[hit.is_retrograde ? 'Retrograde' : 'Direct']),
@@ -202,6 +288,7 @@ export function initPeopleCalendar(el: HTMLElement, errorsEl: HTMLElement) {
           errorsEl.append(row);
         });
         syncFetches();
+        updateLoading();
       } else {
         // Range unchanged — just update highlight
         highlightFocusDate();
@@ -213,9 +300,18 @@ export function initPeopleCalendar(el: HTMLElement, errorsEl: HTMLElement) {
   // R1: Subscribe to the shared observation store
   // instant change → update focusDate (highlight), don't refetch unless outside visible range
   // place change → update timeZone, re-group events, refetch
+  // The place identity is tracked so that an instant change (the date wheel)
+  // does not invalidate the forecasts that are already loading.
+  const placeIdentity = (place: { id: string; timezone: string } | null): string | null =>
+    place ? `${place.id}:${place.timezone}` : null;
+  let currentPlace = placeIdentity(observationStore().place);
+
   subscribeObservation((observation) => {
     const { instantUtc, place } = observation;
     const tz = place?.timezone ?? 'America/New_York';
+    const nextPlace = placeIdentity(place);
+    const placeChanged = nextPlace !== currentPlace;
+    currentPlace = nextPlace;
 
     // Update calendar timezone if place changed
     if (calendar.getOption('timeZone') !== tz) {
@@ -258,11 +354,15 @@ export function initPeopleCalendar(el: HTMLElement, errorsEl: HTMLElement) {
       highlightFocusDate();
     }
 
-    // Place change is a refetch trigger (R3)
-    // The generation bump will cause refetch in syncFetches
-    if (place) {
+    // A place change is a refetch trigger (R3): the results belong to the
+    // old timezone and the request key changes with it.
+    if (placeChanged) {
       generation += 1;
+      for (const { controller } of inflight.values()) controller.abort();
+      inflight.clear();
+      results.clear();
       syncFetches();
+      updateLoading();
     }
   });
 
@@ -277,7 +377,11 @@ export function initPeopleCalendar(el: HTMLElement, errorsEl: HTMLElement) {
   });
 
   function localDate(date: Date) {
-    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+    const parts: Record<string, string> = {};
+    for (const part of dateFormatter(getCalendarTimeZone()).formatToParts(date)) {
+      if (part.type !== 'literal') parts[part.type] = part.value;
+    }
+    return `${parts.year}-${parts.month}-${parts.day}`;
   }
 
   function seedRange(attempt = 0) {
@@ -306,22 +410,32 @@ export function initPeopleCalendar(el: HTMLElement, errorsEl: HTMLElement) {
     }
     const current = filters();
     const stepHours = Number(current.stepHours ?? 1);
-    
+
     // R2: Build padded UTC range from local observation range
     const tz = getCalendarTimeZone();
     const paddedRange = buildPaddedUtcRange(forecastRange.start, forecastRange.days, tz);
-    
-    const key = `${personKey(person)}:${paddedRange.utcStart}:${paddedRange.utcDays}:${stepHours}`;
 
-    // Deduplication: if a request for this key is already in flight, wait for it
+    const rangeKey = `${paddedRange.utcStart}:${paddedRange.utcDays}:${stepHours}`;
+    // The in-flight map holds one request per person, so the dedup key needs
+    // the person too. The range key alone would make every person after the
+    // first await the first person's response and never load its own transits.
+    const key = `${personKey(person)}:${rangeKey}`;
+
+    // Deduplication: if a request for this key is already in flight, wait for it.
+    // A request started in an older generation would be dropped on arrival, so
+    // it is replaced instead of awaited.
     const existing = inflight.get(key);
     if (existing) {
-      try {
-        await existing.promise;
-      } catch {
-        // Ignore errors from aborted/failed requests - they'll be handled by the original caller
+      if (existing.generation === startedGeneration) {
+        try {
+          await existing.promise;
+        } catch {
+          // Ignore errors from aborted/failed requests - they'll be handled by the original caller
+        }
+        return;
       }
-      return;
+      existing.controller.abort();
+      inflight.delete(key);
     }
 
     const controller = new AbortController();
@@ -329,6 +443,8 @@ export function initPeopleCalendar(el: HTMLElement, errorsEl: HTMLElement) {
     const totalStart = performance.now();
     let chartTime = 0;
     let forecastTime = 0;
+
+    beginRequest();
 
     const promise = (async () => {
       try {
@@ -345,16 +461,18 @@ export function initPeopleCalendar(el: HTMLElement, errorsEl: HTMLElement) {
         const result = await postJson('/api/forecast', { chart, start: paddedRange.utcStart, days: paddedRange.utcDays, step_hours: stepHours }, controller.signal, 'Unable to load transits.');
         forecastTime = performance.now() - forecastStart;
         if (generation !== startedGeneration) return;
-        const tz = getCalendarTimeZone() ?? chart!.location.tz;
-        results.set(personKey(person), { tz, hits: result.transits });
+        // The calendar timezone is the observation place's timezone. The natal
+        // chart's own timezone must never be used for a forecast.
+        const tz = getCalendarTimeZone();
+        results.set(personKey(person), { tz, hits: result.transits, key: rangeKey });
         errors.delete(person.name);
       } catch (reason) {
         if (generation !== startedGeneration) return;
         // Don't treat AbortError as a real error
         if (reason instanceof Error && reason.name === 'AbortError') return;
         console.error(`People forecast failed for ${person.name} (${forecastRange?.start}, ${forecastRange?.days} days):`, reason);
-        const tz = getCalendarTimeZone() ?? 'America/New_York';
-        results.set(personKey(person), { tz, hits: [] });
+        const tz = getCalendarTimeZone();
+        results.set(personKey(person), { tz, hits: [], key: rangeKey });
         errors.set(person.name, reason instanceof Error ? reason.message : 'Unable to load transits.');
       } finally {
         const totalTime = performance.now() - totalStart;
@@ -362,14 +480,16 @@ export function initPeopleCalendar(el: HTMLElement, errorsEl: HTMLElement) {
         closeTooltip();
         calendar.refetchEvents();
         renderErrors();
+        endRequest();
       }
     })();
 
-    inflight.set(key, { controller, promise });
+    inflight.set(key, { controller, promise, generation: startedGeneration });
     try {
       await promise;
     } finally {
-      inflight.delete(key);
+      // Only remove our own entry: a replacement request may already use the key.
+      if (inflight.get(key)?.promise === promise) inflight.delete(key);
     }
   }
 
@@ -385,9 +505,16 @@ export function initPeopleCalendar(el: HTMLElement, errorsEl: HTMLElement) {
     if (!forecastRange) {
       seedRange();
     }
+    // A person must be refetched when the visible range (or the step size)
+    // changed: the cached result belongs to another range.
+    const rangeKey = currentRequestKey();
     for (const person of peopleList()) {
-      if (current.people[person.id] && !results.has(personKey(person))) void fetchPerson(person, generation);
+      if (!current.people[person.id]) continue;
+      const result = results.get(personKey(person));
+      if (result && rangeKey && result.key === rangeKey) continue;
+      void fetchPerson(person, generation);
     }
+    updateLoading();
   }
 
   // R3: Refetch when filters, selected people, or forecast config change

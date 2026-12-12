@@ -4,7 +4,7 @@
 
 import { Temporal } from 'temporal-polyfill';
 import { observationStore, subscribe as subscribeObservation } from './observation-state';
-import { formatLocalDate, instantToWall, wallToInstant } from '../lib/observation-time';
+import { formatLocalDate, instantToWall, wallToInstant, type WallTime } from '../lib/observation-time';
 
 // Map channel names to the observation store (all channels share the same instant)
 const channelListeners = new Map<string, Set<(date: string) => void>>();
@@ -76,6 +76,59 @@ export function setDate(name: string, value: string): void {
 
   observationStore().setInstant(result.instantUtc);
   // The observation subscription will notify all channels
+}
+
+/**
+ * The local wall-clock fields of the shared observation, in the observation
+ * place timezone.
+ */
+export interface LocalDateTime {
+  year: number;
+  month: number; // 1-12
+  day: number;   // 1-31
+  hour: number;  // 0-23
+  minute: number; // 0-59
+}
+
+/**
+ * Get the current local date and time of the shared observation.
+ */
+export function getDateTime(): LocalDateTime {
+  ensureObservationSubscription();
+  const tz = getPlaceTimezone();
+  const wall = instantToWall(observationStore().instantUtc, tz);
+  return { year: wall.year, month: wall.month, day: wall.day, hour: wall.hour, minute: wall.minute };
+}
+
+/**
+ * Set the local wall-clock date and time of the shared observation.
+ * The value is interpreted in the observation place timezone and keeps the
+ * current second, matching the date-only setter.
+ * Returns false when the wall time does not exist (spring-forward gap).
+ */
+export function setDateTime(value: LocalDateTime): boolean {
+  ensureObservationSubscription();
+  const tz = getPlaceTimezone();
+  const currentInstant = observationStore().instantUtc;
+  const current = instantToWall(currentInstant, tz);
+
+  const wall: WallTime = {
+    year: value.year,
+    month: value.month,
+    day: value.day,
+    hour: value.hour,
+    minute: value.minute,
+    second: current.second,
+  };
+
+  const result = wallToInstant(wall, tz);
+  if (!result.ok) {
+    console.warn('[date-channels] Invalid wall time (spring-forward gap):', value);
+    return false;
+  }
+
+  observationStore().setInstant(result.instantUtc);
+  return true;
 }
 
 /**

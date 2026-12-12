@@ -1,0 +1,46 @@
+---
+// A horizontal bar of date/time wheels (year, month, day, hour, minute) with
+// the location field next to them. Parallel to DatePicker.astro: the wheels
+// edit the same shared observation, but the mini month grid is not rendered.
+//
+// The location select keeps the same id / error id as the date fieldset so
+// the per-view TomSelect wiring is unchanged.
+interface Props {
+  label: string;
+  cityId?: string;
+  cityErrorId?: string;
+}
+const { label, cityId, cityErrorId } = Astro.props;
+---
+
+<div class="date-wheel-bar" role="group" aria-label={label}>
+  <div class="date-wheel-bar-wheels">
+    <dile-wheel-picker data-wheel="year" visibleitems="3" label="Year"></dile-wheel-picker>
+    <dile-wheel-picker data-wheel="month" visibleitems="3" label="Month"></dile-wheel-picker>
+    <dile-wheel-picker data-wheel="day" visibleitems="3" label="Day"></dile-wheel-picker>
+    <dile-wheel-picker data-wheel="hour" visibleitems="3" label="Hour"></dile-wheel-picker>
+    <dile-wheel-picker data-wheel="minute" visibleitems="3" label="Minute"></dile-wheel-picker>
+  </div>
+  <p class="error date-wheel-bar-error" data-wheel-error role="status"></p>
+  {cityId && (
+    <div class="date-wheel-bar-place">
+      <label for={cityId} class="sr-only explorer-city-label">Location</label>
+      <select id={cityId}><option value="">Search for a city or country</option></select>
+      <p id={cityErrorId} class="error" role="status"></p>
+    </div>
+  )}
+</div>
+<style lang="scss">
+#people-alt-city-ts-control {
+    background-color: #111;
+    color: #eee;
+}
+</style>
+<script>
+  import { initDateWheelBar } from '../../scripts/date-wheel-bar';
+
+  const bars = document.querySelectorAll<HTMLElement>('.date-wheel-bar');
+  bars.forEach((bar) => {
+    void initDateWheelBar(bar);
+  });
+</script>

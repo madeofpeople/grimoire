@@ -44,7 +44,7 @@ const input = mode === 'radio'
             min="1"
             max="10"
             step="1"
-            x-model="$store.peopleFilters.orbThreshold.number"
+            @input="$store.peopleFilters.orbThreshold = $event.target.valueAsNumber"
             aria-label="Orb threshold in degrees"
           />
           <output x-text="$store.peopleFilters.orbThreshold + '°'"></output>

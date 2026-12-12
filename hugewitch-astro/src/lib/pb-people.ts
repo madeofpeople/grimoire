@@ -32,7 +32,14 @@ function toPerson(record: unknown): PeopleRecord {
 }
 
 export async function fetchPeople(): Promise<PeopleRecord[]> {
+  // The PocketBase rules already scope "people" to the signed-in owner, but
+  // the filter is sent explicitly as well: it makes the intent obvious and
+  // keeps the request correct if the rules are ever relaxed.
+  const userId = pb.authStore.record?.id;
+  if (!userId) return [];
+
   const records = await pb.collection('people').getFullList(200, {
+    filter: `user = "${userId}"`,
     sort: 'created',
   });
   return records.map(toPerson);

@@ -1,17 +1,22 @@
+// The URL is a projection of application state.
+//
+// This module is the only place in the app that writes history and the only
+// caller that turns state into a canonical URL. Nothing else may call
+// history.replaceState or read the app's query parameters.
+//
+// State flows one way: DOM event -> store mutation -> (persist, canonical URL
+// write). A canonical write only happens from complete state, never from a
+// best-effort read of a store that may not exist yet.
+
 import Alpine from 'alpinejs';
-import { getDate, setDate, subscribeToDate } from './date-channels';
+import { subscribeToDate } from './date-channels';
 import { getSession, setSession, removeSession } from '../lib/session-state';
-import { CANONICAL_TABS, TAB_DOM_IDS, FALLBACK_PLACE_ID } from '../types/app-state';
-import { URL_PARAM_TAB, URL_PARAM_DATE, URL_PARAM_PLACE, URL_PARAM_PEOPLE, URL_PEOPLE_SEPARATOR } from '../types/url';
+import { TAB_DOM_IDS, FALLBACK_PLACE_ID } from '../types/app-state';
 import { SESSION_KEY_TAB, SESSION_KEY_INSTANT_UTC, SESSION_KEY_PLACE_ID, SESSION_KEY_CHART_PERSON_ID, SESSION_KEY_PEOPLE_PERSON_IDS } from '../types/app-state';
-import { buildCanonicalUrl, type CanonicalUrlInput } from '../lib/url-resolver';
+import { buildCanonicalUrl, resolveUrlState, type CanonicalUrlInput, type ResolvedState } from '../lib/url-resolver';
 import { observationStore } from './observation-state';
+import { activeTab, registerTabState, subscribeToTab } from './tab-state';
 import { notify } from './notifications';
-
-const DATE_CHANNELS = ['biwheel', 'peopleView'];
-
-// DOM ids for the tab buttons (derived from canonical tabs via TAB_DOM_IDS)
-const TABS_DOM_IDS = Object.values(TAB_DOM_IDS);
 
 // Debounce flag for coalescing syncUrl calls
 let syncUrlScheduled = false;
@@ -51,7 +56,7 @@ function currentCanonicalState(): CanonicalUrlInput {
   const obs = observationStore();
   const chartPersonStore = Alpine.store('chartPerson') as { id: string | null } | undefined;
   const peopleFilters = Alpine.store('peopleFilters') as { people: Record<string, boolean> } | undefined;
-  const activeTab = getActiveTab();
+  const tab = activeTab();
 
   // Get People selection in PocketBase order
   const peopleListStore = Alpine.store('peopleList') as { people: Array<{ id: string }> } | undefined;
@@ -62,23 +67,12 @@ function currentCanonicalState(): CanonicalUrlInput {
   const peoplePersonIds = selectedPeople.sort((a, b) => peopleOrder.indexOf(a) - peopleOrder.indexOf(b));
 
   return {
-    tab: activeTab,
+    tab,
     instantUtc: obs.instantUtc,
     placeId: obs.place?.id ?? FALLBACK_PLACE_ID,
     chartPersonId: chartPersonStore?.id ?? null,
     peoplePersonIds,
   };
-}
-
-/**
- * Gets the active canonical tab from the DOM.
- */
-function getActiveTab(): 'chart' | 'people' | 'settings' {
-  const tab = document.querySelector<HTMLButtonElement>('.result-tabs [role="tab"][aria-selected="true"]');
-  const tabId = tab?.id ?? null;
-  if (tabId === TAB_DOM_IDS.people) return 'people';
-  if (tabId === TAB_DOM_IDS.settings) return 'settings';
-  return 'chart';
 }
 
 /**
@@ -92,10 +86,17 @@ function applyTab(id: string): void {
 /**
  * Initialize URL state - the async initialization barrier.
  * Must be called after stores are registered but before consumers start.
+ *
+ * Returns the resolved state so the caller can apply it without re-reading
+ * stores that may not exist yet.
  */
-export async function initUrlState(): Promise<void> {
+export async function initUrlState(): Promise<ResolvedState> {
   // 1. Capture the initial URL without writing
   const capturedSearch = window.location.search;
+
+  // 2. Listen for tab changes before the first tab is applied, so the
+  // canonical tab reflects the tab the URL resolved to.
+  registerTabState();
 
   // 2. Load PocketBase people and profile default place in parallel
   const { loadPeopleSafely, loadProfileDefaultPlace } = await import('./people-store');
@@ -104,47 +105,68 @@ export async function initUrlState(): Promise<void> {
     loadProfileDefaultPlace(),
   ]);
 
-  // 3. Restore session place (now that IDs are available)
-  restoreSessionPlace();
-
-  // 4. Restore session person selections after people IDs are available
+  // 3. Restore session person selections after people IDs are available
   restoreSessionSelections(peopleResult);
 
-  // 5. Restore session filter groups
-  restoreFilterGroups();
-
-  // 6. Resolve every parameter using the resolver
-  const { resolveUrlState } = await import('../lib/url-resolver');
+  // 4. Resolve every parameter using the resolver
   const { resolvePlaceForResolver } = await import('../lib/observation-place');
   const resolved = await resolveUrlState({
     search: capturedSearch,
     session: readSessionState(),
     profileDefaultPlaceId,
-    people: peopleResult,
+    people: peopleResult.status === 'ok' ? peopleResult.people : null,
     resolvePlace: resolvePlaceForResolver,
-    now: new Date().toISOString(),
+    // Second precision: the canonical URL format is 'YYYY-MM-DDTHH:mm:ssZ',
+    // and new Date().toISOString() would add milliseconds.
+    now: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
   });
 
-  // 7. Apply the resolved state
+  // 5. Apply the resolved state
   await applyResolvedState(resolved);
 
-  // 8. Surface any warnings
+  // 6. Surface any warnings
   for (const warning of resolved.warnings) {
     notify('warning', warning.message);
   }
 
-  // 9. Set up triggers for future changes
+  // 7. Set up triggers for future changes
   setupTriggers();
 
-  // 10. Start consumers (Chart requests, People calendar)
+  // 8. Start consumers (Chart requests, People calendar)
   startConsumers();
 
-  // 11-12. Persist resolved state to session, then write the URL once
+  // 9. Persist resolved state to session, then write the URL once
   writeSessionState(resolved);
 
   // Release the barrier: from here on, state changes write the URL again.
   urlWriteSuppressed = false;
-  syncUrl();
+
+  // 10. The first canonical write uses the resolved state, not a re-read of
+  // the stores. The stores may not exist yet (the chart person store is
+  // registered later), and reading them here would drop the person from the
+  // URL on the first write.
+  writeCanonicalUrl({
+    tab: resolved.tab,
+    instantUtc: resolved.instantUtc,
+    placeId: resolved.placeId,
+    chartPersonId: resolved.peopleChartPersonId,
+    peoplePersonIds: resolved.peoplePersonIds,
+  });
+
+  return resolved;
+}
+
+/**
+ * Write a canonical URL from an explicit, complete state.
+ */
+function writeCanonicalUrl(state: CanonicalUrlInput): void {
+  try {
+    const currentUrl = new URL(window.location.href);
+    const canonicalUrl = buildCanonicalUrl(currentUrl, state);
+    window.history.replaceState(history.state, '', canonicalUrl.toString());
+  } catch (error) {
+    console.error('Unable to update URL:', error);
+  }
 }
 
 /**
@@ -172,23 +194,12 @@ function readSessionState() {
 }
 
 /**
- * Restore session place.
- */
-function restoreSessionPlace(): void {
-  const sessionPlaceId = getSession(SESSION_KEY_PLACE_ID);
-  if (sessionPlaceId) {
-    // The place will be resolved by the resolver; we just ensure the observation store has it
-    // Actually, the resolver handles place resolution. This is just for the observation store init.
-  }
-}
-
-/**
  * Restore session person selections after PB people are available.
  */
-function restoreSessionSelections(people: { id: string; name: string }[] | null): void {
-  if (!people) return;
+function restoreSessionSelections(result: { status: string; people?: { id: string; name: string }[] }): void {
+  if (result.status !== 'ok' || !result.people) return;
 
-  const validPersonIds = new Set(people.map(p => p.id));
+  const validPersonIds = new Set(result.people.map(p => p.id));
 
   // Chart person
   const chartPersonId = getSession(SESSION_KEY_CHART_PERSON_ID);
@@ -217,29 +228,11 @@ function restoreSessionSelections(people: { id: string; name: string }[] | null)
 }
 
 /**
- * Restore session filter groups.
- */
-function restoreFilterGroups(): void {
-  // The selection-persistence.ts module handles this via its Alpine.effect
-  // We just need to ensure it's called after initUrlState
-  // (index.astro calls restoreSelections() after initUrlState)
-}
-
-/**
  * Apply the resolved state to stores.
  */
-async function applyResolvedState(resolved: {
-  tab: 'chart' | 'people' | 'settings';
-  instantUtc: string;
-  placeId: string;
-  peopleChartPersonId: string | null;
-  peoplePersonIds: string[];
-}): Promise<void> {
+async function applyResolvedState(resolved: ResolvedState): Promise<void> {
   // Apply tab
-  const tabDomId = resolved.tab === 'people' ? TAB_DOM_IDS.people
-    : resolved.tab === 'settings' ? TAB_DOM_IDS.settings
-    : TAB_DOM_IDS.chart;
-  applyTab(tabDomId);
+  applyTab(TAB_DOM_IDS[resolved.tab]);
 
   // Apply observation
   const obsStore = observationStore();
@@ -278,13 +271,7 @@ async function applyResolvedState(resolved: {
 /**
  * Write resolved state to session storage.
  */
-function writeSessionState(resolved: {
-  tab: 'chart' | 'people' | 'settings';
-  instantUtc: string;
-  placeId: string;
-  peopleChartPersonId: string | null;
-  peoplePersonIds: string[];
-}): void {
+function writeSessionState(resolved: ResolvedState): void {
   setSession(SESSION_KEY_TAB, resolved.tab);
   setSession(SESSION_KEY_INSTANT_UTC, resolved.instantUtc);
   setSession(SESSION_KEY_PLACE_ID, resolved.placeId);
@@ -301,27 +288,14 @@ function writeSessionState(resolved: {
  * Set up triggers for future changes.
  */
 function setupTriggers(): void {
-  // Tab changes
-  for (const id of TABS_DOM_IDS) {
-    const btn = document.getElementById(id);
-    if (btn) {
-      btn.addEventListener('click', () => {
-        // The tab-changed event will fire, and we'll syncUrl from there
-        // We use a small delay to let the tab switch complete
-        setTimeout(syncUrl, 0);
-      });
-    }
-  }
-
-  // Observation instant changes
-  observationStore().subscribe(() => {
+  // Tab changes. The tab bar dispatches "tab-changed"; tab-state.ts owns the
+  // canonical value and notifies us.
+  subscribeToTab(() => {
     syncUrl();
   });
 
-  // Chart person changes
-  Alpine.effect(() => {
-    const store = Alpine.store('chartPerson') as { id: string | null } | undefined;
-    if (store) void store.id;
+  // Observation instant changes
+  observationStore().subscribe(() => {
     syncUrl();
   });
 
@@ -354,27 +328,9 @@ function setupTriggers(): void {
  */
 function startConsumers(): void {
   // Dispatch events to start the consumers
-  const activeTab = getActiveTab();
-  if (activeTab === 'people') {
-    document.dispatchEvent(new CustomEvent('people:init'));
+  const tab = activeTab();
+  if (tab === 'people' || tab === 'peopleAlt') {
+    document.dispatchEvent(new CustomEvent('people:init', { detail: { tabId: tab } }));
   }
   // Chart will start via its Alpine.effect when chartPerson changes
-}
-
-// Re-export for backward compatibility (these are removed in this chunk)
-// The pending URL people mechanism is replaced by the resolver
-export function setPendingUrlPeople(_names: string[]): void {
-  // No-op - pending mechanism removed
-}
-
-export function takePendingUrlPeople(): { names: string[]; raw: string | null } | null {
-  return null;
-}
-
-export function hasPendingUrlPeople(): boolean {
-  return false;
-}
-
-export function hasUrlPeopleDeepLink(): boolean {
-  return false;
 }

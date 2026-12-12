@@ -11,19 +11,6 @@ import PeopleFieldset from '../people-fieldset/people-fieldset.astro';
     <div class="transit-filters chart-people" x-data>
       <PeopleFieldset mode="radio" />
     </div>
-    <fieldset id="orb-threshold-fieldset">
-        <legend style="display: block">Orb</legend>
-      <input
-        type="range"
-        id="orb-threshold-input"
-        min="3"
-        max="10"
-        step="0.5"
-        value="5"
-        style="border: none; background: transparent; width: 100%; accent-color: var(--color-accent);"
-      />
-      <span id="orb-threshold-value">5</span>°
-    </fieldset>
   </aside>
   <main class="biwheel-main main">
     <header
@@ -124,7 +111,6 @@ import PeopleFieldset from '../people-fieldset/people-fieldset.astro';
 
 <script>
   import Alpine from 'alpinejs';
-  import { postStarluck } from '../../lib/starluck';
   import { getDate, setDate, subscribeToDate } from '../../scripts/date-channels';
   import { formatDegree } from '../../lib/format';
   import { createCitySelect } from '../../lib/city-select';
@@ -290,10 +276,7 @@ import PeopleFieldset from '../people-fieldset/people-fieldset.astro';
     const planets: Record<string, [number, number]> = {};
     for (const [name, p] of Object.entries(chart.planets)) {
       // Rename to astrochart-compatible symbol names
-      let astroName = name;
-      if (name === 'TrueNode') astroName = 'NNode';
-      if (name === 'SouthNode') astroName = 'SNode';
-      planets[astroName] = [p.lon, p.retro ? -1 : 1];
+      planets[ASTRO_SYMBOL_NAMES[name] ?? name] = [p.lon, p.retro ? -1 : 1];
     }
     // South Node is the antipode of TrueNode
     if (planets.NNode && !planets.SNode) {
@@ -324,13 +307,28 @@ import PeopleFieldset from '../people-fieldset/people-fieldset.astro';
     TrueNode: '☊', SouthNode: '☋', Chiron: '⚷', PartOfFortune: '⊕',
   };
 
+  // Starluck point names that astrochart draws under a different symbol key.
+  // Anything not listed here must match astrochart's SYMBOL_* settings, or the
+  // library falls back to its yellow "unknown point" circle.
+  const ASTRO_SYMBOL_NAMES: Record<string, string> = {
+    TrueNode: 'NNode',
+    SouthNode: 'SNode',
+    PartOfFortune: 'Fortune',
+  };
+
+  // Astrochart keys back to Starluck vocabulary, for the tooltip text.
+  const DISPLAY_NAMES: Record<string, string> = {
+    NNode: 'TrueNode',
+    SNode: 'SouthNode',
+    Fortune: 'PartOfFortune',
+  };
+
   const BASE_STROKE_WIDTH = 1.8;
   const STROKE_WIDTH_DELTA = 0.75;
   const BASE_STROKE_OPACITY = 0.55;
   const STROKE_OPACITY_DELTA = 0.125;
 
   function calculateStrokeWidth(aspectName: string, p1: string, p2: string) {
-    console.log("CALCULATE STROKE WIDTH");
     let width = BASE_STROKE_WIDTH;
     const majorAspects = ['conjunction', 'opposition', 'trine', 'square', 'sextile'];
     const luminaries = ['Sun', 'Moon'];
@@ -343,15 +341,21 @@ import PeopleFieldset from '../people-fieldset/people-fieldset.astro';
   }
 
   function calculateStrokeOpacity(orb: number) {
-    console.log("CALCULATE STROKE OPACITY");
     return BASE_STROKE_OPACITY - Math.min(orb * STROKE_OPACITY_DELTA, BASE_STROKE_OPACITY - 0.1);
   }
 
+  /* ──► BiwheelChart.astro ── chart tooltips (hover + click to copy) ────────── */
   let tooltipTimer: number;
-  let tooltipsReady = false;
+  let copiedTimer: number;
+  let copiedUntil = 0;
   const tooltip = document.createElement('div');
   tooltip.id = 'chart-tooltip';
   tooltip.style.cssText = 'position:fixed;pointer-events:none;background:#1a1a1a;color:#fff;padding:6px 10px;border-radius:4px;font-size:12px;z-index:1000;display:none;border:1px solid #333;';
+  const tooltipText = document.createElement('span');
+  const tooltipHint = document.createElement('span');
+  tooltipHint.textContent = 'click to copy';
+  tooltipHint.style.cssText = 'opacity:.55;margin-left:8px;font-size:11px;';
+  tooltip.append(tooltipText, tooltipHint);
   document.body.appendChild(tooltip);
 
   function updateTooltipPosition(x: number, y: number) {
@@ -359,26 +363,115 @@ import PeopleFieldset from '../people-fieldset/people-fieldset.astro';
     tooltip.style.top = `${y + 12}px`;
   }
 
+  function displayName(name: string): string {
+    return DISPLAY_NAMES[name] ?? name;
+  }
+
+  // "☉ Sun · Aries 15°02′ · 195°02′" — the same string feeds the tooltip and
+  // the clipboard.
+  function bodyLabel(name: string, planet: { lon: number; retro?: boolean; house?: number }): string {
+    const lon = ((planet.lon % 360) + 360) % 360;
+    const glyph = SYMBOLS[name] ? `${SYMBOLS[name]} ` : '';
+    const parts = [
+      `${glyph}${name}`,
+      planet.retro ? '℞' : null,
+      `${signOf(lon)} ${formatDegree(lon % 30)}`,
+      formatDegree(lon),
+      planet.house ? `house ${planet.house}` : null,
+    ].filter((part): part is string => part !== null);
+    return parts.join(' · ');
+  }
+
+  function aspectLabel(point: string, aspect: string, toPoint: string, orb: number): string {
+    const from = displayName(point);
+    const to = displayName(toPoint);
+    const fromGlyph = SYMBOLS[from] ? `${SYMBOLS[from]} ` : '';
+    const toGlyph = SYMBOLS[to] ? `${SYMBOLS[to]} ` : '';
+    return `${fromGlyph}${from} ${aspect} ${toGlyph}${to} · orb ${formatDegree(orb)}`;
+  }
+
+  // Every body in the wheel, in Starluck order: glyph id, position, retrograde.
+  function attachBodyTooltips(rootId: string, wheel: 'radix' | 'transit', chart: NatalChart): void {
+    const wrapper = document.getElementById(`${rootId}-${wheel}-planets`);
+    if (!wrapper) return;
+    const bySymbol = new Map<string, { name: string; planet: { lon: number; retro?: boolean; house?: number } }>();
+    for (const [name, planet] of Object.entries(chart.planets)) {
+      bySymbol.set(ASTRO_SYMBOL_NAMES[name] ?? name, { name, planet });
+    }
+    const prefix = `${rootId}-${wheel}-planets-`;
+    for (const glyph of Array.from(wrapper.children) as SVGElement[]) {
+      if (!glyph.id.startsWith(prefix)) continue;
+      const entry = bySymbol.get(glyph.id.slice(prefix.length));
+      if (!entry) continue;
+      const label = bodyLabel(entry.name, entry.planet);
+      glyph.setAttribute('data-tooltip', label);
+      // The glyph paints a 1.8px stroke over a transparent fill, so the pointer
+      // has almost nothing to hit. "pointer-events: all" makes the shape's
+      // interior a target as well, and needs no extra markup.
+      glyph.style.pointerEvents = 'all';
+      glyph.style.cursor = 'help';
+    }
+  }
+
+  function attachAspectTooltips(rootId: string): void {
+    const wrapper = document.getElementById(`${rootId}-aspects`);
+    if (!wrapper) return;
+    for (const line of Array.from(wrapper.querySelectorAll('line[data-name]')) as SVGLineElement[]) {
+      const label = aspectLabel(
+        line.getAttribute('data-point') ?? '',
+        line.getAttribute('data-name') ?? '',
+        line.getAttribute('data-toPoint') ?? '',
+        Number(line.getAttribute('data-precision') ?? 0),
+      );
+      line.setAttribute('data-tooltip', label);
+      line.style.cursor = 'help';
+      // The aspect line is 1–3px wide: add a transparent twin so it can be hovered.
+      const hit = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+      for (const attr of ['x1', 'y1', 'x2', 'y2']) hit.setAttribute(attr, line.getAttribute(attr) ?? '0');
+      hit.setAttribute('stroke', 'transparent');
+      hit.setAttribute('stroke-width', '8');
+      hit.setAttribute('data-tooltip', label);
+      hit.style.pointerEvents = 'stroke';
+      hit.style.cursor = 'help';
+      line.after(hit);
+    }
+  }
+
+  async function copyToClipboard(text: string): Promise<boolean> {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch {
+      // Clipboard API blocked (insecure context or denied): use the fallback.
+    }
+    const area = document.createElement('textarea');
+    area.value = text;
+    area.setAttribute('readonly', '');
+    area.style.cssText = 'position:fixed;top:-1000px;opacity:0;';
+    document.body.appendChild(area);
+    area.select();
+    let copied = false;
+    try {
+      copied = document.execCommand('copy');
+    } catch {
+      copied = false;
+    }
+    area.remove();
+    return copied;
+  }
+
   function setupTooltips() {
     const svg = document.querySelector('#biwheel-figure svg');
     if (!svg) return;
 
-    svg.querySelectorAll('[data-name], [data-planet]').forEach((el: Element) => {
+    svg.querySelectorAll('[data-tooltip]').forEach((el: Element) => {
+      const label = el.getAttribute('data-tooltip') ?? '';
       el.addEventListener('mouseenter', (e: Event) => {
         clearTimeout(tooltipTimer);
         const me = e as MouseEvent;
-        const name = el.getAttribute('data-planet') || el.getAttribute('data-name');
-        const lon = el.getAttribute('data-lon');
-        const point = el.getAttribute('data-point');
-        const toPoint = el.getAttribute('data-toPoint');
-        const precision = el.getAttribute('data-precision');
-        if (point !== null && toPoint !== null) {
-          // Aspect line
-          tooltip.textContent = `${point} ${name} ${toPoint} (orb ${precision}°)`;
-        } else {
-          // Planet / celestial body
-          tooltip.textContent = `${name}${lon ? ' ' + lon + '°' : ''}`;
-        }
+        tooltipText.textContent = label;
         tooltip.style.display = 'block';
         updateTooltipPosition(me.clientX, me.clientY);
       });
@@ -387,11 +480,29 @@ import PeopleFieldset from '../people-fieldset/people-fieldset.astro';
         updateTooltipPosition(me.clientX, me.clientY);
       });
       el.addEventListener('mouseleave', () => {
+        if (Date.now() < copiedUntil) return;
         tooltipTimer = window.setTimeout(() => { tooltip.style.display = 'none'; }, 100);
       });
+      el.addEventListener('click', async (e: Event) => {
+        const me = e as MouseEvent;
+        const copied = await copyToClipboard(label);
+        if (!copied) {
+          notify('warning', 'Clipboard unavailable. Copy the tooltip text instead.');
+          return;
+        }
+        copiedUntil = Date.now() + 1500;
+        clearTimeout(tooltipTimer);
+        clearTimeout(copiedTimer);
+        tooltipText.textContent = `${label} · copied ✓`;
+        tooltip.style.display = 'block';
+        updateTooltipPosition(me.clientX, me.clientY);
+        copiedTimer = window.setTimeout(() => {
+          if (tooltipText.textContent !== `${label} · copied ✓`) return;
+          tooltipText.textContent = label;
+          tooltip.style.display = 'none';
+        }, 1500);
+      });
     });
-
-    tooltipsReady = true;
   }
 
   /* ──► BiwheelChart.astro ── renderBiwheel (astrochart + Starluck) ───────────── */
@@ -416,14 +527,17 @@ import PeopleFieldset from '../people-fieldset/people-fieldset.astro';
     chartDayDate.value = wallDate;
     chartDayTime.value = wallTime;
 
-    // Build outer request from observation place
-    const outerResp = await postStarluck('natal', {
-      datetime_local: `${wallDate} ${wallTime}`,
-      timezone: place.timezone,
-      location: { lat: place.latitude, lon: place.longitude },
+    // Build outer request from observation place.
+    // The browser never calls Starluck directly: the Starluck base URL is a
+    // server-side setting and Starluck is not reachable from the browser in
+    // production. The API route resolves the place and does the conversion.
+    const outerResp = await fetch('/api/observation-chart', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ instantUtc, placeId: place.id }),
     });
     if (!outerResp.ok) throw new Error(`Outer chart failed (HTTP ${outerResp.status}).`);
-    const outer = await outerResp.json();
+    const { chart: outer } = await outerResp.json();
 
     // Fetch transit aspects for the day panel
     await populateDayPanel(outer, inner, place.timezone, wallDate);
@@ -460,10 +574,10 @@ import PeopleFieldset from '../people-fieldset/people-fieldset.astro';
     svgEl.setAttribute('preserveAspectRatio', 'xMidYMid meet');
     svgEl.style.overflow = 'visible !important;'
 
-    // Update caption with observation date/time and mode
+    // Update caption with observation date/time - outer wheel always shows transits
     const caption = document.querySelector('.biwheel-caption');
     if (caption) {
-      caption.textContent = `Inner: Natal Chart | Outer: ${mode === 'transit' ? 'Transits' : 'Natal'} | ${wallDate} ${wallTime} ${place.timezone}`;
+      caption.textContent = `Inner: Natal Chart | Outer: Transits | ${wallDate} ${wallTime} ${place.timezone}`;
     }
 
     const innerData = toAstroData(inner);
@@ -491,8 +605,14 @@ import PeopleFieldset from '../people-fieldset/people-fieldset.astro';
       radix.aspects(buildAspects(inner));
     }
 
+    const rootId = chart.paper.root.id;
+
+    // Hit targets first: the weighting loop below hides over-threshold aspects,
+    // and it needs the transparent twin to hide it too.
+    attachAspectTooltips(rootId);
+
     // Weight aspect lines by orb and planet importance
-    const threshold = parseFloat((document.getElementById('orb-threshold-input') as HTMLInputElement)?.value || '5');
+    const threshold = 8; // Fixed threshold (max orb to show)
     Array.from(container.querySelectorAll('[data-name]') as NodeListOf<HTMLElement>).forEach((lineEl: HTMLElement) => {
       const aspectName = lineEl.getAttribute('data-name');
       const point = lineEl.getAttribute('data-point');
@@ -500,6 +620,9 @@ import PeopleFieldset from '../people-fieldset/people-fieldset.astro';
       const precision = parseFloat(lineEl.getAttribute('data-precision') || '0');
       if (precision > threshold) {
         lineEl.style.display = 'none';
+        // Hide the transparent hit target too, so a hidden aspect stays hidden.
+        const hit = lineEl.nextElementSibling as SVGElement | null;
+        if (hit?.getAttribute('data-tooltip')) hit.style.display = 'none';
         return;
       }
       lineEl.setAttribute('stroke-width', String(calculateStrokeWidth(aspectName || '', point || '', toPoint || '')));
@@ -508,7 +631,9 @@ import PeopleFieldset from '../people-fieldset/people-fieldset.astro';
 
     renderNatalData(inner);
 
-    // Tooltips (SVG is already in the DOM)
+    // Tooltips (SVG is already in the DOM). Both wheels: natal inside, transits outside.
+    attachBodyTooltips(rootId, 'radix', inner);
+    attachBodyTooltips(rootId, 'transit', outer);
     setupTooltips();
   }
 
@@ -553,12 +678,16 @@ import PeopleFieldset from '../people-fieldset/people-fieldset.astro';
     if (!dayPanel) return;
 
     try {
-      const forecastResp = await postStarluck('forecast', {
-        natal_chart: inner,
-        timezone: timezone,
-        start_date: date,
-        days: 1,
-        step_hours: 1,
+      const forecastResp = await fetch('/api/forecast', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          chart: inner,
+          timezone,
+          start: date,
+          days: 1,
+          step_hours: 1,
+        }),
       });
       if (!forecastResp.ok) throw new Error(`Transit forecast failed (HTTP ${forecastResp.status}).`);
 

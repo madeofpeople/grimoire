@@ -45,18 +45,21 @@ label {
 input[type=datetime-local], .ts-control {
   width: 100%;
   min-height: 52px;
-  border: 1px solid var(--color-input-border);
-  border-radius: 9px;
-  background: var(--color-white);
+  border: 1px solid #444;
+  border-radius: 4px;
+  background: #222;// var(--color-white);
   padding: 15px;
   font: inherit;
 }
 
 .ts-wrapper.single .ts-control, .ts-wrapper.single.input-active .ts-control {
-  background: var(--color-white);
-  cursor: text;
+  background: #222; //var(--color-white);
+  cursor: #eee;
 }
-
+.ts-control {
+    margin-top: 6px;
+    color: #ccc;
+}
 .ts-control input {
   font: inherit !important;
 }
@@ -68,8 +71,8 @@ input[type=datetime-local], .ts-control {
   font: inherit;
 
   .active {
-    background: var(--color-option-active);
-    color: var(--color-text);
+    background: #111;//var(--color-option-active);
+    color: white;// var(--color-text);
   }
 }
 
@@ -205,6 +208,19 @@ dialog {
     padding: 15px;
     font: inherit;
     margin-bottom: 16px;
+  }
+
+  .dialog-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  .login-hint {
+    margin: 18px 0 0;
+    font-size: 0.85rem;
+    line-height: 1.5;
+    opacity: 0.75;
   }
 }
 

@@ -11,7 +11,14 @@ services:
     ports:
       - "127.0.0.1:8091:8080"
     volumes:
-      - ./hugewitch-astro/pb_data:/pb/pb_data
+      # PocketBase's data directory lives on a named volume, not a host bind
+      # mount. SQLite over virtiofs (Docker Desktop's bind mount filesystem)
+      # cannot create its -wal/-shm files reliably, which corrupts data.db
+      # and makes PocketBase fail with "file is not a database".
+      - grimoire_pb_data:/pb/pb_data
+      # Migrations are plain JS files and are safe on a bind mount. Keeping
+      # them in the repository makes the schema reproducible from scratch.
+      - ./hugewitch-astro/pb_migrations:/pb/pb_migrations
     healthcheck:
       test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8080/api/health"]
       interval: 10s
@@ -59,6 +66,9 @@ services:
         condition: service_healthy
       starluck:
         condition: service_started
+volumes:
+  grimoire_pb_data:
+
 networks:
   mop_proxy:
     name: mop_proxy

@@ -1,5 +1,6 @@
 import type { APIRoute } from 'astro';
 import { postStarluck } from '../../lib/starluck';
+import { isValidTimezone } from '../../lib/timezone';
 
 export const POST: APIRoute = async ({ request }) => {
   let input: unknown;
@@ -28,12 +29,23 @@ export const POST: APIRoute = async ({ request }) => {
     return Response.json({ error: 'step_hours must be a positive integer.' }, { status: 400 });
   }
 
+  // R1: Parse and validate the timezone (default 'UTC').
+  // The natal chart's own timezone must never be used: the start date is a
+  // wall-clock date in the requested timezone.
+  let timezone = 'UTC';
+  if ('timezone' in input) {
+    if (!isValidTimezone(input.timezone)) {
+      return Response.json({ error: 'timezone must be a valid IANA timezone name.' }, { status: 400 });
+    }
+    timezone = input.timezone;
+  }
+
   try {
-    // R1: Send timezone: 'UTC' (never the natal chart's timezone)
+    // R1: Send the requested timezone (never the natal chart's timezone)
     const response = await postStarluck('forecast', {
       natal_chart: input.chart,
-      timezone: 'UTC',
-      start_date: input.start,   // UTC date
+      timezone,
+      start_date: input.start,   // date in the requested timezone
       days: input.days,
       step_hours: stepHours,
     });
