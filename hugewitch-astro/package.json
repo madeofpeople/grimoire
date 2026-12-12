@@ -9,7 +9,9 @@
     "dev": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
-    "astro": "astro"
+    "astro": "astro",
+    "test": "vitest run",
+    "test:watch": "vitest"
   },
   "dependencies": {
     "@astrodraw/astrochart": "^3.0.2",
@@ -30,7 +32,8 @@
     "@types/alpinejs": "^3.17.0",
     "@types/node": "^26.6.11",
     "sass": "^1.94.0",
-    "typescript": "^6.0.3"
+    "typescript": "^6.0.3",
+    "vitest": "^5.1.2"
   },
   "allowScripts": {
     "@parcel/watcher@2.6.0": true,

@@ -4,8 +4,7 @@
 // has been saved yet.
 
 import Alpine from 'alpinejs';
-import { people as configPeople, type Person } from '../lib/people';
-import { storageKey } from '../lib/pb';
+import { type Person } from '../lib/people';
 import {
   createPerson,
   deletePersonRecord,
@@ -13,44 +12,11 @@ import {
   isPbAuthenticated,
   updatePersonRecord,
 } from '../lib/pb-people';
+import { notify } from './notifications';
 
-const STORAGE_KEY = storageKey('people');
-
+// Person in the store always has an id (PocketBase record ID)
 interface StoredPerson extends Person {
-  pbId?: string;
-}
-
-function isPerson(value: unknown): value is StoredPerson {
-  return typeof value === 'object' && value !== null &&
-    ['name', 'birth_date', 'birth_time', 'birth_city', 'birth_city_id'].every((key) =>
-      typeof (value as Record<string, unknown>)[key] === 'string');
-}
-
-function loadLocal(): StoredPerson[] {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw === null) return [...configPeople];
-    const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) throw new Error('Stored people is not an array.');
-    return parsed.filter(isPerson).map((person) => {
-      if (person.birth_city_id === '2643743' && (person.birth_city_tz === undefined || person.birth_lat === undefined)) {
-        return { ...person, birth_city_tz: person.birth_city_tz ?? 'Europe/London', birth_lat: person.birth_lat ?? 51.5074, birth_lon: person.birth_lon ?? -0.1278 };
-      }
-      return person;
-    });
-  } catch (error) {
-    console.error('Unable to read stored people:', error);
-    return [...configPeople];
-  }
-}
-
-function saveLocal(people: StoredPerson[]): string | null {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(people));
-    return null;
-  } catch (error) {
-    return `Unable to save to browser storage: ${error instanceof Error ? error.message : String(error)}`;
-  }
+  id: string;
 }
 
 function backfillGeo(people: StoredPerson[]): void {
@@ -62,37 +28,57 @@ function backfillGeo(people: StoredPerson[]): void {
         if (!city) return;
         const store = Alpine.store('peopleList') as PeopleListStore | undefined;
         if (!store) return;
-        const target = store.people.find((item: StoredPerson) => item.name === person.name);
+        const target = store.people.find((item: StoredPerson) => item.id === person.id);
         if (!target) return;
         target.birth_city_tz = target.birth_city_tz ?? city.timezone;
         target.birth_lat = target.birth_lat ?? city.latitude;
         target.birth_lon = target.birth_lon ?? city.longitude;
-        saveLocal(store.people);
       })
       .catch(() => {});
   }
 }
 
-// Replace local data with PocketBase data (only if PocketBase has records).
-async function syncFromPb(): Promise<void> {
-  if (!isPbAuthenticated()) return;
+// Load people safely for the initialization barrier.
+// Returns null on failure.
+export async function loadPeopleSafely(): Promise<{ id: string; name: string }[] | null> {
+  if (!isPbAuthenticated()) return null;
   try {
     const records = await fetchPeople();
-    if (records.length === 0) return; // Keep whatever is in localStorage
+    return records.map(r => ({ id: r.id, name: r.name }));
+  } catch {
+    return null;
+  }
+}
+
+// Load profile default place for the initialization barrier.
+// Returns null when unavailable or unset.
+export async function loadProfileDefaultPlace(): Promise<string | null> {
+  const { fetchDefaultObservationPlace } = await import('../lib/pb-profile');
+  return fetchDefaultObservationPlace();
+}
+
+// Replace local data with PocketBase data (only if PocketBase has records).
+export async function syncFromPb(): Promise<void> {
+  if (!isPbAuthenticated()) {
+    notify('warning', 'Unable to restore people from URL: not signed in to PocketBase.');
+    return;
+  }
+  try {
+    const records = await fetchPeople();
     const store = Alpine.store('peopleList') as PeopleListStore | undefined;
     if (!store) return;
-    const people = records.map((r) => ({ ...r, pbId: r.id } as StoredPerson));
+    const people = records.map((r) => ({ ...r, id: r.id } as StoredPerson));
     store.people = people;
-    saveLocal(people);
     backfillGeo(people);
 
-    // (Re)seed filters for any new people.
+    // (Re)seed filters for any new people (keyed by PB ID).
     const filters = personFilters();
     for (const person of people) {
-      filters.people[person.name] = filters.people[person.name] ?? false;
+      filters.people[person.id] = filters.people[person.id] ?? false;
     }
   } catch (error) {
     console.error('Unable to load people from PocketBase:', error);
+    notify('warning', 'Unable to restore people from URL: failed to load people from PocketBase.');
   }
 }
 
@@ -103,93 +89,79 @@ function personFilters() {
 export interface PeopleListStore {
   people: StoredPerson[];
   editing: boolean;
-  add(person: Person): string | null;
-  update(originalName: string, person: Person): string | null;
-  remove(name: string): void;
+  // Returns an error message, or null on success. New people start checked.
+  // Async because it creates the PB record first, then adds with the real ID.
+  add(person: Person): Promise<string | null>;
+  // Update by ID; rename is just a name change on the same ID.
+  update(id: string, person: Person): string | null;
+  remove(id: string): void;
   selectAll(on: boolean): void;
 }
 
 export function registerPeopleStore() {
-  const people = loadLocal();
-  backfillGeo(people);
-
   Alpine.store('peopleList', {
-    people,
+    people: [],
     editing: false,
 
     // Returns an error message, or null on success. New people start checked.
-    add(person: Person): string | null {
+    async add(person: Person): Promise<string | null> {
       const store = Alpine.store('peopleList') as PeopleListStore;
       if (store.people.some((item: StoredPerson) => item.name === person.name)) {
         return 'A person with that name already exists.';
       }
-      const next = [...store.people, person];
-      const failure = saveLocal(next);
-      if (failure) return failure;
-      store.people = next;
-      personFilters().people[person.name] = true;
+      if (!isPbAuthenticated()) return 'Please log in to save people.';
 
-      if (isPbAuthenticated()) {
-        createPerson(person).then((record) => {
-          const updated = Alpine.store('peopleList') as PeopleListStore;
-          const idx = updated.people.findIndex((item: StoredPerson) => item.name === person.name);
-          if (idx !== -1) {
-            const next = [...updated.people];
-            next[idx] = { ...next[idx], pbId: record.id };
-            updated.people = next;
-            saveLocal(next);
-          }
-        }).catch((error) => {
-          console.error('Unable to save person to PocketBase:', error);
-        });
+      // Create the PB record FIRST, then add with the real ID.
+      try {
+        const record = await createPerson(person);
+        const newPerson: StoredPerson = { ...record, id: record.id };
+        const updated = Alpine.store('peopleList') as PeopleListStore;
+        const next = [...updated.people, newPerson];
+        updated.people = next;
+        personFilters().people[newPerson.id] = true;
+        // Selection change will trigger syncUrl() via the filter effect
+        return null;
+      } catch (error) {
+        console.error('Unable to save person to PocketBase:', error);
+        return 'Unable to save person to PocketBase.';
       }
-      return null;
     },
 
-    // Returns an error message, or null on success.
-    update(originalName: string, person: Person): string | null {
+    // Update by ID; rename is just a name change on the same ID.
+    update(id: string, person: Person): string | null {
       const store = Alpine.store('peopleList') as PeopleListStore;
-      const index = store.people.findIndex((item: StoredPerson) => item.name === originalName);
+      const index = store.people.findIndex((item: StoredPerson) => item.id === id);
       if (index === -1) return 'That person no longer exists.';
-      if (person.name !== originalName && store.people.some((item: StoredPerson) => item.name === person.name)) {
+
+      const existing = store.people[index];
+      if (person.name !== existing.name && store.people.some((item: StoredPerson) => item.name === person.name)) {
         return 'A person with that name already exists.';
       }
-      const next = [...store.people];
-      next[index] = person;
-      const failure = saveLocal(next);
-      if (failure) return failure;
-      store.people[index] = person;
 
-      if (isPbAuthenticated() && store.people[index].pbId) {
-        updatePersonRecord(store.people[index].pbId!, person).catch((error) => {
+      const next = [...store.people];
+      next[index] = { ...existing, ...person, id: existing.id }; // Preserve ID
+      store.people = next;
+
+      if (isPbAuthenticated()) {
+        updatePersonRecord(id, person).catch((error) => {
           console.error('Unable to update person in PocketBase:', error);
         });
       }
 
-      if (person.name !== originalName) {
-        const filters = personFilters();
-        filters.people[person.name] = filters.people[originalName] ?? false;
-        delete filters.people[originalName];
-        const chartPerson = Alpine.store('chartPerson') as { name: string } | undefined;
-        if (chartPerson?.name === originalName) chartPerson.name = person.name;
-      }
+      // Rename: filter key is by ID, so no change needed
+      // Chart person store holds ID, so no change needed for selection
       return null;
     },
 
-    remove(name: string) {
+    remove(id: string) {
       const store = Alpine.store('peopleList') as PeopleListStore;
-      const target = store.people.find((item: StoredPerson) => item.name === name);
-      const next = store.people.filter((item: StoredPerson) => item.name !== name);
-      const failure = saveLocal(next);
-      if (failure) {
-        console.error(failure);
-        return;
-      }
+      const target = store.people.find((item: StoredPerson) => item.id === id);
+      const next = store.people.filter((item: StoredPerson) => item.id !== id);
       store.people = next;
-      delete personFilters().people[name];
+      delete personFilters().people[id];
 
-      if (isPbAuthenticated() && target?.pbId) {
-        deletePersonRecord(target.pbId).catch((error) => {
+      if (isPbAuthenticated() && target?.id) {
+        deletePersonRecord(target.id).catch((error) => {
           console.error('Unable to delete person from PocketBase:', error);
         });
       }
@@ -198,26 +170,21 @@ export function registerPeopleStore() {
     selectAll(on: boolean) {
       const store = Alpine.store('peopleList') as PeopleListStore;
       const filters = personFilters();
-      for (const person of store.people) filters.people[person.name] = on;
+      for (const person of store.people) filters.people[person.id] = on;
     },
   } satisfies PeopleListStore);
-
-  // Async: replace local data with PocketBase data if available.
-  void syncFromPb();
-
-  const filters = personFilters();
-  for (const person of people) filters.people[person.name] = false;
 }
 
 function storePeople(): StoredPerson[] {
   return (Alpine.store('peopleList') as PeopleListStore).people;
 }
 
-export function peopleList(): Person[] {
+export function peopleList(): (Person & { id: string })[] {
   return storePeople();
 }
 
 // Cache key that changes whenever the person's birth data changes.
-export function personKey(person: Person) {
-  return `${person.name}|${person.birth_date}|${person.birth_time}|${person.birth_city_id}`;
+// Keyed by PB ID + birth fields (birth data changes invalidate the chart cache).
+export function personKey(person: Person & { id: string }) {
+  return `${person.id}|${person.birth_date}|${person.birth_time}|${person.birth_city_id}`;
 }

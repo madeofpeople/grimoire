@@ -13,7 +13,6 @@ export const POST: APIRoute = async ({ request }) => {
     typeof input !== 'object' || input === null ||
     !('chart' in input) || typeof input.chart !== 'object' || input.chart === null ||
     !('location' in input.chart) || typeof input.chart.location !== 'object' || input.chart.location === null ||
-    !('tz' in input.chart.location) || typeof input.chart.location.tz !== 'string' ||
     !('start' in input) || typeof input.start !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(input.start) ||
     !('days' in input) || typeof input.days !== 'number' || !Number.isInteger(input.days) ||
     input.days < 1 || input.days > 365
@@ -21,13 +20,22 @@ export const POST: APIRoute = async ({ request }) => {
     return Response.json({ error: 'A natal chart and valid calendar range are required.' }, { status: 400 });
   }
 
+  // R1: Parse and validate step_hours (default 1)
+  let stepHours = 1;
+  if ('step_hours' in input && typeof input.step_hours === 'number' && Number.isInteger(input.step_hours) && input.step_hours > 0) {
+    stepHours = input.step_hours;
+  } else if ('step_hours' in input) {
+    return Response.json({ error: 'step_hours must be a positive integer.' }, { status: 400 });
+  }
+
   try {
+    // R1: Send timezone: 'UTC' (never the natal chart's timezone)
     const response = await postStarluck('forecast', {
       natal_chart: input.chart,
-      timezone: input.chart.location.tz,
-      start_date: input.start,
+      timezone: 'UTC',
+      start_date: input.start,   // UTC date
       days: input.days,
-      step_hours: 24,
+      step_hours: stepHours,
     });
     if (!response.ok) {
       console.error(`Starluck forecast request failed: HTTP ${response.status}`);

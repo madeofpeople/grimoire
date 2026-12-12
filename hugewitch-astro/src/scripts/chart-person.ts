@@ -6,21 +6,32 @@ import Alpine from 'alpinejs';
 import type { Person } from '../lib/people';
 import { getSession, setSession } from '../lib/session-state';
 import { peopleList, personKey } from './people-store';
+import { syncUrl } from './url-state';
+import { SESSION_KEY_CHART_PERSON_ID } from '../types/app-state';
 
-const STORAGE_KEY = 'chartPerson';
+const STORAGE_KEY = SESSION_KEY_CHART_PERSON_ID;
 
 export function registerChartPerson(
   onChart: (chartJson: string) => void,
   onError: (message: string) => void,
 ) {
-  Alpine.store('chartPerson', { name: getSession(STORAGE_KEY) ?? '' });
+  Alpine.store('chartPerson', { id: getSession(STORAGE_KEY) ?? null, moon_lon: null, asc_lon: null });
   const charts = new Map<string, string>();
   let request: AbortController | undefined;
 
-  async function loadChart(person: Person) {
+  async function loadChart(person: Person & { id: string }) {
     const cached = charts.get(personKey(person));
     if (cached) {
       onChart(cached);
+      // Extract moon_lon and asc_lon from cached chart data for the header
+      try {
+        const chart = JSON.parse(cached);
+        const moonLon = chart.planets?.Moon?.lon ?? null;
+        const ascLon = chart.angles?.ASC ?? null;
+        const store = Alpine.store('chartPerson') as { id: string | null; moon_lon: number | null; asc_lon: number | null };
+        store.moon_lon = moonLon;
+        store.asc_lon = ascLon;
+      } catch {}
       return;
     }
     request?.abort();
@@ -37,6 +48,15 @@ export function registerChartPerson(
       if (!response.ok) throw new Error(result.error || 'Unable to load the chart.');
       const chartJson = JSON.stringify(result.chart);
       charts.set(personKey(person), chartJson);
+      
+      // Extract moon_lon and asc_lon from chart data for the header
+      const chart = result.chart;
+      const moonLon = chart.planets?.Moon?.lon ?? null;
+      const ascLon = chart.angles?.ASC ?? null;
+      const store = Alpine.store('chartPerson') as { id: string | null; moon_lon: number | null; asc_lon: number | null };
+      store.moon_lon = moonLon;
+      store.asc_lon = ascLon;
+      
       onChart(chartJson);
     } catch (error) {
       if (current.signal.aborted) return;
@@ -45,19 +65,21 @@ export function registerChartPerson(
   }
 
   Alpine.effect(() => {
-    const store = Alpine.store('chartPerson') as { name: string };
+    const store = Alpine.store('chartPerson') as { id: string | null };
     const list = peopleList();
     if (list.length === 0) return;
-    const person = list.find((item) => item.name === store.name) ?? list[0];
+    const person = list.find((item) => item.id === store.id) ?? list[0];
     // Keep the store in sync when falling back to the first person. Note: a
     // write from inside the effect does NOT re-trigger it, so we proceed with
     // `person` directly rather than returning and waiting for a re-run.
-    if (store.name !== person.name) store.name = person.name;
+    if (store.id !== person.id) store.id = person.id;
     try {
-      setSession(STORAGE_KEY, person.name);
+      setSession(STORAGE_KEY, person.id);
     } catch (error) {
       console.error('Unable to save the selected person:', error);
     }
     void loadChart(person);
+    // Trigger URL sync when chart person changes
+    syncUrl();
   });
 }

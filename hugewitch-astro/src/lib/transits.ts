@@ -17,9 +17,11 @@ export interface TransitSpan {
   natalHouse: number;
   firstDate: string;
   lastDate: string;
-  peakUtc: string;           // exact peak timestamp (interpolated)
-  peakOrb: number;           // orb at peak (≈0)
-  maxOrb: number;            // max orb in this span
+  firstUtc: string;
+  lastUtc: string;
+  peakUtc: string;           // exact peak timestamp (interpolated) or closest hit
+  peakOrb: number;           // orb at peak (0 if zero crossing, else closest orb_diff)
+  maxOrb: number;            // max |orb_diff| in this span
   speed: number;             // transit planet speed (°/day)
   closest: TransitHit & { date: string };
 }
@@ -55,7 +57,7 @@ export function groupTransits(
   // Filter by orb and group by transit/aspect/natal
   for (const hit of hits) {
     if (!include(hit)) continue;
-    if (Math.abs(hit.orb_diff) > maxOrbDeg) continue; // orb filter
+    if (Math.abs(hit.orb_diff) > maxOrbDeg) continue;
     const key = `${hit.transit}|${hit.aspect}|${hit.natal}`;
     const list = byType.get(key) ?? [];
     list.push({ ...hit, date: toDate.format(new Date(hit.when_utc)) });
@@ -66,59 +68,59 @@ export function groupTransits(
   for (const list of byType.values()) {
     list.sort((a, b) => new Date(a.when_utc).getTime() - new Date(b.when_utc).getTime());
 
-    // Find exact peak via interpolation (orb crosses zero)
-    let peakUtc = list[0].when_utc;
-    let peakOrb = list[0].orb_diff;
-    let maxOrb = Math.abs(list[0].orb_diff);
-    let speed = list[0].speed ?? 1;
-
-    for (let i = 0; i < list.length - 1; i++) {
-      const a = list[i], b = list[i + 1];
-      maxOrb = Math.max(maxOrb, Math.abs(a.orb_diff), Math.abs(b.orb_diff));
-      speed = a.speed ?? speed;
-
-      // Interpolate peak where orb crosses zero
-      if (a.orb_diff * b.orb_diff < 0) {
-        peakUtc = interpolatePeak(a, b);
-        peakOrb = 0;
-      }
-      // Fallback: step with min |orb_diff|
-      if (Math.abs(a.orb_diff) < Math.abs(peakOrb)) {
-        peakUtc = a.when_utc;
-        peakOrb = a.orb_diff;
-      }
-    }
-    // Check last element
-    if (Math.abs(list[list.length - 1].orb_diff) < Math.abs(peakOrb)) {
-      peakUtc = list[list.length - 1].when_utc;
-      peakOrb = list[list.length - 1].orb_diff;
-    }
-
-    // Group consecutive days into spans
-    let span: TransitSpan | undefined;
+    // Group same-day and consecutive-day hits into continuous spans
+    const groups: (TransitHit & { date: string })[][] = [];
     for (const hit of list) {
-      const hitDate = hit.date;
-      if (span && hitDate === addDays(span.lastDate, 1)) {
-        span.lastDate = hitDate;
-        if (Math.abs(hit.orb_diff) < Math.abs(span.closest.orb_diff)) {
-          span.closest = hit;
-        }
+      const prevGroup = groups[groups.length - 1];
+      const prevDate = prevGroup?.[prevGroup.length - 1].date;
+      if (prevGroup && (hit.date === prevDate || hit.date === addDays(prevDate, 1))) {
+        prevGroup.push(hit);
       } else {
-        span = {
-          transit: hit.transit,
-          natal: hit.natal,
-          aspect: hit.aspect,
-          natalHouse: hit.natal_house,
-          firstDate: hitDate,
-          lastDate: hitDate,
-          peakUtc,
-          peakOrb,
-          maxOrb,
-          speed,
-          closest: hit,
-        };
-        spans.push(span);
+        groups.push([hit]);
       }
+    }
+
+    // Compute peak, bounds, and closest hit independently for each span
+    for (const group of groups) {
+      let closest = group[0];
+      let maxOrb = Math.abs(group[0].orb_diff);
+
+      for (const hit of group) {
+        maxOrb = Math.max(maxOrb, Math.abs(hit.orb_diff));
+        if (Math.abs(hit.orb_diff) < Math.abs(closest.orb_diff)) {
+          closest = hit;
+        }
+      }
+
+      let peakUtc = closest.when_utc;
+      let peakOrb = closest.orb_diff;
+      if (closest.orb_diff !== 0) {
+        for (let i = 0; i < group.length - 1; i++) {
+          const a = group[i];
+          const b = group[i + 1];
+          if (a.orb_diff * b.orb_diff < 0) {
+            peakUtc = interpolatePeak(a, b);
+            peakOrb = 0;
+            break;
+          }
+        }
+      }
+
+      spans.push({
+        transit: closest.transit,
+        natal: closest.natal,
+        aspect: closest.aspect,
+        natalHouse: closest.natal_house,
+        firstDate: group[0].date,
+        lastDate: group[group.length - 1].date,
+        firstUtc: group[0].when_utc,
+        lastUtc: group[group.length - 1].when_utc,
+        peakUtc,
+        peakOrb,
+        maxOrb,
+        speed: closest.speed ?? group[0].speed ?? 1,
+        closest,
+      });
     }
   }
   return spans;

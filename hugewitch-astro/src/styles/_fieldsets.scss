@@ -73,7 +73,7 @@ fieldset:has(> .fieldset-header) {
     color: var(--color-link);
 
     span:first-child {
-      min-width: 100px;
+      // min-width: 100px;
       font-weight: 500;
       color: var(--color-text);
     }

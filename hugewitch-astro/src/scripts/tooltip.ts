@@ -4,11 +4,6 @@
 import { formatDegree } from '../lib/format';
 import type { TransitSpan } from '../lib/transits';
 
-const shortDate = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
-const formatDate = (date: string) => shortDate.format(new Date(`${date}T00:00:00Z`));
-const formatPeakDate = (iso: string) => shortDate.format(new Date(iso));
-const formatTime = (iso: string, tz?: string) => new Intl.DateTimeFormat('en-US', { hour: '2-digit', minute: '2-digit', timeZone: tz || 'UTC' }).format(new Date(iso));
-
 let tooltip: HTMLDivElement | null = null;
 
 export function closeTooltip() {
@@ -16,7 +11,7 @@ export function closeTooltip() {
   tooltip = null;
 }
 
-export function openTooltip(span: TransitSpan, anchor: HTMLElement, person?: string, tz?: string) {
+export function openTooltip(span: TransitSpan, anchor: HTMLElement, person?: string, timeZone: string = 'UTC') {
   closeTooltip();
   const title = `${span.transit} ${span.aspect} natal ${span.natal}`;
   let birthday = '';
@@ -24,11 +19,17 @@ export function openTooltip(span: TransitSpan, anchor: HTMLElement, person?: str
   try {
     const store = (window as unknown as { Alpine?: { store: (name: string) => { people: Array<{ name: string; birth_date: string; birth_city_tz?: string }> } } }).Alpine?.store('peopleList');
     const foundPerson = store?.people.find((item) => item.name === person);
-    if (person) {
-      birthday = person.birth_date;
-      natalTz = person.birth_city_tz ?? '';
+    if (foundPerson) {
+      birthday = foundPerson.birth_date;
+      natalTz = foundPerson.birth_city_tz ?? '';
     }
   } catch {}
+
+  // R4: Use observation place timezone for all date/time formatting
+  const shortDate = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone });
+  const formatDate = (date: string) => shortDate.format(new Date(`${date}T00:00:00Z`));
+  const formatPeakDate = (iso: string) => shortDate.format(new Date(iso));
+  const formatTime = (iso: string) => new Intl.DateTimeFormat('en-US', { hour: '2-digit', minute: '2-digit', timeZone }).format(new Date(iso));
 
   tooltip = document.createElement('div');
   tooltip.className = 'transit-tooltip';
@@ -43,6 +44,15 @@ export function openTooltip(span: TransitSpan, anchor: HTMLElement, person?: str
   heading.textContent = title;
   tooltip.append(heading);
 
+  const peakRows: [string, string][] = span.peakOrb === 0
+    ? [
+        ['Peak', `${formatPeakDate(span.peakUtc)} · ${formatTime(span.peakUtc)} ${timeZone} · orb ${formatDegree(span.peakOrb)}`],
+        ['Closest', `${formatDate(span.closest.date)} · orb ${formatDegree(span.closest.orb_diff)}`],
+      ]
+    : [
+        ['Closest in range', `${formatPeakDate(span.peakUtc)} · ${formatTime(span.peakUtc)} ${timeZone} · orb ${formatDegree(span.peakOrb)}`],
+      ];
+
   const rows: [string, string][] = [
     ...(person ? [['Person', person] as [string, string]] : []),
     ...(birthday ? [['Birthday', birthday] as [string, string]] : []),
@@ -50,8 +60,7 @@ export function openTooltip(span: TransitSpan, anchor: HTMLElement, person?: str
     ['Dates', span.firstDate === span.lastDate
       ? formatDate(span.firstDate)
       : `${formatDate(span.firstDate)} – ${formatDate(span.lastDate)}`],
-    ['Peak', `${formatPeakDate(span.peakUtc)} · ${formatTime(span.peakUtc, tz || 'UTC')} ${tz || 'UTC'} · orb ${formatDegree(span.peakOrb)}`],
-    ['Closest', `${formatDate(span.closest.date)} · orb ${formatDegree(span.closest.orb_diff)}`],
+    ...peakRows,
     ['Natal house', String(span.natalHouse)],
     ['Retrograde', span.closest.is_retrograde ? 'Yes' : 'No'],
     ['Combust', span.closest.is_combust ? 'Yes' : 'No'],
@@ -78,12 +87,18 @@ interface EventInfo {
   jsEvent?: Event;
 }
 
-export function calendarTooltipOptions() {
+// R4: Accept timezone as explicit parameter
+export function createTooltipOptions(timeZone: string) {
   const canHover = window.matchMedia('(hover: hover)').matches;
   let hoverTimer = 0;
 
   function open(info: EventInfo) {
-    openTooltip(info.event.extendedProps.span as TransitSpan, info.el, info.event.extendedProps.person as string | undefined, info.event.extendedProps.tz as string | undefined);
+    openTooltip(
+      info.event.extendedProps.span as TransitSpan,
+      info.el,
+      info.event.extendedProps.person as string | undefined,
+      timeZone
+    );
   }
 
   return {

@@ -3,6 +3,7 @@
 
 import Alpine from 'alpinejs';
 import { majorAspects, minorAspects, natalPoints, transitingPlanets } from '../lib/transit-config';
+import { syncUrl } from './url-state';
 
 function fromConfig(items: { name: string; on: boolean }[]) {
   return Object.fromEntries(items.map((item) => [item.name, item.on]));
@@ -45,4 +46,14 @@ export function registerFilterStores() {
     motion: { Direct: true, Retrograde: true },
     orbThreshold: 5,
   }));
+
+  // Trigger syncUrl when people selection changes
+  Alpine.effect(() => {
+    const peopleFilters = Alpine.store('peopleFilters') as { people: Record<string, boolean> } | undefined;
+    if (peopleFilters) {
+      // Track the entire people object to catch dynamically added keys
+      void peopleFilters.people;
+    }
+    syncUrl();
+  });
 }

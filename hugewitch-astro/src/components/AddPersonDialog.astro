@@ -33,14 +33,14 @@
 
   const personTitle = document.querySelector<HTMLElement>('#add-person-title')!;
   const personSubmit = personForm.querySelector<HTMLButtonElement>('button[type=submit]')!;
-  let personEditingName: string | null = null;
+  let personEditingId: string | null = null;
 
-  function openPersonDialog(person?: { name: string; birth_date: string; birth_time: string; birth_city: string; birth_city_id: string }) {
+  function openPersonDialog(person?: { id: string; name: string; birth_date: string; birth_time: string; birth_city: string; birth_city_id: string }) {
     personError.textContent = '';
     personForm.reset();
     personCity.clear(true);
     if (person) {
-      personEditingName = person.name;
+      personEditingId = person.id;
       personTitle.textContent = 'Edit person';
       personSubmit.textContent = 'Save';
       personName.value = person.name;
@@ -48,7 +48,7 @@
       personCity.addOption({ id: person.birth_city_id, label: person.birth_city });
       personCity.setValue(person.birth_city_id, true);
     } else {
-      personEditingName = null;
+      personEditingId = null;
       personTitle.textContent = 'Add person';
       personSubmit.textContent = 'Add';
     }
@@ -57,7 +57,7 @@
 
   document.querySelectorAll('.people-add').forEach((button) => button.addEventListener('click', () => openPersonDialog()));
   document.body.addEventListener('open-person-editor', (event) => {
-    openPersonDialog((event as CustomEvent<{ name: string; birth_date: string; birth_time: string; birth_city: string; birth_city_id: string }>).detail);
+    openPersonDialog((event as CustomEvent<{ id: string; name: string; birth_date: string; birth_time: string; birth_city: string; birth_city_id: string }>).detail);
   });
   document.querySelector('#add-person-cancel')!.addEventListener('click', () => personDialog.close());
 
@@ -90,9 +90,9 @@
       console.error('Unable to load city details:', error);
     }
     const store = Alpine.store('peopleList') as PeopleListStore;
-    const failure = personEditingName
-      ? store.update(personEditingName, { name, birth_date, birth_time, birth_city, birth_city_id, birth_city_tz, birth_lat, birth_lon })
-      : store.add({ name, birth_date, birth_time, birth_city, birth_city_id, birth_city_tz, birth_lat, birth_lon });
+    const failure = personEditingId
+      ? store.update(personEditingId, { name, birth_date, birth_time, birth_city, birth_city_id, birth_city_tz, birth_lat, birth_lon })
+      : await store.add({ name, birth_date, birth_time, birth_city, birth_city_id, birth_city_tz, birth_lat, birth_lon });
     if (failure) {
       personError.textContent = failure;
       return;

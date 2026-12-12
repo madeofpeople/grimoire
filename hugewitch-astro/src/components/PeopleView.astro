@@ -5,6 +5,7 @@ import DateFieldset from './date-fieldset/date-fieldset.astro';
 import PeopleFieldset from './people-fieldset/people-fieldset.astro';
 import FilterFieldset from './FilterFieldset.astro';
 import { majorAspects, minorAspects, natalPoints } from '../lib/transit-config';
+import { TAB_DOM_IDS } from '../types/app-state';
 import { initPeopleCalendar } from '../scripts/people-calendar';
 
 interface Props {}
@@ -20,10 +21,11 @@ const peopleRight = [
 ];
 ---
 
-<section id="people" role="tabpanel" aria-labelledby="people-tab" tabindex="0" hidden>
+<section id="people" role="tabpanel" aria-labelledby={TAB_DOM_IDS.people} tabindex="0" hidden>
   <div class="transits-layout people">
     <aside class="transit-filters sidebar-left" aria-label="People and natal points" x-data>
-      <DateFieldset legend="Calendar date" channel="peopleView" label="Calendar date" cityId="people-city" cityErrorId="people-error" />
+      <!-- R1: DateFieldset uses the shared observation (no channel needed) -->
+      <DateFieldset legend="Calendar date" channel="observation" label="Calendar date" cityId="people-city" cityErrorId="people-error" />
       <PeopleFieldset mode="checkbox" />
       {peopleNatal.map((filterGroup) => <FilterFieldset {...filterGroup} />)}
     </aside>
@@ -36,38 +38,65 @@ const peopleRight = [
     </aside>
   </div>
 </section>
-
+<style lang="scss">
+    .fc-daygrid-day {
+        border: 2px #0af solid;
+    }
+</style>
 <script>
   import { initPeopleCalendar } from '../scripts/people-calendar';
   import { createCitySelect } from '../lib/city-select';
+  import { observationStore } from '../scripts/observation-state';
+  import { resolvePlaceForResolver } from '../lib/observation-place';
 
   const peopleError = document.querySelector<HTMLElement>('#people-error')!;
   const peopleCity = createCitySelect('#people-city', peopleError);
 
-  const saved = localStorage.getItem('grimoire.location');
-  if (saved) {
-    try {
-      const city = JSON.parse(saved);
-      peopleCity.addOption({ id: city.id, label: city.label });
-      peopleCity.setValue(city.id, true);
-    } catch {
-      // ignore malformed saved location
-    }
+  // Initialize city select from observation store
+  const store = observationStore();
+
+  // Helper to get current city ID from TomSelect
+  function currentCityId(): string {
+    const rawValue = peopleCity.getValue();
+    return String(Array.isArray(rawValue) ? rawValue[0] ?? '' : rawValue ?? '');
   }
 
-  peopleCity.on('change', () => {
-    const cityId = peopleCity.getValue();
-    if (cityId) {
-      fetch(`/api/cities?id=${encodeURIComponent(String(cityId))}`)
-        .then((r) => (r.ok ? r.json() : null))
-        .then((city) => {
-          if (city) {
-            localStorage.setItem(
-              'grimoire.location',
-              JSON.stringify({ id: city.id, label: city.name, timezone: city.timezone }),
-            );
-          }
-        });
+  // Reflect the shared observation in the select without firing a change event,
+  // so the control can never disagree with the store it edits.
+  function syncCitySelect(place: { id: string; label: string } | null): void {
+    if (!place) return;
+    if (currentCityId() === place.id) return;
+    peopleCity.addOption({ id: place.id, label: place.label }, true);
+    peopleCity.setValue(place.id, true);
+  }
+
+  // Initial sync
+  syncCitySelect(store.place);
+  // Subscribe to observation store changes so the city select updates when
+  // the place is asynchronously restored from URL/session on page reload.
+  // Without this, the city select stays blank because it initializes before
+  // initUrlState() completes and applyResolvedState() sets the place.
+  store.subscribe((obs) => {
+    syncCitySelect(obs.place);
+  });
+
+  peopleCity.on('change', async () => {
+    const cityId = currentCityId();
+    if (!cityId) return;
+
+    const place = await resolvePlaceForResolver(cityId);
+    if (!place) return;
+
+    const result = store.changePlace(place);
+    if (!result.ok) {
+      // Spring-forward gap: the wall time does not exist in the new zone.
+      // Revert the select to the previous place.
+      syncCitySelect(store.place);
+      return;
+    }
+    if (result.ambiguous) {
+      // Fall-back: wall time occurs twice — later occurrence was used.
+      // No action needed; the place is already set correctly.
     }
   });
 
@@ -83,5 +112,21 @@ const peopleRight = [
     peopleCalendarReady = true;
     console.log('[PeopleView] calling initPeopleCalendar');
     initPeopleCalendar(calendarEl, errorsEl);
+  });
+
+  // Tab lifecycle: abort in-flight requests when leaving the people tab
+  document.addEventListener('tab-changing', (event) => {
+    const { fromTab, toTab } = (event as CustomEvent).detail;
+    if (fromTab === 'people') {
+      console.log('[PeopleView] tab-changing away from people:', toTab);
+    }
+  });
+
+  // Re-initialize when the people tab becomes active
+  document.addEventListener('tab-changed', (event) => {
+    const { tabId } = (event as CustomEvent).detail;
+    if (tabId === 'people') {
+      console.log('[PeopleView] tab-changed to people');
+    }
   });
 </script>

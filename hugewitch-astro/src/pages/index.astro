@@ -1,13 +1,19 @@
 ---
-import ChartTabs from '../components/chart-tabs/chart-tabs.astro';
+import ResultTabs from '../components/result-tabs/result-tabs.astro';
 import AddPersonDialog from '../components/AddPersonDialog.astro';
 import Header from '../components/Header.astro';
+import Notifications from '../components/notifications.astro';
 import BiwheelChart from '../components/biwheel-chart/biwheel-chart.astro';
-import PeopleBulk from '../components/PeopleBulk.astro';
+import ProfileSettings from '../components/ProfileSettings.astro';
 import PeopleView from '../components/PeopleView.astro';
 import Footer from '../components/Footer.astro';
+import { TAB_DOM_IDS, CANONICAL_TABS } from '../types/app-state';
 
 let activeTab = 'chart';
+const tabs = CANONICAL_TABS.map((canonicalId) => ({
+  id: TAB_DOM_IDS[canonicalId],
+  label: canonicalId === 'chart' ? 'Biwheel Chart' : canonicalId === 'people' ? 'People' : 'Profile / Settings',
+}));
 ---
 
 <!doctype html>
@@ -29,19 +35,16 @@ let activeTab = 'chart';
 </filter>
     <main>
       <Header />
+      <Notifications />
 
       <p id="form-message" class="error" role="alert"></p>
 
       <section id="results" class="results">
-        <ChartTabs
-          tabs={[
-            { id: 'chart-tab', label: 'Biwheel Chart' },
-            { id: 'people-tab', label: 'People' },
-            { id: 'people-bulk-tab', label: 'People Bulk edit' },
-          ]}
+        <ResultTabs
+          tabs={tabs}
           activeTab={activeTab}
         />
-        <section id="chart" class="chart" role="tabpanel" aria-labelledby="chart-tab" tabindex="0" aria-live="polite">
+        <section id="chart" class="chart" role="tabpanel" aria-labelledby={TAB_DOM_IDS.chart} tabindex="0" aria-live="polite">
           <form
             id="chart-day"
             hidden
@@ -53,7 +56,7 @@ let activeTab = 'chart';
           <BiwheelChart />
         </section>
         <PeopleView />
-        <PeopleBulk />
+        <ProfileSettings />
       </section>
       <AddPersonDialog />
       <Footer />
@@ -64,7 +67,8 @@ let activeTab = 'chart';
 
 <script>
   import { storageKey } from '../lib/pb';
-  import { getSession, setSession, sessionKey } from '../lib/session-state';
+  import { getSession, setSession } from '../lib/session-state';
+  import { SESSION_KEY_TAB } from '../types/app-state';
   import 'htmx.org';
   import Alpine from 'alpinejs';
   import 'fullcalendar/skeleton.css';
@@ -72,57 +76,55 @@ let activeTab = 'chart';
   import 'fullcalendar/themes/monarch/palettes/purple.css';
   import 'tom-select/dist/css/tom-select.css';
   import { registerFilterStores } from '../scripts/filter-stores';
-  import { registerPeopleStore } from '../scripts/people-store';
+  import { registerPeopleStore, syncFromPb } from '../scripts/people-store';
   import { restoreSelections } from '../scripts/selection-persistence';
   import { initUrlState } from '../scripts/url-state';
+  import { registerNotifications } from '../scripts/notifications';
   import { registerMiniCalendar } from '../scripts/mini-calendar';
   import { registerChartPerson } from '../scripts/chart-person';
+  import { registerObservationStore } from '../scripts/observation-state';
   import '../styles/index.scss';
 
   const message = document.querySelector<HTMLElement>('#form-message')!;
+  let activeTab = 'chart';
 
   /* ──► index.astro (keep) ── store registration ──────────────────────── */
+  registerObservationStore();
   registerFilterStores();
   registerPeopleStore();
+  registerNotifications();
   restoreSelections();
-  /* ──► index.astro (keep) ── registerChartPerson (before Alpine.start) ── */
-  registerChartPerson((chartJson) => {
-    message.textContent = '';
-    document.getElementById('chart-day-chart')!.value = chartJson;
-    document.dispatchEvent(new CustomEvent('chart:person-loaded', { detail: { chartJson } }));
-  }, (failure) => {
-    message.textContent = failure;
+
+  /* ──► initUrlState runs the async initialization barrier ──────────────── */
+  initUrlState().then(() => {
+    /* ──► app-level people sync (loads once globally, not per tab) ── */
+    void syncFromPb();
+    /* ──► index.astro (keep) ── registerChartPerson (before Alpine.start) ── */
+    registerChartPerson((chartJson) => {
+      message.textContent = '';
+      const chartDayChart = document.getElementById('chart-day-chart') as HTMLInputElement | null;
+      if (chartDayChart) chartDayChart.value = chartJson;
+      document.dispatchEvent(new CustomEvent('chart:person-loaded', { detail: { chartJson } }));
+    }, (failure) => {
+      message.textContent = failure;
+    });
+    /* ──► index.astro (keep) ── registerMiniCalendar ────────────────────── */
+    registerMiniCalendar();
+
+    /* ──► index.astro (keep) ── Alpine.start ──────────────────────────────── */
+    Alpine.start();
+
+    /* ──► index.astro (keep) ── htmx error handlers ─────────────────────── */
+    document.body.addEventListener('htmx:responseError', (event) => {
+      const { xhr } = (event as CustomEvent<{ xhr: XMLHttpRequest }>).detail;
+      message.textContent = xhr.responseText || `Biwheel request failed (HTTP ${xhr.status}).`;
+    });
+    document.body.addEventListener('htmx:sendError', () => {
+      message.textContent = 'Biwheel request failed: network error.';
+    });
   });
-  /* ──► index.astro (keep) ── registerMiniCalendar ────────────────────── */
-  registerMiniCalendar();
 
-  /* ──► index.astro (keep) ── Alpine.start ──────────────────────────────── */
-  Alpine.start();
-
-  /* ──► index.astro (keep) ── htmx error handlers ─────────────────────── */
-  document.body.addEventListener('htmx:responseError', (event) => {
-    const { xhr } = (event as CustomEvent<{ xhr: XMLHttpRequest }>).detail;
-    message.textContent = xhr.responseText || `Biwheel request failed (HTTP ${xhr.status}).`;
-  });
-  document.body.addEventListener('htmx:sendError', () => {
-    message.textContent = 'Biwheel request failed: network error.';
-  });
-
-  /* ──► index.astro (keep) ── initUrlState ────────────────────────────── */
-  initUrlState();
-
-  let activeTab = new URLSearchParams(window.location.search).get("tab")?.replace(/-tab$/, '') ?? getSession(sessionKey("tab"))?.replace(/-tab$/, '') ?? "chart";
-
-  /* ──► index.astro (keep) ── init active tab on load ─────────────────── */
-  if (activeTab === 'people') {
-    document.querySelectorAll('section[role="tabpanel"]').forEach((el) => { el.hidden = true; });
-    const peoplePanel = document.getElementById('people');
-    if (peoplePanel) peoplePanel.hidden = false;
-    console.log('[index] initial load: dispatching people:init');
-    document.dispatchEvent(new CustomEvent('people:init'));
-  }
-
-  /* ──► index.astro (keep) ── tab-changed listener ────────────────────── */
+  /* ──► tab-changed listener ────────────────────────────────────────────── */
   document.addEventListener('tab-changing', (event) => {
     const { fromTab, toTab } = (event as CustomEvent).detail;
     console.log('[index] tab-changing:', fromTab, '→', toTab);
@@ -134,23 +136,7 @@ let activeTab = 'chart';
     console.log('[index] tab-changed:', tabId);
     activeTab = tabId;
 
-    // Update URL without adding history entry
-    try {
-      const url = new URL(window.location.href);
-      url.searchParams.set('tab', tabId);
-      window.history.replaceState(null, '', url.toString());
-    } catch (error) {
-      console.error('Unable to update URL:', error);
-    }
-
-    if (tabId === 'people') {
-      console.log('[index] dispatching people:init');
-      document.dispatchEvent(new CustomEvent('people:init'));
-    }
-    try {
-      setSession(sessionKey('tab'), tabId);
-    } catch (error) {
-      console.error('Unable to save the active tab:', error);
-    }
+    // Save tab to session (using direct session key, not double-namespaced)
+    setSession(SESSION_KEY_TAB, tabId);
   });
 </script>
