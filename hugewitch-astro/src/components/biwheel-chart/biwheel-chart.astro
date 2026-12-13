@@ -3,6 +3,7 @@
 // natal data tables, and day panel.
 import DateWheelBar from '../date-wheel-bar/date-wheel-bar.astro';
 import PeopleFieldset from '../people-fieldset/people-fieldset.astro';
+const initialChartMode = 'transit';
 ---
 
 <DateWheelBar label="Biwheel date" cityId="chart-city" cityErrorId="chart-city-error" />
@@ -68,10 +69,21 @@ import PeopleFieldset from '../people-fieldset/people-fieldset.astro';
     </header>
 
     <!-- Chart mode toggle -->
-    <div class="chart-mode-toggle" role="toggle" aria-label="Switch between transit and natal chart modes">
-      <span id="chart-mode-display">Inner transits: transits [ o ] natal</span>
-      <input type="checkbox" id="chart-mode-toggle" hidden />
-      <label for="chart-mode-toggle" class="toggle-label"></label>
+    <div class="chart-mode-control" role="group" aria-labelledby="chart-mode-legend">
+      <span class="chart-mode-legend" id="chart-mode-legend">Transit lines represent:</span>
+      <dile-switch
+        name="chart-mode"
+        ?checked={initialChartMode === 'natal'}
+        aria-label="Transit lines represent"
+        usereactivelabels
+        checkedlabel="Natal"
+        uncheckedlabel="Heavens"
+        @dile-switch-changed={(e) => {
+          chartMode = e.detail.checked ? 'natal' : 'transit';
+          localStorage.setItem('chartMode', chartMode);
+          renderBiwheel(chartMode);
+        }}>
+      </dile-switch>
     </div>
     <p class="biwheel-caption" x-data="{ observationDateTime: '' }" x-init="observationDateTime = $store.biwheelObservation.dateTime || ''; $watch('$store.biwheelObservation.dateTime', v => observationDateTime = v)"
       x-text="'Inner: Natal Chart | Outer: Transits | ' + observationDateTime"></p>
@@ -270,7 +282,7 @@ import PeopleFieldset from '../people-fieldset/people-fieldset.astro';
     console.log('[BiwheelChart] requestChartDay', { hasChart: !!chartDayChart.value });
     if (!chartDayChart.value) return;
     try {
-      await renderBiwheel('transit');
+      await renderBiwheel(chartMode);
     } catch (error) {
       const errMsg = error instanceof Error ? error.message : 'Unable to render the biwheel.';
       message.textContent = errMsg;
@@ -778,21 +790,8 @@ import PeopleFieldset from '../people-fieldset/people-fieldset.astro';
   });
 
   // Initialize chart mode from localStorage or default to 'transit'
-  let chartMode = localStorage.getItem('chartMode') as 'transit' | 'natal' || 'transit';
-  const modeDisplay = document.getElementById('chart-mode-display')!
-  modeDisplay.textContent = 'Inner transits: transits [ o ] natal';
-  const modeToggle = document.getElementById('chart-mode-toggle')!
-  modeToggle.checked = chartMode === 'natal';
-
-  // Listen for toggle changes and update the chart
-  modeToggle.addEventListener('change', (e) => {
-    const newMode = e.target.checked ? 'natal' : 'transit';
-    chartMode = newMode;
-    localStorage.setItem('chartMode', newMode);
-    modeDisplay.textContent = 'Inner transits: transits [ o ] natal';
-    // Render the biwheel with the new mode
-    renderBiwheel(chartMode);
-  });
+  const savedChartMode = localStorage.getItem('chartMode');
+  let chartMode: 'transit' | 'natal' = savedChartMode === 'natal' ? 'natal' : 'transit';
 
   /* ──► BiwheelChart.astro ── observation subscription ──────────────────────── */
   // Subscribe to observation changes - this replaces the date-channels subscription

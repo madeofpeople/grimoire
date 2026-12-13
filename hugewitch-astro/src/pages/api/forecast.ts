@@ -2,6 +2,38 @@ import type { APIRoute } from 'astro';
 import { postStarluck } from '../../lib/starluck';
 import { isValidTimezone } from '../../lib/timezone';
 
+// Ensure all planets in the natal chart have a house field.
+// Starluck's forecast service requires natal_house for each transit hit.
+function ensurePlanetHouses(chart: Record<string, unknown>): void {
+  const planets = chart?.planets as Record<string, Record<string, unknown>> | undefined;
+  const houses = chart?.houses as number[] | undefined;
+  if (!planets) return;
+  for (const planet of Object.values(planets)) {
+    if (planet.house === undefined || planet.house === null) {
+      const lon = planet.lon as number | undefined;
+      if (lon !== undefined && houses && houses.length === 12) {
+        planet.house = calculateHouseFromCusps(lon, houses);
+      } else {
+        planet.house = 1; // fallback
+      }
+    }
+  }
+}
+
+function calculateHouseFromCusps(lon: number, cusps: number[]): number {
+  const normalizedLon = ((lon % 360) + 360) % 360;
+  for (let i = 0; i < 12; i++) {
+    const cuspStart = ((cusps[i] % 360) + 360) % 360;
+    const cuspEnd = ((cusps[(i + 1) % 12] % 360) + 360) % 360;
+    if (cuspStart <= cuspEnd) {
+      if (normalizedLon >= cuspStart && normalizedLon < cuspEnd) return i + 1;
+    } else {
+      if (normalizedLon >= cuspStart || normalizedLon < cuspEnd) return i + 1;
+    }
+  }
+  return 1;
+}
+
 export const POST: APIRoute = async ({ request }) => {
   let input: unknown;
   try {
@@ -41,6 +73,10 @@ export const POST: APIRoute = async ({ request }) => {
   }
 
   try {
+    // Ensure all planets have house field before sending to Starluck
+    // Starluck's forecast service requires natal_house for each transit hit
+    ensurePlanetHouses(input.chart as Record<string, unknown>);
+    
     // R1: Send the requested timezone (never the natal chart's timezone)
     const response = await postStarluck('forecast', {
       natal_chart: input.chart,
