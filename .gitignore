@@ -1,4 +1,5 @@
 .notes
 node_modules
+vendor
 .env
 AGENTS.md

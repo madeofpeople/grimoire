@@ -71,19 +71,19 @@ const initialChartMode = 'transit';
     <!-- Chart mode toggle -->
     <div class="chart-mode-control" role="group" aria-labelledby="chart-mode-legend">
       <span class="chart-mode-legend" id="chart-mode-legend">Transit lines represent:</span>
-      <dile-switch
-        name="chart-mode"
-        ?checked={initialChartMode === 'natal'}
-        aria-label="Transit lines represent"
-        usereactivelabels
-        checkedlabel="Natal"
-        uncheckedlabel="Heavens"
-        @dile-switch-changed={(e) => {
-          chartMode = e.detail.checked ? 'natal' : 'transit';
-          localStorage.setItem('chartMode', chartMode);
-          renderBiwheel(chartMode);
-        }}>
-      </dile-switch>
+      <div class="switch-labels">
+        <span class="switch-label switch-label-off">Heavens</span>
+        <dile-switch
+          name="chart-mode"
+          aria-label="Transit lines represent"
+          @dile-switch-changed={(e) => {
+            chartMode = e.detail.checked ? 'natal' : 'transit';
+            localStorage.setItem('chartMode', chartMode);
+            renderBiwheel(chartMode);
+          }}>
+        </dile-switch>
+        <span class="switch-label switch-label-on">Natal</span>
+      </div>
     </div>
     <p class="biwheel-caption" x-data="{ observationDateTime: '' }" x-init="observationDateTime = $store.biwheelObservation.dateTime || ''; $watch('$store.biwheelObservation.dateTime', v => observationDateTime = v)"
       x-text="'Inner: Natal Chart | Outer: Transits | ' + observationDateTime"></p>
@@ -129,6 +129,38 @@ const initialChartMode = 'transit';
         svg {
             overflow: visible !important;
         }
+    }
+
+    .chart-mode-control {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 0.5rem;
+    }
+
+    .switch-labels {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+    }
+
+    .switch-label {
+      font-size: var(--font-size-description);
+      color: var(--color-text);
+      white-space: nowrap;
+    }
+
+    .switch-label-off {
+      color: var(--color-text-muted);
+    }
+
+    .switch-label-on {
+      color: var(--color-primary);
+    }
+
+    /* Hide dile-switch internal labels and [o] display */
+    dile-switch {
+      --dile-switch-label-display: none;
     }
 </style>
 
@@ -794,6 +826,12 @@ const initialChartMode = 'transit';
   // Initialize chart mode from localStorage or default to 'transit'
   const savedChartMode = localStorage.getItem('chartMode');
   let chartMode: 'transit' | 'natal' = savedChartMode === 'natal' ? 'natal' : 'transit';
+
+  // Initialize dile-switch checked state
+  const chartModeSwitch = document.querySelector('dile-switch[name="chart-mode"]');
+  if (chartModeSwitch) {
+    chartModeSwitch.checked = chartMode === 'natal';
+  }
 
   /* ──► BiwheelChart.astro ── observation subscription ──────────────────────── */
   // Subscribe to observation changes - this replaces the date-channels subscription
