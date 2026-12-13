@@ -3,6 +3,42 @@
 // Select all / Unselect all in the header actions.
 import FieldsetHeader from './FieldsetHeader.astro';
 
+// Aspect symbol mapping using standard Unicode astrological symbols
+const aspectSymbols: Record<string, string> = {
+  conjunction: '☌',
+  opposition: '☍',
+  trine: '△',
+  square: '□',
+  sextile: '✶',
+  quincunx: '☎',
+  semisextile: '☌',
+  semisquare: '□',
+  sesquiquadrate: '□',
+  quintile: '✵',
+  biquintile: '✶',
+  decile: '✶',
+  tredecile: '✶',
+};
+
+// Natal point symbol mapping using standard Unicode astrological symbols
+const natalSymbols: Record<string, string> = {
+  Sun: '☉',
+  Moon: '☽',
+  Mercury: '☿',
+  Venus: '♀',
+  Mars: '♂',
+  Jupiter: '♃',
+  Saturn: '♄',
+  Uranus: '♅',
+  Neptune: '♆',
+  Pluto: '♇',
+  TrueNode: '☊',
+  Chiron: '⚷',
+  PartOfFortune: '⊕',
+  ASC: '↑',
+  MC: '☊',
+};
+
 interface Props {
   store: string;
   group: string;
@@ -24,7 +60,21 @@ const legendId = `legend-${store}-${group}-${(legend || '').toLowerCase().replac
     <label>
       <input type="checkbox" x-model={`$store.${store}.${group}['${name}']`} />
       {dots && <span class="transit-filters-dot" style={`background: var(--color-aspect-${name})`} aria-hidden="true"></span>}
-      {name}
+      <span class="aspect-name" style="flex: 0 0 auto; text-align: left; white-space: nowrap;">{name}</span>
+      <span class="aspect-symbol" style="margin-left: auto; font-size: 1em; flex-shrink: 0;">{(group === 'natal' ? natalSymbols : aspectSymbols)[name] ?? name}</span>
     </label>
   ))}
 </fieldset>
+<style>
+  label {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+  .aspect-symbol {
+    margin-left: auto;
+    font-size: 1em;
+    flex-shrink: 0;
+  }
+</style>

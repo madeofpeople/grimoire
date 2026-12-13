@@ -36,20 +36,6 @@ const input = mode === 'radio'
         <button type="button" @click="$store.peopleList.selectAll(true)">Select all</button>
         <button type="button" @click="$store.peopleList.selectAll(false)">Unselect all</button>
       </div>
-      <div class="orb-threshold">
-        <label>
-          <span>Orb:</span>
-          <input
-            type="range"
-            min="1"
-            max="10"
-            step="1"
-            @input="$store.peopleFilters.orbThreshold = $event.target.valueAsNumber"
-            aria-label="Orb threshold in degrees"
-          />
-          <output x-text="$store.peopleFilters.orbThreshold + '°'"></output>
-        </label>
-      </div>
     </div>
   )}
   <template x-for="(person, index) in $store.peopleList.people" :key="person.id">
