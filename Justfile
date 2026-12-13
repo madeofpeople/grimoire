@@ -53,10 +53,10 @@ dev-stop:
 
 deploy:
         # backup PocketBase data before deploying
-        @mkdir -p backups/pocketbase
+        @mkdir -p /home/madeofpeople/madeofpeople.org/astrologue/backups/pocketbase
         docker run --rm \
             -v hugewitch_astrologue_pb_data:/data \
-            -v backups/pocketbase:/backup \
+            -v /home/madeofpeople/madeofpeople.org/astrologue/backups/pocketbase:/backup \
             alpine \
             tar czf /backup/pb_backup_$(date +%Y%m%d_%H%M%S).tar.gz -C /data .
         docker network create mop_proxy 2>/dev/null || true
