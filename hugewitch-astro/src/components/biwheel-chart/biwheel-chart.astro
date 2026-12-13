@@ -66,27 +66,23 @@ const initialChartMode = 'transit';
     >
       <h2 x-text="person ? person.name : ''"></h2>
       <p x-text="person ? formatDate(person.birth_date) + ' · ' + person.birth_time + ' · ' + sunSign(person.birth_date) + ' · ' + moonSign($store.chartPerson.moon_lon) + ' · ' + risingSign($store.chartPerson.asc_lon) + ' · ' + person.birth_city + (person.birth_city_tz ? ' · ' + person.birth_city_tz : '') : ''"></p>
-    </header>
-
-    <!-- Chart mode toggle -->
-    <div class="chart-mode-control" role="group" aria-labelledby="chart-mode-legend">
-      <span class="chart-mode-legend" id="chart-mode-legend">Transit lines represent:</span>
-      <div class="switch-labels">
-        <span class="switch-label switch-label-off">Heavens</span>
+      <!-- Chart mode toggle -->
+      <div class="chart-mode-control" role="group" aria-labelledby="chart-mode-legend">
+        <span class="chart-mode-legend" id="chart-mode-legend">Transit lines represent </span>
         <dile-switch
           name="chart-mode"
-          aria-label="Transit lines represent"
-          @dile-switch-changed={(e) => {
-            chartMode = e.detail.checked ? 'natal' : 'transit';
-            localStorage.setItem('chartMode', chartMode);
-            renderBiwheel(chartMode);
-          }}>
+          aria-labelledby="chart-mode-legend"
+          usereactivelabels
+          checkedlabel="Natal Transits"
+          uncheckedlabel="Transits at observation date"
+          id="chart-mode-switch">
         </dile-switch>
-        <span class="switch-label switch-label-on">Natal</span>
       </div>
-    </div>
-    <p class="biwheel-caption" x-data="{ observationDateTime: '' }" x-init="observationDateTime = $store.biwheelObservation.dateTime || ''; $watch('$store.biwheelObservation.dateTime', v => observationDateTime = v)"
-      x-text="'Inner: Natal Chart | Outer: Transits | ' + observationDateTime"></p>
+      <p class="biwheel-caption">Inner: Natal Chart | Outer: Transits</p>
+      <time class="biwheel-time" x-data="{ observationDateTime: '' }" x-init="observationDateTime = $store.biwheelObservation.dateTime || ''; $watch('$store.biwheelObservation.dateTime', v => observationDateTime = v)" x-text="observationDateTime"></time>
+
+    </header>
+
     <div id="biwheel-figure" class="biwheel-figure"></div>
     <div class="natal-data">
       <table>
@@ -131,37 +127,25 @@ const initialChartMode = 'transit';
         }
     }
 
-    .chart-mode-control {
-      display: flex;
-      flex-direction: column;
-      align-items: flex-start;
-      gap: 0.5rem;
+    .chart-person-header {
+        .biwheel-time,
+        .biwheel-caption {
+            font-size: 0.875rem;
+        }
+        .chart-mode-legend {
+            margin-right: 0.5rem;
+        }
+        .chart-mode-control {
+            vertical-align: baseline;
+            line-height: 2;
+            dile-switch {
+                position: relative;
+                top: 0.33rem;
+            }
+        }
+
     }
 
-    .switch-labels {
-      display: flex;
-      align-items: center;
-      gap: 1rem;
-    }
-
-    .switch-label {
-      font-size: var(--font-size-description);
-      color: var(--color-text);
-      white-space: nowrap;
-    }
-
-    .switch-label-off {
-      color: var(--color-text-muted);
-    }
-
-    .switch-label-on {
-      color: var(--color-primary);
-    }
-
-    /* Hide dile-switch internal labels and [o] display */
-    dile-switch {
-      --dile-switch-label-display: none;
-    }
 </style>
 
 <script>
@@ -174,6 +158,13 @@ const initialChartMode = 'transit';
   import { notify } from '../../scripts/notifications';
   // Register dile-switch web component
   import '@dile/ui/components/switch/switch.js';
+
+  // Format time in 12-hour AM/PM format
+  function formatTime12Hour(hour: number, minute: number): string {
+    const h = hour % 12 || 12;
+    const ampm = hour >= 12 ? 'PM' : 'AM';
+    return String(h).padStart(2, '0') + ':' + String(minute).padStart(2, '0') + ' ' + ampm;
+  }
 
   /* ──► BiwheelChart.astro ── shared elements (server-rendered in index.astro) ── */
   const message = document.getElementById('form-message')!;
@@ -641,10 +632,11 @@ const initialChartMode = 'transit';
     svgEl.setAttribute('preserveAspectRatio', 'xMidYMid meet');
     svgEl.style.overflow = 'visible !important;'
 
-    // Update caption with observation date/time - outer wheel always shows transits
-    const caption = document.querySelector('.biwheel-caption');
-    if (caption) {
-      caption.textContent = `Inner: Natal Chart | Outer: Transits | ${formatDisplayDate(wallDate)} ${wallTime} ${place.timezone}`;
+    // Update time element with observation date/time - outer wheel always shows transits
+    const timeEl = document.querySelector('.biwheel-time');
+    if (timeEl) {
+      const time12 = formatTime12Hour(wall.hour, wall.minute);
+      timeEl.textContent = `${formatDisplayDate(wallDate)} ${time12} ${place.timezone}`;
     }
 
     const innerData = toAstroData(inner);
@@ -833,15 +825,25 @@ const initialChartMode = 'transit';
     chartModeSwitch.checked = chartMode === 'natal';
   }
 
+  // Add event listener for switch changes
+  if (chartModeSwitch) {
+    chartModeSwitch.addEventListener('dile-switch-changed', (e: CustomEvent) => {
+      const isNatal = e.detail.checked;
+      chartMode = isNatal ? 'natal' : 'transit';
+      localStorage.setItem('chartMode', chartMode);
+      renderBiwheel(chartMode);
+    });
+  }
+
   /* ──► BiwheelChart.astro ── observation subscription ──────────────────────── */
   // Subscribe to observation changes - this replaces the date-channels subscription
   const observationUnsubscribe = subscribeObservation((observation) => {
     const wall = instantToWall(observation.instantUtc, observation.place?.timezone ?? 'America/New_York');
     const wallDate = `${wall.year}-${String(wall.month).padStart(2, '0')}-${String(wall.day).padStart(2, '0')}`;
-    const wallTime = `${String(wall.hour).padStart(2, '0')}:${String(wall.minute).padStart(2, '0')}`;
+    const time12 = formatTime12Hour(wall.hour, wall.minute);
     const place = observation.place;
     const displayDate = formatDisplayDate(wallDate);
-    const dateTimeStr = place ? `${displayDate} ${wallTime} ${place.timezone}` : `${displayDate} ${wallTime}`;
+    const dateTimeStr = place ? `${displayDate} ${time12} ${place.timezone}` : `${displayDate} ${time12}`;
 
     // Keep the Location select in step with the shared observation.
     syncCitySelect(place);

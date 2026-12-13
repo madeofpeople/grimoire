@@ -12,12 +12,7 @@ main > header {
 }
 
 dile-switch {
-  width: 280px !important;
-  --dile-switch-bar-color: #666;
+  --dile-switch-bar-color: #444;
   --dile-switch-off-state-color: #666;
-  --dile-switch-on-state-color: #3b82f6;
-}
-
-.chart-mode-control {
-  min-width: 280px;
+  --dile-switch-on-state-color: var(--color-accent);
 }

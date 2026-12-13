@@ -1,0 +1,254 @@
+# Hugewitch Canonical Contract
+
+This document is the single source of truth for application architecture. All changes must keep this contract accurate.
+
+---
+
+## 1. Source-of-Truth Rules
+
+| Fact | Source of Truth | Notes |
+|------|----------------|-------|
+| Active tab | `tab-state.ts` (Alpine store via `tab-changed` event) | Session: `tab` |
+| Observation instant (UTC) | `observation-state.ts` (`_instantUtc`) | Session: `observation.instantUtc` |
+| Observation place | `observation-state.ts` (`_place`) | Session: `observation.placeId` |
+| Chart-tab person selection | `chart-person.ts` Alpine store (`chartPerson.id`) | Session: `selection.chartPersonId` |
+| People-tab selection set | `peopleFilters.people` (Alpine store) | Session: `selection.peoplePersonIds` |
+| People records | PocketBase `people` collection | Local cache in `peopleList` store |
+| Profile default place | PocketBase `profile.default_observation_place` | Fallback: `FALLBACK_PLACE_ID` (NYC) |
+| Natal chart data | Starluck `natal` endpoint | Cached by `personKey` (PB ID + birth data) |
+| Observation chart | Starluck `natal` via `/api/observation-chart` | Computed from instant + place |
+| Transit forecast | Starluck `forecast` via `/api/forecast` | No client cache |
+
+---
+
+## 2. One Owner Per Fact
+
+| Fact | Live Owner (in-memory) | URL Projection | Session Key | Server Source |
+|------|------------------------|----------------|-------------|---------------|
+| Active tab | `tab-state.ts` → `current` | `tab` | `tab` (tab-scoped) | None |
+| Observation instant | `observation-state.ts` → `_instantUtc` | `date` | `observation.instantUtc` | None |
+| Observation place | `observation-state.ts` → `_place` | `place` | `observation.placeId` | Profile default → fallback |
+| Chart person | `chartPerson` Alpine store `.id` | `person` | `selection.chartPersonId` (tab-scoped) | PocketBase `people` |
+| People selection | `peopleFilters.people` (object) | `people` (comma-separated) | `selection.peoplePersonIds` | PocketBase `people` |
+| Filter groups | `transitFilters` / `peopleFilters` Alpine stores | None | Selection snapshot (none) | None |
+| People records | `peopleList` Alpine store `.people` | IDs only (in `people` URL param) | None | PocketBase `people` |
+
+**Rule:** No other code reads DOM or scrapes state. All state flows: DOM event → store mutation → (persist, canonical URL write).
+
+---
+
+## 3. Persistence Per Fact
+
+| Fact | Session Storage Key | Scope | Survives |
+|------|---------------------|-------|----------|
+| Active tab | `tab` | Tab-scoped (namespaced by user/session) | Tab reload |
+| Observation instant | `observation.instantUtc` | Tab-scoped | Tab reload |
+| Observation place | `observation.placeId` | Tab-scoped | Tab reload |
+| Chart person | `selection.chartPersonId` | Tab-scoped | Tab reload |
+| People selection | `selection.peoplePersonIds` | Tab-scoped | Tab reload |
+
+**Rule:** Session storage is the only persistence mechanism. No localStorage except for unauthenticated people cache (handled in `people-store.ts`).
+
+---
+
+## 4. URL Precedence (Resolver Order)
+
+For each parameter, the resolver picks the first valid value in this order:
+
+1. **URL query parameter** (if present and valid)
+2. **Session storage** (if valid)
+3. **Profile default** (place only)
+4. **Hardcoded fallback** (place: NYC `5128581`; date: `now`; tab: `chart`)
+
+**Special rules:**
+- `tab`: Unknown URL tab → warning → session → fallback `chart`
+- `date`: Invalid URL date → warning → session → `now`
+- `place`: Unverifiable URL place → warning → session → profile → fallback
+- `person` (Chart tab): Unknown URL person → warning → session → first person
+- `people` (People tab): Unknown URL IDs → warning (each) → session → empty
+
+---
+
+## 5. Bootstrap Sequence (Numbered, Must Not Reorder)
+
+```text
+1. Register stores (synchronous)
+   1a. registerObservationStore()
+   1b. registerFilterStores()
+   1c. registerPeopleStore()
+   1d. registerNotifications()
+   1e. restoreSelections()        // reads session, seeds filter stores
+
+2. Restore PocketBase session
+   await restoreSession()         // auth cookie → user record
+
+3. Initialize URL state (async barrier)
+   await initUrlState()
+      3a. Capture initial URL (no write)
+      3b. registerTabState()      // listen for tab-changed before first apply
+      3c. Parallel: loadPeopleSafely() + loadProfileDefaultPlace()
+      3d. restoreSessionSelections()   // seed chartPerson + peopleFilters from session
+      3e. resolveUrlState()       // full resolution with all sources
+      3f. applyResolvedState()    // write to stores
+      3g. Surface resolver warnings
+      3h. setupTriggers()         // subscribe to future changes
+      3i. startConsumers()        // dispatch people:init, chart starts via effect
+      3j. writeSessionState()     // persist resolved state
+      3k. Release barrier (urlWriteSuppressed = false)
+      3l. writeCanonicalUrl()     // FIRST canonical write uses RESOLVED state
+
+4. Global people sync (fire-and-forget)
+   void syncFromPb()              // replaces local with PB data if authenticated
+
+5. Register Chart person store (after barrier, uses resolved person)
+   registerChartPerson(onChart, onError, resolved.peopleChartPersonId)
+
+6. Alpine.start()
+
+7. HTMX error handlers
+```
+
+**Invariant:** No consumer (Chart, People calendar) starts before step 3l completes. The first URL write uses `resolved.*`, not a re-read of stores.
+
+---
+
+## 6. API Contracts
+
+### `POST /api/chart` — Natal chart for a person (Chart tab)
+**Request:**
+```json
+{
+  "birth_date": "YYYY-MM-DD",
+  "birth_time": "HH:MM",
+  "birth_city_id": "geonames_id"
+}
+```
+**Response (200):**
+```json
+{ "chart": { /* Starluck natal response */ } }
+```
+**Errors:** 400 (validation), 502 (Starluck HTTP error), 500 (exception)
+**Auth:** Cookie-based (credentials: include)
+
+### `POST /api/observation-chart` — Chart for observation instant + place
+**Request:**
+```json
+{ "instantUtc": "ISO-UTC", "placeId": "geonames_id" }
+```
+**Response (200):** `{ "chart": { /* Starluck natal response */ } }`
+**Errors:** 400 (validation), 502, 500
+**Auth:** Cookie-based
+
+### `POST /api/forecast` — Transit forecast
+**Request:**
+```json
+{
+  "chart": { /* natal chart from Starluck */ },
+  "location": { "lat": number, "lon": number },
+  "start": "YYYY-MM-DD",
+  "days": 1..365,
+  "step_hours": 1..24 (optional, default 1),
+  "timezone": "IANA" (optional, default UTC)
+}
+```
+**Response (200):** Starluck forecast response (array of transit hits)
+**Errors:** 400 (validation), 502, 500
+**Auth:** Cookie-based
+
+### `GET /api/cities?q=` — City search
+**Response:** `{ "cities": [{ id, label, latitude, longitude, timezone }] }`
+
+---
+
+## 7. Cache Identity and Age Policy
+
+| Cache | Key | Invalidation | Max Age | Location |
+|-------|-----|--------------|---------|----------|
+| Natal chart (person) | `personKey = `${pbId}\|${birth_date}\|${birth_time}\|${birth_city_id}`` | Birth data change → new key | Session (in-memory `Map` in `chart-person.ts`) | Browser |
+| People list | PocketBase record ID | `syncFromPb()` replaces entire array | N/A (authoritative) | Browser (Alpine store) |
+| Observation place | GeoNames ID | N/A (resolved via `/api/cities`) | N/A | Browser (Alpine store) |
+| Transit forecast | None | N/A | None (no client cache) | N/A |
+
+**Rule:** Starluck is the source of truth for all astrology. The frontend never computes aspects, houses, or planetary positions. Aspect orbs are defined server-side in Starluck's `ASPECTS_DEG`; do not duplicate.
+
+---
+
+## 8. Rendering Boundaries
+
+| Component | Responsibility | Data Source | Notes |
+|-----------|----------------|-------------|-------|
+| `index.astro` | Layout, tab bar, store registration, bootstrap | — | Only page; all components are islands |
+| `BiwheelChart` | Inner (natal) + outer (observation) wheels, aspect lines, tooltips, day panel | Inner: `/api/chart` (person), Outer: `/api/observation-chart` (instant+place), Day panel: `/api/forecast` | Uses vendored `astrochart` UMD global |
+| `PeopleView` | People list, add/edit/delete, bulk import, calendar | `peopleList` store, `peopleFilters` store | Calendar uses `/api/forecast` per person |
+| `ProfileSettings` | Auth, profile default place, sign out | PocketBase auth, `/api/cities` for place picker | |
+| `Header` | Date/time pickers, place picker, tab indicator | `observationStore()`, `tab-state.ts` | |
+| `ResultTabs` | Tab buttons, dispatch `tab-changed` | `TAB_DOM_IDS` | |
+
+**Data flow for Chart tab:**
+```
+person selected → chartPerson.id → loadChart() → POST /api/chart → Starluck natal
+                                            → cache by personKey
+                                            → onChart(chartJson) → BiwheelChart.renderChartTab()
+                                            → chart:person-loaded event
+observation change → observationStore.subscribe() → syncUrl()
+                                           → BiwheelChart.observationUnsubscribe → renderBiwheel()
+                                           → POST /api/observation-chart → outer chart
+                                           → POST /api/forecast → day panel
+```
+
+**Data flow for People tab:**
+```
+people:init → PeopleView loads → for each selected person:
+  POST /api/forecast (natal chart from person's cached chart or fresh /api/chart)
+  → render calendar
+```
+
+---
+
+## 9. URL Parameter Contract (Ratified)
+
+```text
+/?tab=chart&person=pb_id&date=ISO_UTC&place=geonames_id
+/?tab=people&people=pb_id,pb_other_id&date=ISO_UTC&place=geonames_id
+/?tab=settings
+```
+
+- `person` = single Chart-tab selection (exactly one)
+- `people` = People-tab selection set (comma-separated, PB order)
+- `date` = observation instant UTC (ISO, seconds precision)
+- `place` = GeoNames city ID
+- `tab` = chart | people | settings
+
+**Do not rename** `person` ↔ `people` during cleanup. The distinction is intentional.
+
+---
+
+## 10. Invariants
+
+1. **Single URL writer:** Only `url-state.ts` calls `history.replaceState` or builds canonical URLs.
+2. **Initialization barrier:** No URL write before `urlWriteSuppressed = false` (step 3k).
+3. **First write uses resolved state:** Step 3l writes `resolved.*`, not store re-reads.
+4. **Starluck is source of truth:** No client-side astrology computation.
+5. **Aspects from Starluck:** Pass returned aspect list to renderer; do not recompute.
+6. **Chart cusps:** Equal 30° from ASC (`cusps[i] = (ASC + i*30) % 360`), not whole-sign.
+7. **Session scope:** All session keys are tab-scoped (namespaced by user session).
+8. **Error identity:** Errors carry enough context to distinguish auth expiry, validation, network, server error.
+9. **No duplicate loaders:** One people loader (`loadPeopleSafely` at bootstrap, `syncFromPb` after barrier).
+10. **Request abortion:** In-flight requests aborted on tab change, person change, observation change.
+
+---
+
+## 11. Known Issues (Tracked for Phase 1)
+
+1. **Duplicate people loader:** `loadPeopleSafely()` in bootstrap + `syncFromPb()` after barrier both load from PB.
+2. **Chart-person stale-response race:** `loadChart()` aborts previous request but cache-hit returns before abort check.
+3. **Calendar birth-edit:** No request abortion when person's birth data changes mid-flight.
+4. **Profile default place:** `default_observation_place` migration not applied; city selector not bound to `onCityChange()`.
+5. **Broken legacy route:** `/calendar` route exists but is orphaned.
+6. **Environment-dependent auth:** Behavior differs between local and Docker (PocketBase URL resolution).
+7. **Error identity:** Some errors lack context (e.g., "Unable to save person" without reason).
+8. **API boundary duplication:** Chart tab calls `/api/chart`, People tab re-fetches natal for forecast.
+
+---
+
+*This contract must be updated with every architectural change. If a change violates this contract, either update the contract first or reject the change.*
