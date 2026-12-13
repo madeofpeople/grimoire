@@ -9,7 +9,6 @@
 // best-effort read of a store that may not exist yet.
 
 import Alpine from 'alpinejs';
-import { subscribeToDate } from './date-channels';
 import { getSession, setSession, removeSession } from '../lib/session-state';
 import { TAB_DOM_IDS, FALLBACK_PLACE_ID } from '../types/app-state';
 import { SESSION_KEY_TAB, SESSION_KEY_INSTANT_UTC, SESSION_KEY_PLACE_ID, SESSION_KEY_CHART_PERSON_ID, SESSION_KEY_PEOPLE_PERSON_IDS } from '../types/app-state';
@@ -294,7 +293,8 @@ function setupTriggers(): void {
     syncUrl();
   });
 
-  // Observation instant changes
+  // Date changes. The shared observation store owns the instant; every date
+  // control writes to it, and its subscription drives the canonical URL.
   observationStore().subscribe(() => {
     syncUrl();
   });
@@ -311,16 +311,6 @@ function setupTriggers(): void {
     }
     syncUrl();
   });
-
-  // Date changes (People view)
-  subscribeToDate('peopleView', () => {
-    syncUrl();
-  });
-
-  // Date changes (Biwheel)
-  subscribeToDate('biwheel', () => {
-    syncUrl();
-  });
 }
 
 /**
@@ -329,7 +319,7 @@ function setupTriggers(): void {
 function startConsumers(): void {
   // Dispatch events to start the consumers
   const tab = activeTab();
-  if (tab === 'people' || tab === 'peopleAlt') {
+  if (tab === 'people') {
     document.dispatchEvent(new CustomEvent('people:init', { detail: { tabId: tab } }));
   }
   // Chart will start via its Alpine.effect when chartPerson changes

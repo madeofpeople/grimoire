@@ -6,11 +6,15 @@
 // writes it to the store. The store subscription then pushes the committed
 // value back into every wheel, so the wheels always show what is stored.
 //
+// A bar without hour and minute wheels is date-only: it writes the calendar
+// date and keeps the wall-clock time that is already stored, so a date-only
+// view never disturbs the time of another tab.
+//
 // Setting `wheel.value` from code does not emit `dile-wheel-picker-changed`,
 // so the sync loop cannot feed back into the store.
 
 import '@dile/ui/components/wheel-picker/wheel-picker.js';
-import { getDateTime, setDateTime, type LocalDateTime } from './date-channels';
+import { getDateTime, setDateTime, setDateParts, type LocalDateTime } from './date-channels';
 import { subscribe as subscribeObservation } from './observation-state';
 
 const YEAR_MIN = 1800;
@@ -26,12 +30,15 @@ interface WheelPickerElement extends HTMLElement {
   value?: string;
 }
 
+/** The wheels a bar can control. The time wheels are absent on a date-only bar. */
+type WheelPart = 'year' | 'month' | 'day' | 'hour' | 'minute';
+
 interface WheelBarElements {
   year: WheelPickerElement;
   month: WheelPickerElement;
   day: WheelPickerElement;
-  hour: WheelPickerElement;
-  minute: WheelPickerElement;
+  hour: WheelPickerElement | null;
+  minute: WheelPickerElement | null;
   error: HTMLElement;
 }
 
@@ -89,10 +96,13 @@ export async function initDateWheelBar(root: HTMLElement): Promise<() => void> {
     year: root.querySelector('[data-wheel="year"]') as WheelPickerElement,
     month: root.querySelector('[data-wheel="month"]') as WheelPickerElement,
     day: root.querySelector('[data-wheel="day"]') as WheelPickerElement,
-    hour: root.querySelector('[data-wheel="hour"]') as WheelPickerElement,
-    minute: root.querySelector('[data-wheel="minute"]') as WheelPickerElement,
+    hour: root.querySelector('[data-wheel="hour"]') as WheelPickerElement | null,
+    minute: root.querySelector('[data-wheel="minute"]') as WheelPickerElement | null,
     error: root.querySelector('[data-wheel-error]') as HTMLElement,
   };
+
+  // A bar without the time wheels edits the calendar date only.
+  const withTime = Boolean(elements.hour && elements.minute);
 
   // The current wall-clock fields, kept in sync with the store.
   let current: LocalDateTime = getDateTime();
@@ -108,8 +118,8 @@ export async function initDateWheelBar(root: HTMLElement): Promise<() => void> {
     elements.year.value = String(value.year);
     elements.month.value = String(value.month);
     elements.day.value = String(value.day);
-    elements.hour.value = String(value.hour);
-    elements.minute.value = String(value.minute);
+    if (elements.hour) elements.hour.value = String(value.hour);
+    if (elements.minute) elements.minute.value = String(value.minute);
   }
 
   /** Rebuild the day wheel for the given year/month and select the day. */
@@ -121,19 +131,23 @@ export async function initDateWheelBar(root: HTMLElement): Promise<() => void> {
   function apply(next: LocalDateTime): void {
     const clamped = { ...next, day: clampDay(next.year, next.month, next.day) };
     applying = true;
-    const ok = setDateTime(clamped);
+    const ok = withTime
+      ? setDateTime(clamped)
+      : setDateParts(clamped.year, clamped.month, clamped.day);
     applying = false;
     if (!ok) {
-      // Spring-forward gap: the wall time does not exist in this timezone.
-      // Keep the wheels on the stored value and tell the user.
-      setError('That time does not exist in this location (daylight saving gap).');
+      // The date does not exist in this timezone. Keep the wheels on the
+      // stored value and tell the user.
+      setError('That date does not exist in this location (daylight saving gap).');
       current = getDateTime();
       syncDayItems(current.year, current.month, current.day);
       syncWheels(current);
       return;
     }
     setError('');
-    current = clamped;
+    // Read the stored value back: a date-only write keeps the wall-clock
+    // time, and a daylight saving gap can move it forward.
+    current = getDateTime();
     syncDayItems(current.year, current.month, current.day);
     syncWheels(current);
   }
@@ -141,13 +155,13 @@ export async function initDateWheelBar(root: HTMLElement): Promise<() => void> {
   // Initial item lists and values.
   elements.year.items = yearItems();
   elements.month.items = monthItems();
-  elements.hour.items = hourItems();
-  elements.minute.items = minuteItems();
+  if (elements.hour) elements.hour.items = hourItems();
+  if (elements.minute) elements.minute.items = minuteItems();
   current = getDateTime();
   syncDayItems(current.year, current.month, current.day);
   syncWheels(current);
 
-  function onWheelChange(part: keyof Omit<WheelBarElements, 'error'>, raw: string): void {
+  function onWheelChange(part: WheelPart, raw: string): void {
     if (applying) return;
     const numeric = Number(raw);
     if (!Number.isFinite(numeric)) return;
@@ -169,13 +183,13 @@ export async function initDateWheelBar(root: HTMLElement): Promise<() => void> {
     apply(next);
   }
 
-  const listeners: Array<[WheelPickerElement, keyof Omit<WheelBarElements, 'error'>]> = [
+  const listeners: Array<[WheelPickerElement, WheelPart]> = [
     [elements.year, 'year'],
     [elements.month, 'month'],
     [elements.day, 'day'],
-    [elements.hour, 'hour'],
-    [elements.minute, 'minute'],
   ];
+  if (elements.hour) listeners.push([elements.hour, 'hour']);
+  if (elements.minute) listeners.push([elements.minute, 'minute']);
 
   const handlers = listeners.map(([wheel, part]) => {
     const handler = (event: Event) => {
@@ -191,8 +205,10 @@ export async function initDateWheelBar(root: HTMLElement): Promise<() => void> {
     if (applying) return;
     // getDateTime() resolves the wall clock in the current place timezone.
     const next = getDateTime();
-    if (next.year === current.year && next.month === current.month
-      && next.day === current.day && next.hour === current.hour && next.minute === current.minute) {
+    const sameDate = next.year === current.year && next.month === current.month
+      && next.day === current.day;
+    const sameTime = next.hour === current.hour && next.minute === current.minute;
+    if (sameDate && (!withTime || sameTime)) {
       return;
     }
     current = next;

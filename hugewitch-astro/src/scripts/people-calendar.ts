@@ -75,7 +75,7 @@ function spanToEvent(span: TransitSpan, spanIndex: number, person: Person, index
   if (isMonthView) {
     return {
       id: `${index}-${spanIndex}`,
-      title: `${person.name}: ${transitLabel(span.transit, span.aspect, span.natal, span.closest.is_retrograde)}`,
+      title: `${transitLabel(span.transit, span.aspect, span.natal, span.closest.is_retrograde)}`,
       start: span.firstDate,
       end: addDays(span.lastDate, 1),
       allDay: true,

@@ -1,16 +1,21 @@
 ---
 // A horizontal bar of date/time wheels (year, month, day, hour, minute) with
-// the location field next to them. Parallel to DatePicker.astro: the wheels
-// edit the same shared observation, but the mini month grid is not rendered.
+// the location field next to them. This is the app's only date picker.
 //
-// The location select keeps the same id / error id as the date fieldset so
-// the per-view TomSelect wiring is unchanged.
+// The wheels edit the shared observation. With `showTime` off the bar carries
+// year, month and day only: a date change keeps the wall-clock time that is
+// already stored, so a date-only view never disturbs the time of another tab.
+//
+// The location select carries the id / error id the per-view TomSelect wiring
+// expects, so each view keeps its own place control.
 interface Props {
   label: string;
   cityId?: string;
   cityErrorId?: string;
+  /** Render the hour and minute wheels. */
+  showTime?: boolean;
 }
-const { label, cityId, cityErrorId } = Astro.props;
+const { label, cityId, cityErrorId, showTime = true } = Astro.props;
 ---
 
 <div class="date-wheel-bar" role="group" aria-label={label}>
@@ -18,8 +23,12 @@ const { label, cityId, cityErrorId } = Astro.props;
     <dile-wheel-picker data-wheel="year" visibleitems="3" label="Year"></dile-wheel-picker>
     <dile-wheel-picker data-wheel="month" visibleitems="3" label="Month"></dile-wheel-picker>
     <dile-wheel-picker data-wheel="day" visibleitems="3" label="Day"></dile-wheel-picker>
-    <dile-wheel-picker data-wheel="hour" visibleitems="3" label="Hour"></dile-wheel-picker>
-    <dile-wheel-picker data-wheel="minute" visibleitems="3" label="Minute"></dile-wheel-picker>
+    {showTime && (
+      <>
+        <dile-wheel-picker data-wheel="hour" visibleitems="3" label="Hour"></dile-wheel-picker>
+        <dile-wheel-picker data-wheel="minute" visibleitems="3" label="Minute"></dile-wheel-picker>
+      </>
+    )}
   </div>
   <p class="error date-wheel-bar-error" data-wheel-error role="status"></p>
   {cityId && (
@@ -31,7 +40,7 @@ const { label, cityId, cityErrorId } = Astro.props;
   )}
 </div>
 <style lang="scss">
-#people-alt-city-ts-control {
+.date-wheel-bar .ts-control {
     background-color: #111;
     color: #eee;
 }

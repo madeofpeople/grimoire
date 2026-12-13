@@ -14,7 +14,6 @@ const tabs = CANONICAL_TABS.map((canonicalId) => ({
   id: TAB_DOM_IDS[canonicalId],
   label: canonicalId === 'chart' ? 'Biwheel Chart'
     : canonicalId === 'people' ? 'People'
-    : canonicalId === 'peopleAlt' ? 'People alt nav'
     : 'Profile / Settings',
 }));
 ---
@@ -59,7 +58,6 @@ const tabs = CANONICAL_TABS.map((canonicalId) => ({
           <BiwheelChart />
         </section>
         <PeopleView />
-        <PeopleView variant="wheels" idPrefix="people-alt" tabId={TAB_DOM_IDS.peopleAlt} tabKey="peopleAlt" />
         <ProfileSettings />
       </section>
       <AddPersonDialog />
@@ -84,7 +82,6 @@ const tabs = CANONICAL_TABS.map((canonicalId) => ({
   import { restoreSelections } from '../scripts/selection-persistence';
   import { initUrlState } from '../scripts/url-state';
   import { registerNotifications } from '../scripts/notifications';
-  import { registerMiniCalendar } from '../scripts/mini-calendar';
   import { registerChartPerson } from '../scripts/chart-person';
   import { registerObservationStore } from '../scripts/observation-state';
   import '../styles/index.scss';
@@ -115,9 +112,6 @@ const tabs = CANONICAL_TABS.map((canonicalId) => ({
     }, (failure) => {
       message.textContent = failure;
     }, resolved.peopleChartPersonId);
-    /* ──► index.astro (keep) ── registerMiniCalendar ────────────────────── */
-    registerMiniCalendar();
-
     /* ──► index.astro (keep) ── Alpine.start ──────────────────────────────── */
     Alpine.start();
 

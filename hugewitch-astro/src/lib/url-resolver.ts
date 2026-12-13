@@ -1,6 +1,6 @@
 import { parseInstantToUtc, formatInstantUtc } from './observation-time';
 import { type ObservationPlace } from './observation-place';
-import { isCanonicalTab, type CanonicalTab } from '../types/app-state';
+import { isCanonicalTab, resolveLegacyTab, type CanonicalTab } from '../types/app-state';
 import {
   URL_PARAM_TAB,
   URL_PARAM_DATE,
@@ -80,14 +80,27 @@ export async function resolveUrlState(input: ResolverInput): Promise<ResolvedSta
   if (urlTab && isCanonicalTab(urlTab)) {
     tab = urlTab;
   } else {
-    if (urlTab) {
+    const legacyTab = urlTab ? resolveLegacyTab(urlTab) : null;
+    if (legacyTab) {
+      // A removed tab (e.g. the duplicate People tab) resolves to its
+      // replacement instead of dropping the user on the chart.
+      tab = legacyTab;
       warnings.push({
         parameter: 'tab',
-        message: `Unknown tab "${urlTab}" in the URL. Showing chart.`,
+        message: `The "${urlTab}" tab was removed. Showing ${legacyTab === 'people' ? 'People' : legacyTab}.`,
       });
+    } else {
+      if (urlTab) {
+        warnings.push({
+          parameter: 'tab',
+          message: `Unknown tab "${urlTab}" in the URL. Showing chart.`,
+        });
+      }
+      const sessionTab = input.session.tab;
+      tab = (sessionTab && isCanonicalTab(sessionTab))
+        ? sessionTab
+        : (sessionTab ? resolveLegacyTab(sessionTab) : null) ?? 'chart';
     }
-    const sessionTab = input.session.tab;
-    tab = (sessionTab && isCanonicalTab(sessionTab)) ? sessionTab : 'chart';
   }
 
   // 2. Date resolution
@@ -157,10 +170,8 @@ export async function resolveUrlState(input: ResolverInput): Promise<ResolvedSta
   let peopleChartPersonId: string | null = null;
   let peoplePersonIds: string[] = [];
 
-  if (tab === 'people' || tab === 'peopleAlt') {
-    // People tabs: process URL person IDs. Both People tabs share the same
-    // "people" parameter and the same session selection, so switching between
-    // them keeps the same people selected.
+  if (tab === 'people') {
+    // The People tab processes URL person IDs from the "people" parameter.
     if (urlPeopleRaw !== null) {
       // Explicit empty value clears the selection
       if (urlPeopleRaw === '') {
@@ -286,8 +297,8 @@ export function buildCanonicalUrl(
       } else {
         url.searchParams.delete(URL_PARAM_PERSON);
       }
-    } else if (state.tab === 'people' || state.tab === 'peopleAlt') {
-      // The People tabs carry a list in "people"; "person" belongs to the
+    } else if (state.tab === 'people') {
+      // The People tab carries a list in "people"; "person" belongs to the
       // Chart tab and is removed here.
       url.searchParams.delete(URL_PARAM_PERSON);
       if (state.peoplePersonIds.length > 0) {

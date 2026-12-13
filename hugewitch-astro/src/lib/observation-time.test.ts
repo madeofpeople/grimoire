@@ -3,6 +3,7 @@ import {
   parseInstantToUtc,
   instantToWall,
   wallToInstant,
+  wallToInstantCompatible,
   changePlaceKeepingWallTime,
   formatLocalDate,
   formatLocalDateTime,
@@ -102,6 +103,66 @@ describe('observation-time', () => {
       expect(result.ok).toBe(false);
       if (!result.ok) {
         expect(result.reason).toBe('nonexistent');
+      }
+    });
+  });
+
+  // Date-only controls keep the calendar date even when the preserved wall
+  // time falls inside a spring-forward gap.
+  describe('wallToInstantCompatible', () => {
+    it('shifts a nonexistent spring-forward time forward instead of failing', () => {
+      // 2026-03-08 spring forward in America/New_York: 2:00 AM -> 3:00 AM.
+      // 2:30 AM does not exist; the compatible resolution moves it to 3:30 AM.
+      const wall: WallTime = {
+        year: 2026,
+        month: 3,
+        day: 8,
+        hour: 2,
+        minute: 30,
+        second: 0,
+      };
+      const result = wallToInstantCompatible(wall, 'America/New_York');
+      expect(result.ok).toBe(true);
+      if (result.ok) {
+        const resolved = instantToWall(result.instantUtc, 'America/New_York');
+        expect(resolved.day).toBe(8);
+        expect(resolved.hour).toBe(3);
+        expect(resolved.minute).toBe(30);
+      }
+    });
+
+    it('keeps a valid wall time unchanged', () => {
+      const wall: WallTime = {
+        year: 2026,
+        month: 6,
+        day: 15,
+        hour: 14,
+        minute: 45,
+        second: 0,
+      };
+      const result = wallToInstantCompatible(wall, 'America/New_York');
+      expect(result.ok).toBe(true);
+      if (result.ok) {
+        const resolved = instantToWall(result.instantUtc, 'America/New_York');
+        expect(resolved).toMatchObject({ year: 2026, month: 6, day: 15, hour: 14, minute: 45 });
+      }
+    });
+
+    it('keeps the earlier occurrence of an ambiguous autumn time', () => {
+      // 2026-11-01 fall back in America/New_York: 2:00 AM -> 1:00 AM (repeated).
+      const wall: WallTime = {
+        year: 2026,
+        month: 11,
+        day: 1,
+        hour: 1,
+        minute: 30,
+        second: 0,
+      };
+      const result = wallToInstantCompatible(wall, 'America/New_York');
+      expect(result.ok).toBe(true);
+      if (result.ok) {
+        // 1:30 AM EDT (UTC-4) is the earlier occurrence.
+        expect(result.instantUtc).toBe('2026-11-01T05:30:00Z');
       }
     });
   });

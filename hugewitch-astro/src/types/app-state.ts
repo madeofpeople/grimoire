@@ -1,10 +1,21 @@
 // Canonical tab identifiers used in the URL and in application state.
-export type CanonicalTab = 'chart' | 'people' | 'peopleAlt' | 'settings';
+export type CanonicalTab = 'chart' | 'people' | 'settings';
 
-export const CANONICAL_TABS: readonly CanonicalTab[] = ['chart', 'people', 'peopleAlt', 'settings'];
+export const CANONICAL_TABS: readonly CanonicalTab[] = ['chart', 'people', 'settings'];
 
 export function isCanonicalTab(value: unknown): value is CanonicalTab {
   return typeof value === 'string' && (CANONICAL_TABS as readonly string[]).includes(value);
+}
+
+// Tabs that used to exist and now resolve to a surviving tab. Old URLs and
+// session values keep working instead of falling back to the chart.
+export const LEGACY_TAB_ALIASES: Readonly<Record<string, CanonicalTab>> = {
+  peopleAlt: 'people',
+};
+
+export function resolveLegacyTab(value: unknown): CanonicalTab | null {
+  if (typeof value !== 'string') return null;
+  return LEGACY_TAB_ALIASES[value] ?? null;
 }
 
 // The observation place: a resolved GeoNames city.
@@ -41,7 +52,6 @@ export interface SelectionState {
 export const TAB_DOM_IDS: Record<CanonicalTab, string> = {
   chart: 'chart-tab',
   people: 'people-tab',
-  peopleAlt: 'peopleAlt-tab',
   settings: 'settings-tab',
 };
 

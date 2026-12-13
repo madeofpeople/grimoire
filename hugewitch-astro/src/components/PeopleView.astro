@@ -1,13 +1,10 @@
 ---
-// People section: calendar date fieldset, people fieldset, natal filter groups,
+// People section: date wheel bar, people fieldset, natal filter groups,
 // and people calendar.
 //
-// The component can be rendered more than once. `variant` picks the date
-// control: 'classic' (mini month grid + date wheel in the sidebar) or
-// 'wheels' (the horizontal year/month/day/hour/minute wheel bar above the
-// three columns). Both edit the same shared observation and the same people
-// selection, so the two tabs stay in sync.
-import DateFieldset from './date-fieldset/date-fieldset.astro';
+// The date wheel bar is the app's only date picker. This tab uses it in
+// date-only mode: the calendar date is picked, the wall-clock time of the
+// shared observation is kept.
 import DateWheelBar from './date-wheel-bar/date-wheel-bar.astro';
 import PeopleFieldset from './people-fieldset/people-fieldset.astro';
 import FilterFieldset from './FilterFieldset.astro';
@@ -15,8 +12,6 @@ import { majorAspects, minorAspects, natalPoints } from '../lib/transit-config';
 import { TAB_DOM_IDS } from '../types/app-state';
 
 interface Props {
-  /** Which date control to render. */
-  variant?: 'classic' | 'wheels';
   /** Prefix for the element ids, so several instances can coexist. */
   idPrefix?: string;
   /** The DOM id of the tab button that owns this panel. */
@@ -25,13 +20,11 @@ interface Props {
   tabKey?: string;
 }
 const {
-  variant = 'classic',
   idPrefix = 'people',
   tabId = TAB_DOM_IDS.people,
   tabKey = 'people',
 } = Astro.props;
 
-const useWheels = variant === 'wheels';
 // The panel id matches the tab bar convention: the button id without '-tab'.
 const panelId = tabId.replace(/-tab$/, '');
 const cityId = `${idPrefix}-city`;
@@ -59,15 +52,9 @@ const peopleRight = [
   data-people-view={idPrefix}
   data-people-tab={tabKey}
 >
-  {useWheels && (
-    <DateWheelBar label="Calendar date" cityId={cityId} cityErrorId={cityErrorId} />
-  )}
+  <DateWheelBar label="Calendar date" cityId={cityId} cityErrorId={cityErrorId} showTime={false} />
   <div class="transits-layout people">
     <aside class="transit-filters sidebar-left" aria-label="People and natal points" x-data>
-      {/* R1: DateFieldset uses the shared observation (no channel needed) */}
-      {!useWheels && (
-        <DateFieldset legend="Calendar date" channel="observation" label="Calendar date" cityId={cityId} cityErrorId={cityErrorId} />
-      )}
       <PeopleFieldset mode="checkbox" />
       {peopleNatal.map((filterGroup) => <FilterFieldset {...filterGroup} />)}
     </aside>

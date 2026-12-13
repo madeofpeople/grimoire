@@ -1,6 +1,13 @@
 import { Temporal } from 'temporal-polyfill';
 
 /**
+ * Format a Date as YYYY-MM-DD in the system local timezone.
+ */
+export function localDate(date: Date): string {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+/**
  * Parse an RFC 3339 instant into a UTC ISO string at seconds precision.
  * Accepts 'Z' or an explicit offset. Rejects date-only values, values without
  * a time, malformed offsets, invalid dates, and unsupported fractional precision.
@@ -132,6 +139,38 @@ export function wallToInstant(wall: WallTime, timeZone: string): WallResolution 
       return { ok: false, reason: 'nonexistent' };
     }
     // Other errors (invalid date, etc.)
+    return { ok: false, reason: 'nonexistent' };
+  }
+}
+
+/**
+ * Interpret wall-clock fields in an IANA timezone, shifting forward when the
+ * wall time does not exist (a spring-forward gap).
+ *
+ * Date-only controls use this: the calendar date the user picked always wins,
+ * even when the preserved wall time falls inside a daylight saving gap. The
+ * time is moved to the first instant that exists on that date.
+ */
+export function wallToInstantCompatible(
+  wall: WallTime,
+  timeZone: string,
+): { ok: true; instantUtc: string } | { ok: false; reason: 'nonexistent' } {
+  try {
+    const zoned = Temporal.ZonedDateTime.from({
+      timeZone,
+      year: wall.year,
+      month: wall.month,
+      day: wall.day,
+      hour: wall.hour,
+      minute: wall.minute,
+      second: wall.second,
+    }, { disambiguation: 'compatible' });
+
+    return {
+      ok: true,
+      instantUtc: zoned.toInstant().toString({ fractionalSecondDigits: 'auto' }),
+    };
+  } catch {
     return { ok: false, reason: 'nonexistent' };
   }
 }

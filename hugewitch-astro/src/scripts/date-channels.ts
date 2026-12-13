@@ -1,81 +1,52 @@
 // Thin adapter over the shared observation store.
-// The observation store owns the single UTC instant; this module provides
-// the legacy channel API for backward compatibility during migration.
+//
+// The observation store owns the single UTC instant; this module reads and
+// writes that instant as local wall-clock fields in the observation place
+// timezone.
 
-import { Temporal } from 'temporal-polyfill';
-import { observationStore, subscribe as subscribeObservation } from './observation-state';
-import { formatLocalDate, instantToWall, wallToInstant, type WallTime } from '../lib/observation-time';
-
-// Map channel names to the observation store (all channels share the same instant)
-const channelListeners = new Map<string, Set<(date: string) => void>>();
-
-function getListeners(name: string): Set<(date: string) => void> {
-  let listeners = channelListeners.get(name);
-  if (!listeners) {
-    listeners = new Set();
-    channelListeners.set(name, listeners);
-  }
-  return listeners;
-}
+import { observationStore } from './observation-state';
+import { instantToWall, wallToInstant, wallToInstantCompatible, type WallTime } from '../lib/observation-time';
 
 function getPlaceTimezone(): string {
   const place = observationStore().place;
   return place?.timezone ?? 'America/New_York';
 }
 
-function notifyChannel(name: string, date: string): void {
-  const listeners = channelListeners.get(name);
-  if (listeners) {
-    for (const listener of listeners) listener(date);
-  }
-}
-
-// Initialize the adapter: subscribe to observation changes
-let observationUnsubscribe: (() => void) | null = null;
-function ensureObservationSubscription(): void {
-  if (observationUnsubscribe) return;
-  observationUnsubscribe = subscribeObservation((observation) => {
-    const tz = getPlaceTimezone();
-    const localDate = formatLocalDate(observation.instantUtc, tz);
-    // Notify all channels with the new local date
-    for (const [name, listeners] of channelListeners) {
-      if (listeners.size > 0) {
-        for (const listener of listeners) listener(localDate);
-      }
-    }
-  });
-}
-
 /**
- * Set the date for a channel. Updates the shared observation instant.
- * The value is expected to be a local date in the observation place timezone.
- * Preserves the current wall time (R5: date-only picker preserves time).
+ * Set the local calendar date of the shared observation, keeping the current
+ * wall-clock time.
+ *
+ * When the preserved wall time does not exist on the new date (a daylight
+ * saving gap), the time is shifted forward to the first instant that exists
+ * on that date instead of dropping the change.
  */
-export function setDate(name: string, value: string): void {
-  ensureObservationSubscription();
-  console.log('[date-channels] setDate', { name, value });
+export function setDateParts(year: number, month: number, day: number): boolean {
   const tz = getPlaceTimezone();
   const currentInstant = observationStore().instantUtc;
+  const current = instantToWall(currentInstant, tz);
 
-  // Parse the new local date as YYYY-MM-DD
-  const [year, month, day] = value.split('-').map(Number);
-  if (!year || !month || !day) return;
+  const wall: WallTime = {
+    year,
+    month,
+    day,
+    hour: current.hour,
+    minute: current.minute,
+    second: current.second,
+  };
 
-  // R5: Preserve the current wall time (hour, minute, second)
-  const wall = instantToWall(currentInstant, tz);
-  wall.year = year;
-  wall.month = month;
-  wall.day = day;
-
-  // Convert back to instant, handling DST gaps/ambiguity
   const result = wallToInstant(wall, tz);
-  if (!result.ok) {
-    console.warn('[date-channels] Invalid wall time (spring-forward gap):', value);
-    return;
+  if (result.ok) {
+    observationStore().setInstant(result.instantUtc);
+    return true;
   }
 
-  observationStore().setInstant(result.instantUtc);
-  // The observation subscription will notify all channels
+  const shifted = wallToInstantCompatible(wall, tz);
+  if (!shifted.ok) {
+    console.warn('[date-channels] Invalid date:', { year, month, day });
+    return false;
+  }
+  observationStore().setInstant(shifted.instantUtc);
+  return true;
 }
 
 /**
@@ -94,7 +65,6 @@ export interface LocalDateTime {
  * Get the current local date and time of the shared observation.
  */
 export function getDateTime(): LocalDateTime {
-  ensureObservationSubscription();
   const tz = getPlaceTimezone();
   const wall = instantToWall(observationStore().instantUtc, tz);
   return { year: wall.year, month: wall.month, day: wall.day, hour: wall.hour, minute: wall.minute };
@@ -107,7 +77,6 @@ export function getDateTime(): LocalDateTime {
  * Returns false when the wall time does not exist (spring-forward gap).
  */
 export function setDateTime(value: LocalDateTime): boolean {
-  ensureObservationSubscription();
   const tz = getPlaceTimezone();
   const currentInstant = observationStore().instantUtc;
   const current = instantToWall(currentInstant, tz);
@@ -129,34 +98,4 @@ export function setDateTime(value: LocalDateTime): boolean {
 
   observationStore().setInstant(result.instantUtc);
   return true;
-}
-
-/**
- * Subscribe to date changes for a channel.
- */
-export function subscribeToDate(name: string, listener: (date: string) => void): () => void {
-  ensureObservationSubscription();
-  const listeners = getListeners(name);
-  listeners.add(listener);
-  console.log('[date-channels] subscribeToDate', { name, listenerCount: listeners.size });
-
-  // Immediately deliver current date
-  const tz = getPlaceTimezone();
-  const currentInstant = observationStore().instantUtc;
-  const localDate = formatLocalDate(currentInstant, tz);
-  listener(localDate);
-
-  return () => {
-    listeners.delete(listener);
-  };
-}
-
-/**
- * Get the current date for a channel (local date in observation place timezone).
- */
-export function getDate(name: string): string {
-  ensureObservationSubscription();
-  const tz = getPlaceTimezone();
-  const currentInstant = observationStore().instantUtc;
-  return formatLocalDate(currentInstant, tz);
 }

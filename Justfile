@@ -10,7 +10,7 @@ dev:
         echo "Free it (e.g. stop the VS Code Live Preview / port forward) and run just dev again."
         exit 1
     fi
-    docker compose up -d --wait astrologue_pb starluck
+    docker compose up -d --wait astrologue_pb starluck2
     # The healthcheck passes even when the database cannot be read, so check
     # that a real query succeeds before starting the app.
     just pb-check
@@ -47,13 +47,13 @@ pb-reset:
 dev-stop:
     cd hugewitch-astro && npx astro dev stop || true
     pkill -f "astro dev" || true
-    docker compose stop astrologue_pb starluck
+    docker compose stop astrologue_pb starluck2
 
 deploy:
     docker compose --profile prod up -d --build
 
 starluck:
-    docker compose up -d --wait starluck
+    docker compose up -d --wait starluck2
 
 starluck-stop:
-    docker compose stop starluck
+    docker compose stop starluck2

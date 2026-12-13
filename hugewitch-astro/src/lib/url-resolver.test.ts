@@ -116,6 +116,25 @@ describe('resolveUrlState', () => {
     expect(result.warnings.some(w => w.parameter === 'tab')).toBe(true);
   });
 
+  // The duplicate People tab was removed: its old URLs resolve to People.
+  it('resolves the removed peopleAlt tab to People', async () => {
+    const input = makeInput({
+      search: `?${URL_PARAM_TAB}=peopleAlt`,
+    });
+    const result = await resolveUrlState(input);
+    expect(result.tab).toBe('people');
+    expect(result.warnings.some(w => w.parameter === 'tab')).toBe(true);
+  });
+
+  it('resolves a session tab of peopleAlt to People', async () => {
+    const input = makeInput({
+      search: '',
+      session: { tab: 'peopleAlt' },
+    });
+    const result = await resolveUrlState(input);
+    expect(result.tab).toBe('people');
+  });
+
   // Case 6: Invalid date
   it('warns on invalid date and falls back to session date', async () => {
     const input = makeInput({

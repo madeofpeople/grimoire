@@ -5,6 +5,7 @@ import { formatDegree } from '../lib/format';
 import type { TransitSpan } from '../lib/transits';
 
 let tooltip: HTMLDivElement | null = null;
+let recentlyOpened = 0; // timestamp of last tooltip open via click
 
 export function closeTooltip() {
   tooltip?.remove();
@@ -104,16 +105,27 @@ export function createTooltipOptions(timeZone: string) {
   return {
     eventClick(info: EventInfo) {
       info.jsEvent?.preventDefault();
+      console.log("Click");
       window.clearTimeout(hoverTimer);
       open(info);
+      recentlyOpened = Date.now(); // prevent immediate close on mousedown
     },
     eventMouseEnter(info: EventInfo) {
       if (!canHover) return;
+      console.log("MouseEnter");
       window.clearTimeout(hoverTimer);
       hoverTimer = window.setTimeout(() => open(info), HOVER_DELAY_MS);
     },
     eventMouseLeave() {
       window.clearTimeout(hoverTimer);
+      console.log("MouseLEave");
+      // Don't close tooltip if it was opened via click (user clicked a calendar entry)
+      // Tooltip should stay open after click until user clicks outside or selects another entry
+      if (recentlyOpened) {
+        console.log("»» Keep Tooltip (was clicked open)");
+        return;
+      }
+      // Only close if tooltip was opened via hover (not click)
       if (canHover) closeTooltip();
     },
   };
@@ -122,6 +134,15 @@ export function createTooltipOptions(timeZone: string) {
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') closeTooltip();
 });
-document.addEventListener('mousedown', (event) => {
-  if (tooltip && !tooltip.contains(event.target as Node)) closeTooltip();
+document.addEventListener('click', (event) => {
+  // Don't close tooltip if clicking on it, or if recently opened via click
+  // Use click event instead of mousedown so eventClick has time to run first
+  const clickedOnTooltip = tooltip && tooltip.contains(event.target as Node);
+  const wasRecentlyOpened = Date.now() - recentlyOpened < 300; // 300ms grace period for double-click etc.
+  if (!clickedOnTooltip && !wasRecentlyOpened) {
+    console.log('| » | clicked outside. close it')
+    closeTooltip();
+  } else {
+    console.log('| » | clicked outside. nothin')
+  }
 });
