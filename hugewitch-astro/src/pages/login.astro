@@ -1,5 +1,5 @@
 ---
-// Login / registration against PocketBase. Auth state lives client-side in
+// Login against PocketBase. Auth state lives client-side in
 // the PocketBase SDK store and mirrors into the pb_auth cookie for SSR.
 ---
 
@@ -8,7 +8,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>GRIME — Sign in</title>
+    <title>HUGEWITCH — Sign in</title>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Average+Sans&family=Barrio&display=swap" />
   </head>
   <body>
@@ -25,11 +25,9 @@
         <p id="auth-error" class="error" role="alert"></p>
         <div class="dialog-actions">
           <button type="submit" data-action="login">Log in</button>
-          <button type="button" data-action="register">Create account</button>
         </div>
         <p class="login-hint">
-          No account yet? Use <strong>Create account</strong> with an email and a
-          password of at least 8 characters.
+          Don't have an account? <a href="#" id="show-register">Create account</a>
         </p>
       </form>
     </main>
@@ -44,7 +42,6 @@
       const form = document.querySelector<HTMLFormElement>('#auth-form')!;
       const errorMessage = document.querySelector<HTMLElement>('#auth-error')!;
       const loginButton = form.querySelector<HTMLButtonElement>('[data-action="login"]')!;
-      const registerButton = form.querySelector<HTMLButtonElement>('[data-action="register"]')!;
 
       function readCredentials(): { email: string; password: string } | null {
         const email = (document.querySelector<HTMLInputElement>('#email')!).value.trim();
@@ -56,43 +53,56 @@
         return { email, password };
       }
 
-      async function signIn(email: string, password: string): Promise<void> {
-        await pb.collection('users').authWithPassword(email, password);
-        window.location.href = '/';
-      }
-
-      async function register(email: string, password: string): Promise<void> {
-        await pb.collection('users').create({
-          email,
-          password,
-          passwordConfirm: password,
-        });
-        await signIn(email, password);
-      }
-
-      loginButton.addEventListener('click', async (event) => {
-        event.preventDefault();
-        errorMessage.textContent = '';
-        const credentials = readCredentials();
-        if (!credentials) return;
+      async function attemptLogin(email: string, password: string): Promise<void> {
         try {
-          await signIn(credentials.email, credentials.password);
+          await pb.collection('users').authWithPassword(email, password);
+          window.location.href = '/';
         } catch (error) {
           errorMessage.textContent = error instanceof Error ? error.message : 'Authentication failed.';
         }
-      });
+      }
 
-      registerButton.addEventListener('click', async (event) => {
+      // Handle login form submission
+      form.addEventListener('submit', async (event) => {
         event.preventDefault();
         errorMessage.textContent = '';
         const credentials = readCredentials();
         if (!credentials) return;
-        try {
-          await register(credentials.email, credentials.password);
-        } catch (error) {
-          errorMessage.textContent = error instanceof Error ? error.message : 'Could not create the account.';
-        }
+        await attemptLogin(credentials.email, credentials.password);
       });
+
+      // Toggle between login/register views
+      let showRegister = false;
+      const showRegisterLink = document.querySelector('#show-register');
+      if (showRegisterLink) {
+        showRegisterLink.addEventListener('click', (event) => {
+          event.preventDefault();
+          showRegister = !showRegister;
+          showRegisterLink.textContent = showRegister ? 'Cancel' : 'Create account';
+          form.querySelector('h2')!.textContent = showRegister ? 'Create account' : 'Sign in';
+        });
+      }
+
+      // Handle registration
+      const registerButton = form.querySelector<HTMLButtonElement>('[data-action="register"]');
+      if (registerButton) {
+        registerButton.addEventListener('click', async (event) => {
+          event.preventDefault();
+          errorMessage.textContent = '';
+          const credentials = readCredentials();
+          if (!credentials) return;
+          try {
+            await pb.collection('users').create({
+              email: credentials.email,
+              password: credentials.password,
+              passwordConfirm: credentials.password,
+            });
+            await attemptLogin(credentials.email, credentials.password);
+          } catch (error) {
+            errorMessage.textContent = error instanceof Error ? error.message : 'Could not create the account.';
+          }
+        });
+      }
     </script>
   </body>
 </html>

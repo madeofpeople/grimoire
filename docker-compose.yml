@@ -38,6 +38,7 @@ services:
     environment:
       STARLUCK_ALLOWED_HOSTS: '["astro","starluck","starluck2","localhost","127.0.0.1"]'
       STARLUCK_CORS_ORIGINS: '["http://localhost:4321"]'
+      STARLUCK_SWE_PATH: /app/ephe
     volumes:
       - ./data/ephe:/app/ephe:ro
 

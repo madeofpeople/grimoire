@@ -33,18 +33,69 @@ pb-check:
 pb-reset:
     #!/usr/bin/env bash
     set -euo pipefail
-    # Wipes the PocketBase data volume. The migrations rebuild the schema on
-    # the next start; accounts and records are lost.
-    echo "This deletes all PocketBase data (accounts, people, caches)."
-    read -r -p "Type 'reset' to continue: " answer
-    if [ "$answer" != "reset" ]; then
-        echo "Aborted."
-        exit 1
+    echo ""
+    echo "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!"
+    echo "WARNING: This will PERMANENTLY DELETE ALL PocketBase data!"
+    echo "- All user accounts (including superusers)"
+    echo "- All people/records (birth data, charts, etc.)"
+    echo "- All cache data"
+    echo "- This action CANNOT be undone!"
+    echo ""
+    echo "The volume 'hugewitch_astrologue_pb_data' will be deleted and recreated."
+    echo ""
+    echo "If you have important data, BACKUP FIRST using 'just pb-backup'."
+    echo "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!"
+    read -r -p "Type 'YES' to confirm deletion of all PocketBase data: " answer
+    if [ "$answer" != "YES" ]; then
+        echo "Aborted. No data was deleted."
+        exit 0
     fi
     docker compose stop astrologue_pb
     docker compose rm -f astrologue_pb
     docker volume rm hugewitch_astrologue_pb_data
-    echo "Volume removed. Run 'just dev' to recreate it with the schema."
+    docker volume create hugewitch_astrologue_pb_data
+    echo "Volume deleted and recreated with fresh schema."
+    echo "Run 'just dev' to start with the new empty PocketBase instance."
+
+pb-backup:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    BACKUP_DIR="${HOME}/astrologue/backups/pocketbase"
+    mkdir -p "$BACKUP_DIR"
+    echo "Backing up PocketBase data to $BACKUP_DIR..."
+    docker run --rm \
+        -v hugewitch_astrologue_pb_data:/data \
+        -v "$BACKUP_DIR:/backup" \
+        alpine \
+        tar czf /backup/pb_backup_$(date +%Y%m%d_%H%M%S).tar.gz -C /data .
+    echo "Backup complete. File: pb_backup_$(date +%Y%m%d_%H%M%S).tar.gz"
+    echo "To restore later, run: just pb-restore pb_backup_*.tar.gz"
+
+pb-restore:
+    #!/usr/bin/env bash
+    set -eo pipefail
+    BACKUP_FILE="${1:-}"
+    if [ -z "$BACKUP_FILE" ]; then
+        echo "Usage: just pb-restore <backup_file>"
+        echo "Available backups:"
+        ls -t "${HOME}/astrologue/backups/pocketbase"/pb_backup_*.tar.gz 2>/dev/null || echo "No backups found"
+        exit 1
+    fi
+    BACKUP_PATH="${HOME}/astrologue/backups/pocketbase/${BACKUP_FILE}"
+    if [ ! -f "$BACKUP_PATH" ]; then
+        echo "Error: Backup file not found at $BACKUP_PATH"
+        exit 1
+    fi
+    echo "Restoring PocketBase data from $BACKUP_FILE..."
+    docker compose stop astrologue_pb
+    docker volume rm hugewitch_astrologue_pb_data
+    docker volume create hugewitch_astrologue_pb_data
+    docker run --rm \
+        -v hugewitch_astrologue_pb_data:/data \
+        -v "${HOME}/astrologue/backups/pocketbase:/backup" \
+        alpine \
+        tar xzf /backup/${BACKUP_FILE##*/} -C /data
+    echo "Restore complete. Run 'just dev' to start with the restored data."
 
 dev-stop:
     cd hugewitch-astro && npx astro dev stop || true
@@ -52,16 +103,16 @@ dev-stop:
     docker compose stop astrologue_pb starluck2
 
 deploy:
-        # backup PocketBase data before deploying
-        @mkdir -p /home/madeofpeople/madeofpeople.org/astrologue/backups/pocketbase
-        docker run --rm \
-            -v hugewitch_astrologue_pb_data:/data \
-            -v /home/madeofpeople/madeofpeople.org/astrologue/backups/pocketbase:/backup \
-            alpine \
-            tar czf /backup/pb_backup_$(date +%Y%m%d_%H%M%S).tar.gz -C /data .
-        docker network create mop_proxy 2>/dev/null || true
-        docker network create mop_internal 2>/dev/null || true
-        docker compose --profile prod up -d --build --remove-orphans
+    # backup PocketBase data before deploying
+    @mkdir -p /home/madeofpeople/madeofpeople.org/astrologue/backups/pocketbase
+    docker run --rm \
+        -v hugewitch_astrologue_pb_data:/data \
+        -v /home/madeofpeople/madeofpeople.org/astrologue/backups/pocketbase:/backup \
+        alpine \
+        tar czf /backup/pb_backup_$(date +%Y%m%d_%H%M%S).tar.gz -C /data .
+    docker network create mop_proxy 2>/dev/null || true
+    docker network create mop_internal 2>/dev/null || true
+    docker compose --profile prod up -d --build --remove-orphans
 
 starluck:
     docker compose up -d --wait starluck2
