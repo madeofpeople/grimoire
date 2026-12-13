@@ -140,6 +140,8 @@ const initialChartMode = 'transit';
   import { instantToWall, formatLocalDateTime, formatInstantUtc, wallToInstant } from '../../lib/observation-time';
   import { resolvePlace } from '../../lib/observation-place';
   import { notify } from '../../scripts/notifications';
+  // Register dile-switch web component
+  import '@dile/ui/components/switch/switch.js';
 
   /* ──► BiwheelChart.astro ── shared elements (server-rendered in index.astro) ── */
   const message = document.getElementById('form-message')!;
