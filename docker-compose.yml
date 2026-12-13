@@ -9,7 +9,7 @@ services:
       - mop_proxy
       - mop_internal
     ports:
-      - "127.0.0.1:8091:8080"
+      - "127.0.0.1:8093:8080"
     volumes:
       # PocketBase's data directory lives on a named volume, not a host bind
       # mount. SQLite over virtiofs (Docker Desktop's bind mount filesystem)
