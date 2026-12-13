@@ -56,7 +56,7 @@ deploy:
         @mkdir -p backups/pocketbase
         docker run --rm \
             -v hugewitch_astrologue_pb_data:/data \
-            -v $(PWD)/backups/pocketbase:/backup \
+            -v backups/pocketbase:/backup \
             alpine \
             tar czf /backup/pb_backup_$(date +%Y%m%d_%H%M%S).tar.gz -C /data .
         docker network create mop_proxy 2>/dev/null || true
