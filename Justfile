@@ -52,9 +52,16 @@ dev-stop:
     docker compose stop astrologue_pb starluck2
 
 deploy:
-    docker network create mop_proxy 2>/dev/null || true
-    docker network create mop_internal 2>/dev/null || true
-    docker compose --profile prod up -d --build --remove-orphans
+    	# backup PocketBase data before deploying
+    	@mkdir -p backups/pocketbase
+    	docker run --rm \
+    	  -v hugewitch_astrologue_pb_data:/data \
+    	  -v $(PWD)/backups/pocketbase:/backup \
+    	  alpine \
+    	  tar czf /backup/pb_backup_$(date +%Y%m%d_%H%M%S).tar.gz -C /data .
+    	docker network create mop_proxy 2>/dev/null || true
+    	docker network create mop_internal 2>/dev/null || true
+    	docker compose --profile prod up -d --build --remove-orphans
 
 starluck:
     docker compose up -d --wait starluck2
