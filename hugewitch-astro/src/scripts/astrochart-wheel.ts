@@ -86,7 +86,7 @@ const ASPECT_COLORS: Record<string, string> = {
   tredecile: '#94a3b8',
 };
 
-const SIZE = 700;
+const SIZE = 800;
 
 // The palette replaces the old Starluck SVG re-theme (chart-overrides.scss).
 const SETTINGS = {
@@ -94,13 +94,13 @@ const SETTINGS = {
   COLOR_BACKGROUND: '#000000',
   POINTS_COLOR: '#a760f8',
   SIGNS_COLOR: '#ff229b',
-  CIRCLE_COLOR: '#760e49',
-  LINE_COLOR: '#760e49',
+  CIRCLE_COLOR: '#00aaff',
+  LINE_COLOR: '00aaff',
   CUSPS_FONT_COLOR: '#6a6a6a',
   SYMBOL_AXIS_FONT_COLOR: '#ff229b',
   COLORS_SIGNS: Array(12).fill('#32061f'),
-  MARGIN: 60,
-  PADDING: 18,
+  MARGIN: 80,
+  PADDING: 172,
   POINTS_TEXT_SIZE: 9,
 };
 

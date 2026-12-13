@@ -1,25 +1,43 @@
-// The Chart tab's selected person. The choice persists in localStorage and
+// The Chart tab's selected person. The choice persists in session storage and
 // the person's natal chart is fetched (and cached) on selection.
+// Session storage is tab-scoped, so different tabs keep different selections.
 
 import Alpine from 'alpinejs';
 import type { Person } from '../lib/people';
-import { storageKey } from '../lib/pb';
+import { getSession, setSession } from '../lib/session-state';
 import { peopleList, personKey } from './people-store';
+import { syncUrl } from './url-state';
+import { SESSION_KEY_CHART_PERSON_ID } from '../types/app-state';
 
-const STORAGE_KEY = storageKey('chartPerson');
+const STORAGE_KEY = SESSION_KEY_CHART_PERSON_ID;
 
 export function registerChartPerson(
   onChart: (chartJson: string) => void,
   onError: (message: string) => void,
+  resolvedPersonId?: string | null,
 ) {
-  Alpine.store('chartPerson', { name: localStorage.getItem(STORAGE_KEY) ?? '' });
+  // The resolved person id comes from the URL resolver and is authoritative:
+  // it is the only value that reflects the URL and the people list at the
+  // same time. The session value is a fallback for when there is no resolved
+  // id (no people loaded, or a signed-out visitor).
+  const initialId = resolvedPersonId ?? getSession(STORAGE_KEY) ?? null;
+  Alpine.store('chartPerson', { id: initialId, moon_lon: null, asc_lon: null });
   const charts = new Map<string, string>();
   let request: AbortController | undefined;
 
-  async function loadChart(person: Person) {
+  async function loadChart(person: Person & { id: string }) {
     const cached = charts.get(personKey(person));
     if (cached) {
       onChart(cached);
+      // Extract moon_lon and asc_lon from cached chart data for the header
+      try {
+        const chart = JSON.parse(cached);
+        const moonLon = chart.planets?.Moon?.lon ?? null;
+        const ascLon = chart.angles?.ASC ?? null;
+        const store = Alpine.store('chartPerson') as { id: string | null; moon_lon: number | null; asc_lon: number | null };
+        store.moon_lon = moonLon;
+        store.asc_lon = ascLon;
+      } catch {}
       return;
     }
     request?.abort();
@@ -29,13 +47,23 @@ export function registerChartPerson(
       const response = await fetch('/api/chart', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ date: person.date, time: person.time, cityId: person.cityId }),
+        body: JSON.stringify({ birth_date: person.birth_date, birth_time: person.birth_time, birth_city_id: person.birth_city_id }),
         signal: current.signal,
+        credentials: 'include',
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Unable to load the chart.');
       const chartJson = JSON.stringify(result.chart);
       charts.set(personKey(person), chartJson);
+      
+      // Extract moon_lon and asc_lon from chart data for the header
+      const chart = result.chart;
+      const moonLon = chart.planets?.Moon?.lon ?? null;
+      const ascLon = chart.angles?.ASC ?? null;
+      const store = Alpine.store('chartPerson') as { id: string | null; moon_lon: number | null; asc_lon: number | null };
+      store.moon_lon = moonLon;
+      store.asc_lon = ascLon;
+      
       onChart(chartJson);
     } catch (error) {
       if (current.signal.aborted) return;
@@ -44,19 +72,38 @@ export function registerChartPerson(
   }
 
   Alpine.effect(() => {
-    const store = Alpine.store('chartPerson') as { name: string };
+    const store = Alpine.store('chartPerson') as { id: string | null };
     const list = peopleList();
     if (list.length === 0) return;
-    const person = list.find((item) => item.name === store.name) ?? list[0];
+
+    // Distinguish "no selection" from "selection not found".
+    // - No selection: fall back to the first person.
+    // - Selection not found: the named person is not in the loaded list (for
+    //   example a user with more people than the page size). Picking the
+    //   first person here would silently show the wrong chart and rewrite the
+    //   URL to them.
+    let person = list.find((item) => item.id === store.id);
+    if (!person) {
+      if (store.id !== null) {
+        // The requested person is not in the loaded list. Leave the selection
+        // alone and report it instead of substituting somebody else.
+        onError(`${store.id} was not found in your people.`);
+        return;
+      }
+      person = list[0];
+    }
+
     // Keep the store in sync when falling back to the first person. Note: a
     // write from inside the effect does NOT re-trigger it, so we proceed with
     // `person` directly rather than returning and waiting for a re-run.
-    if (store.name !== person.name) store.name = person.name;
+    if (store.id !== person.id) store.id = person.id;
     try {
-      localStorage.setItem(STORAGE_KEY, person.name);
+      setSession(STORAGE_KEY, person.id);
     } catch (error) {
       console.error('Unable to save the selected person:', error);
     }
     void loadChart(person);
+    // Trigger URL sync when chart person changes
+    syncUrl();
   });
 }

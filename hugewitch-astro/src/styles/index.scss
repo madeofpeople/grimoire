@@ -8,5 +8,13 @@
 @use 'fieldsets';
 @use 'bulk-people';
 @use 'results';
+@use 'date-wheels';
 @use 'transits';
 @use 'utilities';
+
+/* Highlight the date selected from the date track on the big calendar */
+[role="cell"].date-selected {
+    width: 100%;
+  border: 1px solid var(--color-accent) !important;
+
+}

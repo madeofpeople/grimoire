@@ -8,7 +8,33 @@ export const pb = new PocketBase(import.meta.env.PUBLIC_PB_URL || 'http://127.0.
 
 const COOKIE_OPTIONS = { httpOnly: false, secure: false, sameSite: 'Lax' as const, path: '/' };
 
+/**
+ * Restores the signed-in session from the auth cookie.
+ *
+ * The PocketBase token is a slim JWT: it carries the record id but not the
+ * record itself, so loading the cookie alone leaves authStore.record empty.
+ * authRefresh() verifies the token and fills in the record, which the app
+ * needs to know who owns the data it writes.
+ *
+ * Safe to call more than once. Resolves even when there is no session.
+ */
+export async function restoreSession(): Promise<void> {
+  if (typeof document === 'undefined') return;
+  pb.authStore.loadFromCookie(document.cookie, 'pb_auth');
+  if (!pb.authStore.isValid) return;
+  try {
+    await pb.collection('users').authRefresh();
+  } catch {
+    // The stored token is expired or invalid. Clear it so the app shows the
+    // signed-out state instead of failing on every request.
+    pb.authStore.clear();
+  }
+}
+
 if (typeof document !== 'undefined') {
+  // Load any existing session from the cookie before mirroring it back.
+  restoreSession();
+
   document.cookie = pb.authStore.exportToCookie(COOKIE_OPTIONS, 'pb_auth');
   pb.authStore.onChange(() => {
     document.cookie = pb.authStore.exportToCookie(COOKIE_OPTIONS, 'pb_auth');
@@ -23,7 +49,7 @@ export function getUserId(): string | null {
 // browser don't overwrite each other's data.
 export function storageKey(name: string): string {
   const userId = getUserId();
-  return userId ? `hugewitch.${userId}.${name}` : `hugewitch.${name}`;
+  return userId ? `astrologue.${userId}.${name}` : `astrologue.${name}`;
 }
 
 export function logout(): void {

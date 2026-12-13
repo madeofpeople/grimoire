@@ -1,0 +1,104 @@
+---
+// Add-person dialog: form for creating/editing a person record.
+---
+<dialog id="add-person-dialog" aria-labelledby="add-person-title">
+  <form id="add-person-form" class="person-form" novalidate>
+    <h2 id="add-person-title">Add person</h2>
+    <label for="person-name">Name</label>
+    <input id="person-name" type="text" required />
+    <label for="person-datetime">Birth date and time</label>
+    <input id="person-datetime" type="datetime-local" required />
+    <label for="person-city">Birth city</label>
+    <select id="person-city"><option value="">Search for a city or country</option></select>
+    <p id="person-error" class="error" role="alert"></p>
+    <div class="dialog-actions">
+      <button type="button" id="add-person-cancel">Cancel</button>
+      <button type="submit">Add</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+  import Alpine from 'alpinejs';
+  import { createCitySelect } from '../lib/city-select';
+  import type { PeopleListStore } from '../scripts/people-store';
+
+  /* ──► AddPersonDialog.astro ── dialog open/close + form submit ────────── */
+  const personDialog = document.querySelector<HTMLDialogElement>('#add-person-dialog')!;
+  const personForm = document.querySelector<HTMLFormElement>('#add-person-form')!;
+  const personName = document.querySelector<HTMLInputElement>('#person-name')!;
+  const personDateTime = document.querySelector<HTMLInputElement>('#person-datetime')!;
+  const personError = document.querySelector<HTMLElement>('#person-error')!;
+  const personCity = createCitySelect('#person-city', personError);
+
+  const personTitle = document.querySelector<HTMLElement>('#add-person-title')!;
+  const personSubmit = personForm.querySelector<HTMLButtonElement>('button[type=submit]')!;
+  let personEditingId: string | null = null;
+
+  function openPersonDialog(person?: { id: string; name: string; birth_date: string; birth_time: string; birth_city: string; birth_city_id: string }) {
+    personError.textContent = '';
+    personForm.reset();
+    personCity.clear(true);
+    if (person) {
+      personEditingId = person.id;
+      personTitle.textContent = 'Edit person';
+      personSubmit.textContent = 'Save';
+      personName.value = person.name;
+      personDateTime.value = `${person.birth_date}T${person.birth_time}`;
+      personCity.addOption({ id: person.birth_city_id, label: person.birth_city });
+      personCity.setValue(person.birth_city_id, true);
+    } else {
+      personEditingId = null;
+      personTitle.textContent = 'Add person';
+      personSubmit.textContent = 'Add';
+    }
+    personDialog.showModal();
+  }
+
+  document.querySelectorAll('.people-add').forEach((button) => button.addEventListener('click', () => openPersonDialog()));
+  document.body.addEventListener('open-person-editor', (event) => {
+    openPersonDialog((event as CustomEvent<{ id: string; name: string; birth_date: string; birth_time: string; birth_city: string; birth_city_id: string }>).detail);
+  });
+  document.querySelector('#add-person-cancel')!.addEventListener('click', () => personDialog.close());
+
+  personForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    personError.textContent = '';
+    const name = personName.value.trim();
+    const [birth_date, birth_time] = personDateTime.value.split('T');
+    const birth_city_id = String(personCity.getValue());
+    if (!name || !birth_date || !birth_time || !birth_city_id) {
+      personError.textContent = 'Please fill in a name, birth date and time, and city.';
+      return;
+    }
+    const label = (personCity.options[birth_city_id] as { label?: string } | undefined)?.label ?? '';
+    const birth_city = label.split(',')[0].trim() || label;
+    let birth_city_tz: string | undefined;
+    let birth_lat: number | undefined;
+    let birth_lon: number | undefined;
+    try {
+      const cityResponse = await fetch(`/api/cities?id=${encodeURIComponent(birth_city_id)}`, { credentials: 'include' });
+      if (cityResponse.ok) {
+        const city = await cityResponse.json();
+        if (city) {
+          birth_city_tz = city.timezone;
+          birth_lat = city.latitude;
+          birth_lon = city.longitude;
+        }
+      }
+    } catch (error) {
+      console.error('Unable to load city details:', error);
+    }
+    const store = Alpine.store('peopleList') as PeopleListStore;
+    const failure = personEditingId
+      ? store.update(personEditingId, { name, birth_date, birth_time, birth_city, birth_city_id, birth_city_tz, birth_lat, birth_lon })
+      : await store.add({ name, birth_date, birth_time, birth_city, birth_city_id, birth_city_tz, birth_lat, birth_lon });
+    if (failure) {
+      personError.textContent = failure;
+      return;
+    }
+    personForm.reset();
+    personCity.clear();
+    personDialog.close();
+  });
+</script>

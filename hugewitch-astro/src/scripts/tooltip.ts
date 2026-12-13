@@ -4,30 +4,33 @@
 import { formatDegree } from '../lib/format';
 import type { TransitSpan } from '../lib/transits';
 
-const shortDate = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
-const formatDate = (date: string) => shortDate.format(new Date(`${date}T00:00:00Z`));
-const formatTime = (iso: string, tz?: string) => new Intl.DateTimeFormat('en-US', { hour: '2-digit', minute: '2-digit', timeZone: tz || 'UTC' }).format(new Date(iso));
-
 let tooltip: HTMLDivElement | null = null;
+let recentlyOpened = 0; // timestamp of last tooltip open via click
 
 export function closeTooltip() {
   tooltip?.remove();
   tooltip = null;
 }
 
-export function openTooltip(span: TransitSpan, anchor: HTMLElement, person?: string, tz?: string) {
+export function openTooltip(span: TransitSpan, anchor: HTMLElement, person?: string, timeZone: string = 'UTC') {
   closeTooltip();
   const title = `${span.transit} ${span.aspect} natal ${span.natal}`;
   let birthday = '';
   let natalTz = '';
   try {
-    const store = (window as unknown as { Alpine?: { store: (name: string) => { people: Array<{ name: string; date: string; tz?: string }> } } }).Alpine?.store('peopleList');
+    const store = (window as unknown as { Alpine?: { store: (name: string) => { people: Array<{ name: string; birth_date: string; birth_city_tz?: string }> } } }).Alpine?.store('peopleList');
     const foundPerson = store?.people.find((item) => item.name === person);
-    if (person) {
-      birthday = person.date;
-      natalTz = person.tz ?? '';
+    if (foundPerson) {
+      birthday = foundPerson.birth_date;
+      natalTz = foundPerson.birth_city_tz ?? '';
     }
   } catch {}
+
+  // R4: Use observation place timezone for all date/time formatting
+  const shortDate = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone });
+  const formatDate = (date: string) => shortDate.format(new Date(`${date}T00:00:00Z`));
+  const formatPeakDate = (iso: string) => shortDate.format(new Date(iso));
+  const formatTime = (iso: string) => new Intl.DateTimeFormat('en-US', { hour: '2-digit', minute: '2-digit', timeZone }).format(new Date(iso));
 
   tooltip = document.createElement('div');
   tooltip.className = 'transit-tooltip';
@@ -42,6 +45,15 @@ export function openTooltip(span: TransitSpan, anchor: HTMLElement, person?: str
   heading.textContent = title;
   tooltip.append(heading);
 
+  const peakRows: [string, string][] = span.peakOrb === 0
+    ? [
+        ['Peak', `${formatPeakDate(span.peakUtc)} · ${formatTime(span.peakUtc)} ${timeZone} · orb ${formatDegree(span.peakOrb)}`],
+        ['Closest', `${formatDate(span.closest.date)} · orb ${formatDegree(span.closest.orb_diff)}`],
+      ]
+    : [
+        ['Closest in range', `${formatPeakDate(span.peakUtc)} · ${formatTime(span.peakUtc)} ${timeZone} · orb ${formatDegree(span.peakOrb)}`],
+      ];
+
   const rows: [string, string][] = [
     ...(person ? [['Person', person] as [string, string]] : []),
     ...(birthday ? [['Birthday', birthday] as [string, string]] : []),
@@ -49,8 +61,7 @@ export function openTooltip(span: TransitSpan, anchor: HTMLElement, person?: str
     ['Dates', span.firstDate === span.lastDate
       ? formatDate(span.firstDate)
       : `${formatDate(span.firstDate)} – ${formatDate(span.lastDate)}`],
-    ['Closest', `${formatDate(span.closest.date)} · orb ${formatDegree(span.closest.orb_diff)}`],
-    ...(tz ? [['Time', `${formatTime(span.closest.when_utc, tz)} ${tz}`] as [string, string]] : []),
+    ...peakRows,
     ['Natal house', String(span.natalHouse)],
     ['Retrograde', span.closest.is_retrograde ? 'Yes' : 'No'],
     ['Combust', span.closest.is_combust ? 'Yes' : 'No'],
@@ -77,27 +88,44 @@ interface EventInfo {
   jsEvent?: Event;
 }
 
-export function calendarTooltipOptions() {
+// R4: Accept timezone as explicit parameter
+export function createTooltipOptions(timeZone: string) {
   const canHover = window.matchMedia('(hover: hover)').matches;
   let hoverTimer = 0;
 
   function open(info: EventInfo) {
-    openTooltip(info.event.extendedProps.span as TransitSpan, info.el, info.event.extendedProps.person as string | undefined, info.event.extendedProps.tz as string | undefined);
+    openTooltip(
+      info.event.extendedProps.span as TransitSpan,
+      info.el,
+      info.event.extendedProps.person as string | undefined,
+      timeZone
+    );
   }
 
   return {
     eventClick(info: EventInfo) {
       info.jsEvent?.preventDefault();
+      console.log("Click");
       window.clearTimeout(hoverTimer);
       open(info);
+      recentlyOpened = Date.now(); // prevent immediate close on mousedown
     },
     eventMouseEnter(info: EventInfo) {
       if (!canHover) return;
+      console.log("MouseEnter");
       window.clearTimeout(hoverTimer);
       hoverTimer = window.setTimeout(() => open(info), HOVER_DELAY_MS);
     },
     eventMouseLeave() {
       window.clearTimeout(hoverTimer);
+      console.log("MouseLEave");
+      // Don't close tooltip if it was opened via click (user clicked a calendar entry)
+      // Tooltip should stay open after click until user clicks outside or selects another entry
+      if (recentlyOpened) {
+        console.log("»» Keep Tooltip (was clicked open)");
+        return;
+      }
+      // Only close if tooltip was opened via hover (not click)
       if (canHover) closeTooltip();
     },
   };
@@ -106,6 +134,15 @@ export function calendarTooltipOptions() {
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') closeTooltip();
 });
-document.addEventListener('mousedown', (event) => {
-  if (tooltip && !tooltip.contains(event.target as Node)) closeTooltip();
+document.addEventListener('click', (event) => {
+  // Don't close tooltip if clicking on it, or if recently opened via click
+  // Use click event instead of mousedown so eventClick has time to run first
+  const clickedOnTooltip = tooltip && tooltip.contains(event.target as Node);
+  const wasRecentlyOpened = Date.now() - recentlyOpened < 300; // 300ms grace period for double-click etc.
+  if (!clickedOnTooltip && !wasRecentlyOpened) {
+    console.log('| » | clicked outside. close it')
+    closeTooltip();
+  } else {
+    console.log('| » | clicked outside. nothin')
+  }
 });

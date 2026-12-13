@@ -1,0 +1,96 @@
+---
+// Global, application-wide notification fragment. Displays notifications from
+// the Alpine `notifications` store (info/success/warning/error), dismissible,
+// rendered with x-text (no HTML injection), aria-live for screen readers.
+---
+
+<div
+  id="notifications"
+  x-data="{ }"
+  aria-live="polite"
+  aria-atomic="true"
+  class="notifications"
+>
+  <template
+    x-for="notification in $store.notifications.items"
+    :key="notification.id"
+  >
+    <div
+      class="notification"
+      :class="`notification-${notification.type}`"
+      role="alert"
+      x-text="notification.message"
+    >
+      <button
+        type="button"
+        aria-label="Dismiss notification"
+        @click="$store.notifications.remove(notification.id)"
+      >
+        ✕
+      </button>
+    </div>
+  </template>
+</div>
+
+<style>
+  #notifications {
+    position: fixed;
+    top: 1rem;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 50;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    pointer-events: none;
+    font-size: var(--font-size-description);
+  }
+
+  .notification {
+    pointer-events: auto;
+    padding: 10px 14px;
+    border-radius: 6px;
+    color: var(--color-white);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    box-shadow: 0 4px 12px var(--color-shadow);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-width: 260px;
+    max-width: 90vw;
+  }
+
+  .notification-warning {
+    background: var(--color-step-background);
+    color: var(--color-text);
+    border-color: #8a6d3b;
+  }
+
+  .notification-error {
+    background: var(--color-error);
+  }
+
+  .notification-info {
+    background: var(--color-surface);
+  }
+
+  .notification-success {
+    background: #1d6b3a;
+  }
+
+  .notification button {
+    background: none;
+    border: 0;
+    color: inherit;
+    cursor: pointer;
+    font-size: 16px;
+    line-height: 1;
+    margin-left: 10px;
+    padding: 0;
+  }
+
+  .notification button:hover {
+    opacity: 0.7;
+  }
+</style>

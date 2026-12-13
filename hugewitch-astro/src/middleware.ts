@@ -15,6 +15,7 @@ const PUBLIC_PATHS = [
   /^\/@/,              // Vite dev internals
   /^\/src\//,          // Vite dev module serving
   /^\/node_modules\//, // Vite dev deps
+  /^\/api\/cities/,    // public GeoNames city search (read-only)
 ];
 
 const verified = new Map<string, number>();
@@ -31,13 +32,22 @@ export const onRequest = defineMiddleware(async (context, next) => {
     const token = pb.authStore.token;
     const cachedUntil = verified.get(token);
     if (cachedUntil && cachedUntil > Date.now()) return next();
+    let refreshed = false;
     try {
       await pb.collection('users').authRefresh();
+      refreshed = true;
+    } catch {
+      try {
+        await pb.collection('_superusers').authRefresh();
+        refreshed = true;
+      } catch (error2) {
+        console.error('PocketBase token verification failed:', error2);
+      }
+    }
+    if (refreshed) {
       if (verified.size > 500) verified.clear();
       verified.set(token, Date.now() + VERIFY_TTL_MS);
       return next();
-    } catch (error) {
-      console.error('PocketBase token verification failed:', error);
     }
   }
 

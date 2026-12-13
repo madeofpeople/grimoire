@@ -1,20 +1,21 @@
 ---
-import DateFieldset from '../components/DateFieldset.astro';
-import FilterFieldset from '../components/FilterFieldset.astro';
-import PeopleFieldset from '../components/PeopleFieldset.astro';
-import PeopleTab from '../components/PeopleTab.astro';
-import ChartDayTab from '../components/ChartDayTab.astro';
-import PeopleBulkTab from '../components/PeopleBulkTab.astro';
+import ResultTabs from '../components/result-tabs/result-tabs.astro';
+import AddPersonDialog from '../components/AddPersonDialog.astro';
+import Header from '../components/Header.astro';
+import Notifications from '../components/notifications.astro';
+import BiwheelChart from '../components/biwheel-chart/biwheel-chart.astro';
+import ProfileSettings from '../components/ProfileSettings.astro';
+import PeopleView from '../components/PeopleView.astro';
+import Footer from '../components/Footer.astro';
+import { TAB_DOM_IDS, CANONICAL_TABS } from '../types/app-state';
 
-interface FilterGroup {
-  store: string;
-  group: string;
-  legend: string;
-  names: string[];
-  dots: boolean;
-}
-
-// Transit-related variables removed - no longer needed after tab extraction
+let activeTab = 'chart';
+const tabs = CANONICAL_TABS.map((canonicalId) => ({
+  id: TAB_DOM_IDS[canonicalId],
+  label: canonicalId === 'chart' ? 'Biwheel Chart'
+    : canonicalId === 'people' ? 'People'
+    : 'Profile / Settings',
+}));
 ---
 
 <!doctype html>
@@ -22,33 +23,121 @@ interface FilterGroup {
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Grimoire | Hugewitch</title>
+    <title>Grimoire | Hugewith </title>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Average+Sans&family=Barrio&family=Space+Mono&display=swap" />
-</head>
+  </head>
   <body>
 
+<filter id="glyph-glow">
+  <feGaussianBlur stdDeviation="13.5" result="coloredBlur"/>
+  <feMerge>
+      <feMergeNode in="coloredBlur"/>
+      <feMergeNode in="SourceGraphic"/>
+  </feMerge>
+</filter>
     <main>
-      <header>
-        <p class="session-row"><span id="user-email"></span><button type="button" id="logout-button">Log out</button></p>
-      </header>
+      <Header />
+      <Notifications />
 
       <p id="form-message" class="error" role="alert"></p>
 
       <section id="results" class="results">
-        <div class="result-tabs" role="tablist" aria-label="Results">
-          <button type="button" role="tab" id="chart-tab" aria-controls="chart" aria-selected="true">Biwheel Chart</button>
-          <button type="button" role="tab" id="people-tab" aria-controls="people" aria-selected="false" tabindex="-1">People</button>
-          <button type="button" role="tab" id="people-bulk-tab" aria-controls="people-bulk" aria-selected="false" tabindex="-1">People Bulk edit</button>
-        </div>
-
-        <ChartDayTab />
-        <PeopleTab />
-        <PeopleBulkTab />
+        <ResultTabs
+          tabs={tabs}
+          activeTab={activeTab}
+        />
+        <section id="chart" class="chart" role="tabpanel" aria-labelledby={TAB_DOM_IDS.chart} tabindex="0" aria-live="polite">
+          <form
+            id="chart-day"
+            hidden
+          >
+            <input type="hidden" name="date" id="chart-day-date" />
+            <input type="hidden" name="time" id="chart-day-time" />
+            <input type="hidden" name="chart" id="chart-day-chart" />
+          </form>
+          <BiwheelChart />
+        </section>
+        <PeopleView />
+        <ProfileSettings />
       </section>
-
-      <PersonDialog />
-      <footer>City data by <a href="https://www.geonames.org/">GeoNames</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></footer>
+      <AddPersonDialog />
+      <Footer />
     </main>
-    <script client:src="/client/scripts/grimoire.js" />
+    <script is:inline src="/vendor/astrochart.js"></script>
   </body>
 </html>
+
+<script>
+  import { storageKey, restoreSession } from '../lib/pb';
+  import { getSession, setSession } from '../lib/session-state';
+  import { SESSION_KEY_TAB } from '../types/app-state';
+  import 'htmx.org';
+  import Alpine from 'alpinejs';
+  import 'fullcalendar/skeleton.css';
+  import 'fullcalendar/themes/monarch/theme.css';
+  import 'fullcalendar/themes/monarch/palettes/purple.css';
+  import 'tom-select/dist/css/tom-select.css';
+  import { registerFilterStores } from '../scripts/filter-stores';
+  import { registerPeopleStore, syncFromPb } from '../scripts/people-store';
+  import { restoreSelections } from '../scripts/selection-persistence';
+  import { initUrlState } from '../scripts/url-state';
+  import { registerNotifications } from '../scripts/notifications';
+  import { registerChartPerson } from '../scripts/chart-person';
+  import { registerObservationStore } from '../scripts/observation-state';
+  import '../styles/index.scss';
+
+  const message = document.querySelector<HTMLElement>('#form-message')!;
+  let activeTab = 'chart';
+
+  /* ──► index.astro (keep) ── store registration ──────────────────────── */
+  registerObservationStore();
+  registerFilterStores();
+  registerPeopleStore();
+  registerNotifications();
+  restoreSelections();
+
+  /* ──► Restore the PocketBase session before anything reads it ─────────── */
+  /* The auth cookie holds a slim token; the user record only arrives after  */
+  /* authRefresh(). Every people load and write needs the record, so this   */
+  /* must settle before initUrlState() runs.                                */
+  restoreSession().then(() => initUrlState()).then((resolved) => {
+    /* ──► app-level people sync (loads once globally, not per tab) ── */
+    void syncFromPb();
+    /* ──► index.astro (keep) ── registerChartPerson (before Alpine.start) ── */
+    registerChartPerson((chartJson) => {
+      message.textContent = '';
+      const chartDayChart = document.getElementById('chart-day-chart') as HTMLInputElement | null;
+      if (chartDayChart) chartDayChart.value = chartJson;
+      document.dispatchEvent(new CustomEvent('chart:person-loaded', { detail: { chartJson } }));
+    }, (failure) => {
+      message.textContent = failure;
+    }, resolved.peopleChartPersonId);
+    /* ──► index.astro (keep) ── Alpine.start ──────────────────────────────── */
+    Alpine.start();
+
+    /* ──► index.astro (keep) ── htmx error handlers ─────────────────────── */
+    document.body.addEventListener('htmx:responseError', (event) => {
+      const { xhr } = (event as CustomEvent<{ xhr: XMLHttpRequest }>).detail;
+      message.textContent = xhr.responseText || `Biwheel request failed (HTTP ${xhr.status}).`;
+    });
+    document.body.addEventListener('htmx:sendError', () => {
+      message.textContent = 'Biwheel request failed: network error.';
+    });
+  });
+
+  /* ──► tab-changed listener ────────────────────────────────────────────── */
+  document.addEventListener('tab-changing', (event) => {
+    const { fromTab, toTab } = (event as CustomEvent).detail;
+    console.log('[index] tab-changing:', fromTab, '→', toTab);
+    // Outgoing tabs abort in-flight requests here
+  });
+
+  document.addEventListener('tab-changed', (event) => {
+    const { tabId } = (event as CustomEvent).detail;
+    console.log('[index] tab-changed:', tabId);
+    activeTab = tabId;
+
+    // Save tab to session (using direct session key, not double-namespaced)
+    setSession(SESSION_KEY_TAB, tabId);
+  });
+</script>

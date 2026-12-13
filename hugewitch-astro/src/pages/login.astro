@@ -25,7 +25,12 @@
         <p id="auth-error" class="error" role="alert"></p>
         <div class="dialog-actions">
           <button type="submit" data-action="login">Log in</button>
+          <button type="button" data-action="register">Create account</button>
         </div>
+        <p class="login-hint">
+          No account yet? Use <strong>Create account</strong> with an email and a
+          password of at least 8 characters.
+        </p>
       </form>
     </main>
     <script>
@@ -38,21 +43,54 @@
 
       const form = document.querySelector<HTMLFormElement>('#auth-form')!;
       const errorMessage = document.querySelector<HTMLElement>('#auth-error')!;
+      const loginButton = form.querySelector<HTMLButtonElement>('[data-action="login"]')!;
+      const registerButton = form.querySelector<HTMLButtonElement>('[data-action="register"]')!;
 
-      form.addEventListener('submit', async (event) => {
-        event.preventDefault();
-        errorMessage.textContent = '';
+      function readCredentials(): { email: string; password: string } | null {
         const email = (document.querySelector<HTMLInputElement>('#email')!).value.trim();
         const password = (document.querySelector<HTMLInputElement>('#password')!).value;
         if (!email || password.length < 8) {
           errorMessage.textContent = 'An email and a password of at least 8 characters are required.';
-          return;
+          return null;
         }
+        return { email, password };
+      }
+
+      async function signIn(email: string, password: string): Promise<void> {
+        await pb.collection('users').authWithPassword(email, password);
+        window.location.href = '/';
+      }
+
+      async function register(email: string, password: string): Promise<void> {
+        await pb.collection('users').create({
+          email,
+          password,
+          passwordConfirm: password,
+        });
+        await signIn(email, password);
+      }
+
+      loginButton.addEventListener('click', async (event) => {
+        event.preventDefault();
+        errorMessage.textContent = '';
+        const credentials = readCredentials();
+        if (!credentials) return;
         try {
-          await pb.collection('users').authWithPassword(email, password);
-          window.location.href = '/';
+          await signIn(credentials.email, credentials.password);
         } catch (error) {
           errorMessage.textContent = error instanceof Error ? error.message : 'Authentication failed.';
+        }
+      });
+
+      registerButton.addEventListener('click', async (event) => {
+        event.preventDefault();
+        errorMessage.textContent = '';
+        const credentials = readCredentials();
+        if (!credentials) return;
+        try {
+          await register(credentials.email, credentials.password);
+        } catch (error) {
+          errorMessage.textContent = error instanceof Error ? error.message : 'Could not create the account.';
         }
       });
     </script>

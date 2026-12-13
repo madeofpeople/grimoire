@@ -3,6 +3,7 @@
 :root {
   // Shared sidebar column width for all three tab layouts.
   --sidebar-width: 280px;
+  --sidebar-width--wide: 380px;
 }
 
 main {
@@ -11,7 +12,7 @@ main {
   padding: 3rem 2rem 2rem;
 
   .transits-calendar {
-    background-color: #000;
+    background-color: var(--color-darkest);
     border-radius: 1rem;
     padding: 2rem;
   }
@@ -20,13 +21,24 @@ main {
 
 .day-transits {
   font-size: var(--font-size-sm );
-  margin-top: 1rem;
+  margin-top: 0.5rem;
+
+  thead th {
+    padding: 0 0.5rem 4px;
+    color: var(--color-section-text);
+    font-size: var(--font-size-xs);
+    font-weight: 700;
+    text-align: left;
+    text-transform: uppercase;
+    letter-spacing: .09em;
+  }
+
   td {
     padding: 0.25rem 0.5rem;
   }
   tr:nth-child(odd) {
     td {
-      background-color: #191919;
+      background-color: #242424;
     }
   }
   td {
