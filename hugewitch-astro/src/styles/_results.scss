@@ -1,5 +1,16 @@
 @use 'tokens/breakpoints';
 
+.sigil {
+  display: flex;
+  justify-content: center;
+
+  img {
+    height: 36px;
+    width: auto;
+    filter: brightness(0) saturate(80%) invert(50%);
+  }
+}
+
 .results {
   margin: 2rem auto 0;
   // scroll-margin-top: 30px;
@@ -7,29 +18,65 @@
 
 .result-tabs {
   display: flex;
-  gap: 8px;
+  justify-content: space-between;
+  align-items: center;
   border-bottom: 1px solid var(--color-border);
   margin-bottom: 30px;
+  gap: 16px;
 
-  button {
-    padding: 12px 20px;
-    border: 0;
-    border-bottom: 3px solid var(--color-transparent);
-    background: var(--color-transparent);
-    color: var(--color-primary);
-    font: 600 var(--font-size-button) system-ui, sans-serif;
-    cursor: pointer;
+  &__tabs {
+    display: flex;
+    gap: 8px;
 
-    &[aria-selected="true"] {
-      border-bottom-color: var(--color-primary);
+    button {
+      padding: 12px 20px;
+      border: 0;
+      border-bottom: 3px solid var(--color-transparent);
+      background: var(--color-transparent);
+      color: var(--color-primary);
+      font: 600 var(--font-size-button) system-ui, sans-serif;
+      cursor: pointer;
+
+      &[aria-selected="true"] {
+        border-bottom-color: var(--color-primary);
+      }
+
+      &:focus-visible {
+        outline: 2px solid var(--color-primary);
+        outline-offset: -2px;
+      }
     }
+  }
 
-    &:focus-visible {
-      outline: 2px solid var(--color-primary);
-      outline-offset: -2px;
+  &__user {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    font-size: var(--font-size-description);
+    color: var(--color-primary);
+    white-space: nowrap;
+
+    #logout-button {
+      padding: 8px 16px;
+      border: 1px solid var(--color-border);
+      border-radius: 4px;
+      background: var(--color-transparent);
+      color: var(--color-primary);
+      font: 600 var(--font-size-button) system-ui, sans-serif;
+      cursor: pointer;
+
+      &:hover {
+        background: var(--color-border);
+      }
+
+      &:focus-visible {
+        outline: 2px solid var(--color-primary);
+        outline-offset: 2px;
+      }
     }
   }
 }
+
 
 .chart {
   text-align: center;

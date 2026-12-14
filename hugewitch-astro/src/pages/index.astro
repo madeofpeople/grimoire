@@ -1,7 +1,6 @@
 ---
 import ResultTabs from '../components/result-tabs/result-tabs.astro';
 import AddPersonDialog from '../components/AddPersonDialog.astro';
-import Header from '../components/Header.astro';
 import Notifications from '../components/notifications.astro';
 import BiwheelChart from '../components/biwheel-chart/biwheel-chart.astro';
 import ProfileSettings from '../components/ProfileSettings.astro';
@@ -36,12 +35,14 @@ const tabs = CANONICAL_TABS.map((canonicalId) => ({
   </feMerge>
 </filter>
     <main>
-      <Header />
       <Notifications />
 
       <p id="form-message" class="error" role="alert"></p>
 
       <section id="results" class="results">
+        <div class="sigil">
+          <img src="/hugewitch-sigil.svg" alt="" aria-hidden="true" />
+        </div>
         <ResultTabs
           tabs={tabs}
           activeTab={activeTab}

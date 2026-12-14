@@ -10,22 +10,29 @@ const { tabs, activeTab } = Astro.props;
 ---
 
 <div class="result-tabs" role="tablist" aria-label="Results">
-  {tabs.map(tab => (
-    <button
-      type="button"
-      role="tab"
-      id={tab.id}
-      data-tab={tab.id.replace(/-tab$/, '')}
-      aria-controls={tab.id.replace(/-tab$/, '')}
-      aria-selected={tab.id.replace(/-tab$/, '') === activeTab ? 'true' : 'false'}
-      tabindex={tab.id.replace(/-tab$/, '') === activeTab ? '0' : '-1'}
-    >
-      {tab.label}
-    </button>
-  ))}
+  <div class="result-tabs__tabs">
+    {tabs.map(tab => (
+      <button
+        type="button"
+        role="tab"
+        id={tab.id}
+        data-tab={tab.id.replace(/-tab$/, '')}
+        aria-controls={tab.id.replace(/-tab$/, '')}
+        aria-selected={tab.id.replace(/-tab$/, '') === activeTab ? 'true' : 'false'}
+        tabindex={tab.id.replace(/-tab$/, '') === activeTab ? '0' : '-1'}
+      >
+        {tab.label}
+      </button>
+    ))}
+  </div>
+  <div class="result-tabs__user">
+    <span id="user-email"></span>
+    <button type="button" id="logout-button">Log out</button>
+  </div>
 </div>
 
 <script>
+  import { pb, logout } from '../../lib/pb';
   (function() {
     const buttons = document.querySelectorAll<HTMLButtonElement>('.result-tabs button[data-tab]');
 
@@ -66,4 +73,9 @@ const { tabs, activeTab } = Astro.props;
       });
     });
   })();
+
+  // User email and logout
+  if (!pb.authStore.isValid) window.location.replace('/login');
+  document.querySelector<HTMLElement>('#user-email')!.textContent = pb.authStore.record?.email ?? '';
+  document.querySelector<HTMLButtonElement>('#logout-button')!.addEventListener('click', logout);
 </script>
