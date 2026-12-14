@@ -164,6 +164,25 @@ import { TAB_DOM_IDS } from '../types/app-state';
         this.draft.birth_city = label.split(',')[0].trim() || label;
         this.commit();
       });
+
+      // Re-initialize draft when Settings tab becomes active, so color changes
+      // from the People tab are reflected in the Settings tab.
+      document.addEventListener('tab-changed', (event) => {
+        const { tabId } = (event as CustomEvent).detail;
+        if (tabId === 'settings') {
+          // Re-read person data from the peopleList store
+          const peopleStore = Alpine.store('peopleList') as PeopleListStore;
+          const currentPerson = peopleStore.people.find((p) => p.id === this.draft.id);
+          if (currentPerson) {
+            this.draft.name = currentPerson.name;
+            this.draft.birth_date = currentPerson.birth_date;
+            this.draft.birth_time = currentPerson.birth_time;
+            this.draft.birth_city = currentPerson.birth_city;
+            this.draft.birth_city_id = currentPerson.birth_city_id;
+            this.draft.color = currentPerson.color;
+          }
+        }
+      });
     },
 
     setDateTime(value: string) {

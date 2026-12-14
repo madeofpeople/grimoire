@@ -5,7 +5,7 @@
 import Alpine from 'alpinejs';
 import type { Person } from '../lib/people';
 import { getSession, setSession } from '../lib/session-state';
-import { peopleList, personKey } from './people-store';
+import { peopleList, personKey, type PeopleListStore } from './people-store';
 import { syncUrl } from './url-state';
 import { SESSION_KEY_CHART_PERSON_ID } from '../types/app-state';
 
@@ -27,9 +27,9 @@ export function registerChartPerson(
     asc_lon: null,
     get current(): (Person & { id: string }) | null {
       if (!this.id) return null;
-      const store = Alpine.store('peopleList');
+      const store = Alpine.store('peopleList') as PeopleListStore | undefined;
       const people = store ? store.people : [];
-      return people.find((p) => p.id === this.id) ?? null;
+      return people.find((p: Person & { id: string }) => p.id === this.id) ?? null;
     },
   });
   const charts = new Map<string, string>();
@@ -92,7 +92,7 @@ export function registerChartPerson(
     //   example a user with more people than the page size). Picking the
     //   first person here would silently show the wrong chart and rewrite the
     //   URL to them.
-    let person = list.find((item) => item.id === store.id);
+    let person = list.find((item: Person & { id: string }) => item.id === store.id);
     if (!person) {
       if (store.id !== null) {
         // The requested person is not in the loaded list. Leave the selection
@@ -116,4 +116,25 @@ export function registerChartPerson(
     // Trigger URL sync when chart person changes
     syncUrl();
   });
+  // Re-run chart person loading when peopleList changes, so the chart
+  // picks up color changes or other person data updates from the People tab.
+  // This effect runs after the initial registration and whenever the people
+  // list is refreshed (e.g. after saving a person's color in the People tab).
+  Alpine.effect(() => {
+    const chartStore = Alpine.store('chartPerson') as { id: string | null };
+    const peopleStore = Alpine.store('peopleList') as PeopleListStore | undefined;
+    if (!peopleStore) return;
+    const people = peopleStore.people;
+
+    // If no chart person is selected or no people are loaded, do nothing.
+    if (!chartStore.id || people.length === 0) return;
+
+    // Find the current person in the store.
+    const person = people.find((p: Person & { id: string }) => p.id === chartStore.id);
+    if (!person) return;
+
+    // Re-trigger chart loading so any updated fields (like color) are used.
+    void loadChart(person);
+  });
+
 }
