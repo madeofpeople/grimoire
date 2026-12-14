@@ -63,6 +63,8 @@ export async function createPerson(person: Person): Promise<PeopleRecord> {
 }
 
 export async function updatePersonRecord(id: string, person: Person): Promise<PeopleRecord> {
+  // Use unique requestKey to prevent PocketBase SDK auto-cancellation
+  // when multiple updates happen in quick succession
   const record = await pb.collection('people').update(id, {
     Name: person.name,
     birth_date: person.birth_date,
@@ -73,6 +75,8 @@ export async function updatePersonRecord(id: string, person: Person): Promise<Pe
     birth_lat: person.birth_lat ?? null,
     birth_lon: person.birth_lon ?? null,
     color: person.color ?? DEFAULT_PERSON_COLOR,
+  }, {
+    requestKey: `person-update-${id}-${Date.now()}`,
   });
   return toPerson(record);
 }

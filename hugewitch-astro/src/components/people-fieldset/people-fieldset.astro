@@ -6,8 +6,9 @@ import FieldsetHeader from '../FieldsetHeader.astro';
 
 interface Props {
   mode: 'radio' | 'checkbox';
+  isLoading?: boolean;
 }
-const { mode } = Astro.props;
+const { mode, isLoading = false } = Astro.props;
 const legendId = `legend-people-${mode}`;
 const input = mode === 'radio'
   ? { type: 'radio', name: 'chart-person', model: '$store.chartPerson.id', value: 'person.id' }
@@ -16,7 +17,7 @@ const input = mode === 'radio'
 <script type="module"> import '@dile/ui/components/color-picker/color-picker.js';</script>
 
 <fieldset aria-labelledby={legendId}>
-  <FieldsetHeader legend="People" legendId={legendId}>
+  <FieldsetHeader legend={isLoading ? 'People Loading' : 'People'} legendId={legendId}>
     <button
       type="button"
       class="icon-button people-edit"
@@ -31,46 +32,57 @@ const input = mode === 'radio'
       <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
     </button>
   </FieldsetHeader>
-  {mode === 'checkbox' && (
-    <div>
-      <div class="fieldset-bulk">
-        <button type="button" @click="$store.peopleList.selectAll(true)">Select all</button>
-        <button type="button" @click="$store.peopleList.selectAll(false)">Unselect all</button>
-      </div>
+
+  {isLoading ? (
+    <div class="skeleton-loader">
+      <span class="skeleton-text" style="width: 100%; margin: 16px 0;"></span>
+      <span class="skeleton-text" style="width: 80%; margin: 8px 0;"></span>
+      <span class="skeleton-text" style="width: 60%; margin: 8px 0;"></span>
     </div>
-  )}
-  <template x-for="(person, index) in $store.peopleList.people" :key="person.id">
-    <div class="people-row">
-      <label class="people-option">
-        {input.type === 'radio'
-          ? <input type="radio" name={input.name} x-model={input.model} :value={input.value} />
-          : <input type="checkbox" x-model={input.model} />}
-                      <span x-text="person.name"></span>
-      </label>
-        <dile-color-picker class="transit-filters-dot"
-                       :value="person.color || '#ff14af'"
-                       @click.stop
+  ) : (
+    <>
+      {mode === 'checkbox' && (
+        <div>
+          <div class="fieldset-bulk">
+            <button type="button" @click="$store.peopleList.selectAll(true)">Select all</button>
+            <button type="button" @click="$store.peopleList.selectAll(false)">Unselect all</button>
+          </div>
+        </div>
+      )}
+      <template x-for="(person, index) in $store.peopleList.people" :key="person.id">
+        <div class="people-row">
+          <label class="people-option">
+            {input.type === 'radio'
+              ? <input type="radio" name={input.name} x-model={input.model} :value={input.value} />
+              : <input type="checkbox" x-model={input.model} />}
+            <span x-text="person.name"></span>
+          </label>
+          <dile-color-picker class="transit-filters-dot"
+                         :value="person.color || '#ff14af'"
+                         @click.stop
 @element-changed="$store.peopleList.update(person.id, { color: $event.detail.value })
-""                       style="--dile-color-picker-swatch-size: 10px; --dile-color-picker-swatch-border-radius: 50%; --dile-color-picker-swatch-border-width: 0; --dile-color-picker-swatch-border-color: transparent; margin-bottom: 0;"
+""                         style="--dile-color-picker-swatch-size: 10px; --dile-color-picker-swatch-border-radius: 50%; --dile-color-picker-swatch-border-width: 0; --dile-color-picker-swatch-border-color: transparent; margin-bottom: 0;"
 ></dile-color-picker>
-      <button
-        type="button"
-        class="icon-button people-edit-row"
-        x-show="$store.peopleList.editing"
-        :aria-label="'Edit ' + person.name"
-        @click="$dispatch('open-person-editor', { id: person.id, name: person.name, birth_date: person.birth_date, birth_time: person.birth_time, birth_city: person.birth_city, birth_city_id: person.birth_city_id, color: person.color })"
-      >
-        <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M3 17.25V21h3.75L17.8 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>
-      </button>
-      <button
-        type="button"
-        class="icon-button people-remove"
-        x-show="$store.peopleList.editing"
-        :aria-label="'Remove ' + person.name"
-        @click="$store.peopleList.remove(person.id)"
-      >
-        <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
-      </button>
-    </div>
-  </template>
+          <button
+            type="button"
+            class="icon-button people-edit-row"
+            x-show="$store.peopleList.editing"
+            :aria-label="'Edit ' + person.name"
+            @click="$dispatch('open-person-editor', { id: person.id, name: person.name, birth_date: person.birth_date, birth_time: person.birth_time, birth_city: person.birth_city, birth_city_id: person.birth_city_id, color: person.color })"
+          >
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M3 17.25V21h3.75L17.8 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>
+          </button>
+          <button
+            type="button"
+            class="icon-button people-remove"
+            x-show="$store.peopleList.editing"
+            :aria-label="'Remove ' + person.name"
+            @click="$store.peopleList.remove(person.id)"
+          >
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
+          </button>
+        </div>
+      </template>
+    </>
+  )}
 </fieldset>

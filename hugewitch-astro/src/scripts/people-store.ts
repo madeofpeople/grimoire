@@ -138,30 +138,40 @@ export function registerPeopleStore() {
     },
 
     // Update by ID; rename is just a name change on the same ID.
-    update(id: string, person: Person): string | null {
-      const store = Alpine.store('peopleList') as PeopleListStore;
-      const index = store.people.findIndex((item: StoredPerson) => item.id === id);
-      if (index === -1) return 'That person no longer exists.';
+    // Debounced to avoid PocketBase SDK auto-cancellation on rapid updates (e.g., color picker).
+    update: (() => {
+      const pending = new Map<string, NodeJS.Timeout>();
+      return (id: string, person: Person): string | null => {
+        const store = Alpine.store('peopleList') as PeopleListStore;
+        const index = store.people.findIndex((item: StoredPerson) => item.id === id);
+        if (index === -1) return 'That person no longer exists.';
 
-      const existing = store.people[index];
-      if (person.name !== existing.name && store.people.some((item: StoredPerson) => item.name === person.name)) {
-        return 'A person with that name already exists.';
-      }
+        const existing = store.people[index];
+        if (person.name !== existing.name && store.people.some((item: StoredPerson) => item.name === person.name)) {
+          return 'A person with that name already exists.';
+        }
 
-      const next = [...store.people];
-      next[index] = { ...existing, ...person, id: existing.id }; // Preserve ID
-      store.people = next;
+        const next = [...store.people];
+        next[index] = { ...existing, ...person, id: existing.id }; // Preserve ID
+        store.people = next;
 
-      if (isPbAuthenticated()) {
-        updatePersonRecord(id, person).catch((error) => {
-          console.error('Unable to update person in PocketBase:', error);
-        });
-      }
+        if (isPbAuthenticated()) {
+          // Debounce PocketBase update to avoid auto-cancellation
+          const existingTimeout = pending.get(id);
+          if (existingTimeout) clearTimeout(existingTimeout);
+          pending.set(id, setTimeout(() => {
+            pending.delete(id);
+            updatePersonRecord(id, person).catch((error) => {
+              console.error('Unable to update person in PocketBase:', error);
+            });
+          }, 300));
+        }
 
-      // Rename: filter key is by ID, so no change needed
-      // Chart person store holds ID, so no change needed for selection
-      return null;
-    },
+        // Rename: filter key is by ID, so no change needed
+        // Chart person store holds ID, so no change needed for selection
+        return null;
+      };
+    })(),
 
     remove(id: string) {
       const store = Alpine.store('peopleList') as PeopleListStore;

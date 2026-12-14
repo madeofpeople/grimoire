@@ -64,6 +64,10 @@ input[type=datetime-local],
     background-color: #333;
     margin-top: 6px;
     color: #ccc;
+
+    .item {
+        color: #ccc;
+    }
 }
 
 .ts-control input {
@@ -120,7 +124,7 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator {
 }
 
 .error {
-  color: var(--color-error);
+  color: #fff; // var(--color-error);
   font-size: var(--font-size-description);
   line-height: 1.5;
 

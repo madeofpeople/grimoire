@@ -34,15 +34,17 @@ export function createMoonPhaseMarker() {
 
   function decorate(el: HTMLElement, date: string) {
     const phase = phaseByDate.get(date);
-    if (!phase || el.querySelector('.moon-change-label')) return;
-    el.classList.add('moon-change');
-    const tag = document.createElement('span');
-    tag.className = 'moon-change-label';
-    tag.textContent = phase.emoji;
-    tag.title = phase.name;
-    tag.setAttribute('role', 'img');
-    tag.setAttribute('aria-label', phase.name);
-    el.append(tag);
+    if (!phase || el.querySelector('.fc-moon-phase')) return;
+    
+    // Mark day cell for flex layout
+    el.classList.add('has-moon-phase');
+    
+    const footer = document.createElement('div');
+    footer.className = 'fc-moon-footer';
+    footer.innerHTML = `<span class="fc-moon-phase" title="${phase.name}" role="img" aria-label="${phase.name}">${phase.emoji}</span>`;
+    
+    // Append to day cell (info.el) - will be positioned at bottom via flexbox
+    el.appendChild(footer);
   }
 
   return {

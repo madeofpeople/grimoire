@@ -92,6 +92,49 @@
   }
 }
 
+/* Chart skeleton styles */
+.skeleton-chart-placeholder {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 600px;
+  background: var(--color-surface);
+}
+
+.skeleton-chart-circle {
+  width: 80px;
+  height: 80px;
+  background: var(--color-surface-dim);
+  border-radius: 50%;
+  margin: 8px;
+  animation: skeleton-spin 1.2s ease-in-out infinite;
+}
+
+@keyframes skeleton-spin {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(360deg); }
+}
+
+/* People fieldset skeleton */
+.skeleton-loader {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 24px;
+}
+
+.skeleton-text {
+  height: 12px;
+  background: var(--color-surface-dim);
+  border-radius: 4px;
+  animation: skeleton-fade 1.5s ease-in-out infinite;
+}
+
+@keyframes skeleton-fade {
+  0%, 100% { opacity: 0.4; }
+  50% { opacity: 0.8; }
+}
+
 .transit-tooltip {
   position: absolute;
   z-index: 10;
@@ -175,23 +218,35 @@
 }
 
 // Day cells where the moon phase name changes (data: api.tasta.space).
-.moon-change {
-  position: relative;
-  background: var(--color-surface);
+// Target the day cell directly (role="cell") for custom monarch theme.
+.has-moon-phase {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
 }
 
-.moon-change-label {
-  position: absolute;
-  z-index: 5;
-  top: 4px;
-  right: 6px;
-  font-size: var(--font-size-description);
+// Override fixed min-height on events container to allow flex growth
+.has-moon-phase > div[role="list"] {
+  flex-grow: 1;
+  min-height: 0 !important;
+}
+
+// Moon phase footer pinned to bottom right inside normal layout flow
+.fc-moon-footer {
+  display: flex;
+  justify-content: flex-end;
+  padding: 2px 6px 4px;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.fc-moon-phase {
+  font-size: calc(var(--font-size-description) * 1.5);
   line-height: 1;
-  pointer-events: auto;
-  cursor: help;
+  opacity: 0.85;
 }
 
-// Day number top row: date on the left (moon marker sits on the right).
+// Day number top row: date on the left.
 .day-cell-top {
   justify-content: flex-start;
   text-align: left;
