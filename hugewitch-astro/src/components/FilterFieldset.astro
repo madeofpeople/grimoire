@@ -97,7 +97,24 @@ const legendId = `legend-${store}-${group}-${(legend || '').toLowerCase().replac
       <input type="checkbox" x-model={`$store.${store}.${group}['${name}']`} />
       {dots && <span class="transit-filters-dot" style=`background-color: var(--color-aspect-${name});` aria-hidden="true"></span>}
       <span class="aspect-name" style="flex: 0 0 auto; text-align: left; white-space: nowrap;">{name}</span>
-      <span class="aspect-symbol" style=`margin-left: auto; font-size: 1em; flex-shrink: 0; color: var(--color-aspect-${name});`>{(group === 'natal' ? natalSymbols : aspectSymbols)[name]}<span class="sr-only">{name}</span></span>
+      <span class="aspect-symbol" style={`--symbol-color: var(--color-aspect-${name}); margin-left: auto; font-size: 1em; flex-shrink: 0;`}>{(group === 'natal' ? natalSymbols : aspectSymbols)[name]}<span class="sr-only">{name}</span></span>
     </label>
   ))}
 </fieldset>
+
+<style>
+  label .aspect-symbol {
+    display: inline-block;
+    width: 2rem;
+    text-align: center;
+    color: inherit;
+    transition: color 120ms ease;
+    transition-property: color;
+    transition-duration: 0.8s;
+    transition-timing-function: ease-out;
+  }
+
+  label:hover .aspect-symbol {
+    color: var(--symbol-color);
+  }
+</style>

@@ -22,6 +22,18 @@ function eventColor(person: Person, index: number): string {
   return person.color || `var(${personColorToken(index)})`;
 }
 
+// Pick dark or light text for maximum contrast against a background color.
+// Same luminance threshold as the Sass text-color() function.
+function personTextColor(bg: string): string {
+  if (bg.startsWith('var(')) return 'var(--color-white)';
+  const hex = bg.replace('#', '');
+  const r = parseInt(hex.slice(0, 2), 16);
+  const g = parseInt(hex.slice(2, 4), 16);
+  const b = parseInt(hex.slice(4, 6), 16);
+  const luma = 0.299 * r + 0.587 * g + 0.114 * b;
+  return luma > 128 ? '#222' : '#eee';
+}
+
 async function postJson(url: string, body: unknown, signal: AbortSignal, failure: string) {
   const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal, credentials: 'include' });
   const result = await response.json();
@@ -84,7 +96,7 @@ function spanToEvent(span: TransitSpan, spanIndex: number, person: Person, index
       end: addDays(span.lastDate, 1),
       allDay: true,
       color: eventColor(person, index),
-      contrastColor: 'var(--color-white)',
+      contrastColor: personTextColor(eventColor(person, index)),
       extendedProps: { span, person: person.name, tz: result.tz },
     };
   } else {
@@ -95,7 +107,7 @@ function spanToEvent(span: TransitSpan, spanIndex: number, person: Person, index
       end: span.lastUtc,
       allDay: false,
       color: eventColor(person, index),
-      contrastColor: 'var(--color-white)',
+      contrastColor: personTextColor(eventColor(person, index)),
       extendedProps: { span, person: person.name, tz: result.tz },
     };
   }

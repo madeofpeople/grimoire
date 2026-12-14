@@ -52,4 +52,38 @@
   --color-aspect-PartOfFortune: #FFD700;
   --color-aspect-ASC: #FFD700;
   --color-aspect-MC: #FFD700;
+
+  // Person color tokens (one per person slot, cycled by index).
+  --color-person-1: #ff6b6b;
+  --color-person-1-contrast: text-color(#ff6b6b);
+  --color-person-2: #4ecdc4;
+  --color-person-2-contrast: text-color(#4ecdc4);
+  --color-person-3: #ffe66d;
+  --color-person-3-contrast: text-color(#ffe66d);
+  --color-person-4: #a29bfe;
+  --color-person-4-contrast: text-color(#a29bfe);
+  --color-person-5: #ff9ff3;
+  --color-person-5-contrast: text-color(#ff9ff3);
+  --color-person-6: #54a0ff;
+  --color-person-6-contrast: text-color(#54a0ff);
+}
+
+// Pick dark or light text for maximum contrast against a background color.
+// Uses perceptually-weighted relative luminance; threshold at middle gray (128/255).
+// No sass:math needed — just sass:color.
+@function text-color($bg, $dark: #222, $light: #eee) {
+  $r: color.red($bg);
+  $g: color.green($bg);
+  $b: color.blue($bg);
+  $luma: 0.299 * $r + 0.587 * $g + 0.114 * $b;
+  @if $luma > 128 {
+      @return $dark;
+    } @else {
+      @return $light;
+    }
+}
+
+@mixin auto-contrast-bg($bg, $dark: #222, $light: #eee) {
+  background-color: $bg;
+  color: text-color($bg, $dark, $light);
 }
