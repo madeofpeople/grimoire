@@ -13,6 +13,9 @@ export interface Person {
   birth_city_tz?: string;
   birth_lat?: number;
   birth_lon?: number;
+  color?: string;
 }
+
+export const DEFAULT_PERSON_COLOR = '#ff14af';
 
 export const people: Person[] = [];

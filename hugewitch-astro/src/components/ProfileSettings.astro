@@ -28,6 +28,7 @@ import { TAB_DOM_IDS } from '../types/app-state';
         <thead>
           <tr>
             <th scope="col">Name</th>
+            <th scope="col">Color</th>
             <th scope="col">Birth date and time</th>
             <th scope="col">Location</th>
             <th scope="col"><span class="visually-hidden">Actions</span></th>
@@ -39,6 +40,13 @@ import { TAB_DOM_IDS } from '../types/app-state';
               <td>
                 <input type="text" x-model="draft.name" @change="commit()" :aria-label="'Name for ' + original" />
                 <p class="error" x-text="error"></p>
+              </td>
+              <td>
+                <dile-color-picker
+                  name="color"
+                  :value="draft.color"
+                  @element-changed="setColor($event.detail.value)"
+                ></dile-color-picker>
               </td>
               <td>
                 <input
@@ -75,6 +83,7 @@ import { TAB_DOM_IDS } from '../types/app-state';
 
 <script>
   import Alpine from 'alpinejs';
+  import '@dile/ui/components/color-picker/color-picker.js';
   import { createCitySelect } from '../lib/city-select';
   import { saveDefaultObservationPlace, fetchDefaultObservationPlace } from '../lib/pb-profile';
   import type { PeopleListStore } from '../scripts/people-store';
@@ -135,10 +144,11 @@ import { TAB_DOM_IDS } from '../types/app-state';
   }));
 
   // Bulk people editor (from PeopleBulk.astro)
-  Alpine.data('bulkRow', (person: { id: string; name: string; birth_date: string; birth_time: string; birth_city: string; birth_city_id: string }) => ({
+  Alpine.data('bulkRow', (person: { id: string; name: string; birth_date: string; birth_time: string; birth_city: string; birth_city_id: string; birth_city_tz?: string; birth_lat?: number; birth_lon?: number; color?: string }) => ({
     original: person.name,
     draft: { ...person },
     error: '',
+    colorSaveTimer: null as ReturnType<typeof setTimeout> | null,
 
     init() {
       const select = this.$el.querySelector('select') as HTMLSelectElement;
@@ -164,6 +174,13 @@ import { TAB_DOM_IDS } from '../types/app-state';
       this.commit();
     },
 
+    setColor(value: string) {
+      if (!/^#[0-9A-Fa-f]{6}$/.test(value) || value === this.draft.color) return;
+      this.draft.color = value;
+      if (this.colorSaveTimer) clearTimeout(this.colorSaveTimer);
+      this.colorSaveTimer = setTimeout(() => this.commit(), 250);
+    },
+
     commit() {
       const name = this.draft.name.trim();
       if (!name) {
@@ -171,7 +188,15 @@ import { TAB_DOM_IDS } from '../types/app-state';
         return;
       }
       const failure = (Alpine.store('peopleList') as PeopleListStore).update(this.draft.id, {
-        name, birth_date: this.draft.birth_date, birth_time: this.draft.birth_time, birth_city: this.draft.birth_city, birth_city_id: this.draft.birth_city_id,
+        name,
+        birth_date: this.draft.birth_date,
+        birth_time: this.draft.birth_time,
+        birth_city: this.draft.birth_city,
+        birth_city_id: this.draft.birth_city_id,
+        birth_city_tz: this.draft.birth_city_tz,
+        birth_lat: this.draft.birth_lat,
+        birth_lon: this.draft.birth_lon,
+        color: this.draft.color,
       });
       if (failure) {
         this.error = failure;

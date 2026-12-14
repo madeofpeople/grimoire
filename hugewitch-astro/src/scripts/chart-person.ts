@@ -21,7 +21,17 @@ export function registerChartPerson(
   // same time. The session value is a fallback for when there is no resolved
   // id (no people loaded, or a signed-out visitor).
   const initialId = resolvedPersonId ?? getSession(STORAGE_KEY) ?? null;
-  Alpine.store('chartPerson', { id: initialId, moon_lon: null, asc_lon: null });
+  Alpine.store('chartPerson', {
+    id: initialId,
+    moon_lon: null,
+    asc_lon: null,
+    get current(): (Person & { id: string }) | null {
+      if (!this.id) return null;
+      const store = Alpine.store('peopleList');
+      const people = store ? store.people : [];
+      return people.find((p) => p.id === this.id) ?? null;
+    },
+  });
   const charts = new Map<string, string>();
   let request: AbortController | undefined;
 

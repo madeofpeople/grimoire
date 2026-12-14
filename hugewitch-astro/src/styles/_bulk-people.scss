@@ -37,16 +37,6 @@
     letter-spacing: .09em;
   }
 
-  input[type=text] {
-    width: 100%;
-    min-height: 44px;
-    border: 1px solid var(--color-input-border);
-    border-radius: 9px;
-    background: var(--color-white);
-    padding: 10px;
-    font: inherit;
-  }
-
   input[type=datetime-local] {
     min-height: 44px;
     padding: 10px;

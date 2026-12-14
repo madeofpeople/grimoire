@@ -18,6 +18,10 @@ import 'temporal-polyfill/global';
 
 export const personColorToken = (index: number) => `--color-person-${(index % 6) + 1}`;
 
+function eventColor(person: Person, index: number): string {
+  return person.color || `var(${personColorToken(index)})`;
+}
+
 async function postJson(url: string, body: unknown, signal: AbortSignal, failure: string) {
   const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal, credentials: 'include' });
   const result = await response.json();
@@ -79,7 +83,7 @@ function spanToEvent(span: TransitSpan, spanIndex: number, person: Person, index
       start: span.firstDate,
       end: addDays(span.lastDate, 1),
       allDay: true,
-      color: `var(${personColorToken(index)})`,
+      color: eventColor(person, index),
       contrastColor: 'var(--color-white)',
       extendedProps: { span, person: person.name, tz: result.tz },
     };
@@ -90,7 +94,7 @@ function spanToEvent(span: TransitSpan, spanIndex: number, person: Person, index
       start: span.firstUtc,
       end: span.lastUtc,
       allDay: false,
-      color: `var(${personColorToken(index)})`,
+      color: eventColor(person, index),
       contrastColor: 'var(--color-white)',
       extendedProps: { span, person: person.name, tz: result.tz },
     };
@@ -521,7 +525,10 @@ export function initPeopleCalendar(el: HTMLElement, errorsEl: HTMLElement) {
   Alpine.effect(() => {
     const current = filters();
     const list = peopleList();
-    for (const person of list) void current.people[person.id];
+    for (const person of list) {
+      void current.people[person.id];
+      void person.color;
+    }
     const validKeys = new Set(list.map(personKey));
     for (const person of list) {
       const key = personKey(person);

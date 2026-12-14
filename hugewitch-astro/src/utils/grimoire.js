@@ -328,6 +328,7 @@ document.querySelectorAll('.people-add').forEach((button) => button.addEventList
 document.body.addEventListener('open-person-editor', (event) => {
   openPersonDialog((event as CustomEvent<{ name: string; date: string; time: string; place: string; cityId: string }>).detail);
 });
+// Color picker event listener removed - using alternative approach
 document.querySelector('#add-person-cancel')!.addEventListener('click', () => personDialog.close());
 
 personForm.addEventListener('submit', async (event) => {

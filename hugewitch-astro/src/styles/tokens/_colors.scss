@@ -37,11 +37,19 @@
   --color-aspect-decile: #a0306e;
   --color-aspect-tredecile: #4a5560;
 
-  // Person colors (People tab), assigned in list order and cycling: each has at least 4.5:1 contrast with white text.
-  --color-person-1: #1f5fa8;
-  --color-person-2: #b3261e;
-  --color-person-3: #1d6b3a;
-  --color-person-4: #6b4fa0;
-  --color-person-5: #a14400;
-  --color-person-6: #00707a;
+  --color-aspect-Sun: #FFD700;
+  --color-aspect-Moon: #C0C0C0;
+  --color-aspect-Mercury: #FFA500;
+  --color-aspect-Venus: #32CD32;
+  --color-aspect-Mars: #DC143C;
+  --color-aspect-Jupiter: #4B0082;
+  --color-aspect-Saturn: #2F4F4F;
+  --color-aspect-Uranus: #00FFFF;
+  --color-aspect-Neptune: #0000FF;
+  --color-aspect-Pluto: #8B0000;
+  --color-aspect-TrueNode: #8A2BE2;
+  --color-aspect-Chiron: #FF69B4;
+  --color-aspect-PartOfFortune: #FFD700;
+  --color-aspect-ASC: #FFD700;
+  --color-aspect-MC: #FFD700;
 }

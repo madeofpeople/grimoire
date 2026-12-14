@@ -44,8 +44,11 @@ const input = mode === 'radio'
         {input.type === 'radio'
           ? <input type="radio" name={input.name} x-model={input.model} :value={input.value} />
           : <input type="checkbox" x-model={input.model} />}
-        <span class="transit-filters-dot" :style="'background: var(--color-person-' + (index % 6 + 1) + ')'" aria-hidden="true"></span>
-        <span x-text="person.name"></span>
+        <span class="transit-filters-dot"
+                          :style="'background: ' + (person.color || 'var(--color-accent)')"
+                          aria-hidden="true"
+        ></span>
+                      <span x-text="person.name"></span>
       </label>
       <button
         type="button"

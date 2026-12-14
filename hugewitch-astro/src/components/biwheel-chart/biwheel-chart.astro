@@ -3,6 +3,11 @@
 // natal data tables, and day panel.
 import DateWheelBar from '../date-wheel-bar/date-wheel-bar.astro';
 import PeopleFieldset from '../people-fieldset/people-fieldset.astro';
+import ChartHeader from './chart-header.astro';
+import BiwheelFigure from './biwheel-figure.astro';
+import NatalDataTables from './natal-data-tables.astro';
+import DayPanel from './day-panel.astro';
+
 const initialChartMode = 'transit';
 ---
 
@@ -15,104 +20,12 @@ const initialChartMode = 'transit';
     </div>
   </aside>
   <main class="biwheel-main main">
-    <header
-      class="chart-person-header"
-      x-data="{
-        person: null,
-        init() {
-          this.updatePerson();
-          this.$watch('$store.chartPerson.id', () => this.updatePerson());
-          this.$watch(() => $store.peopleList.people, () => this.updatePerson());
-        },
-        updatePerson() {
-          this.person = $store.peopleList.people.find((p) => p.id === $store.chartPerson.id);
-        },
-        formatDate(dateStr) {
-          if (!dateStr) return '';
-          const [year, month, day] = dateStr.split('-').map(Number);
-          if (!year || !month || !day) return dateStr;
-          return new Intl.DateTimeFormat('en-US', {
-            month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC'
-          }).format(new Date(Date.UTC(year, month - 1, day)));
-        },
-        sunSign(dateStr) {
-          if (!dateStr) return '';
-          const [_, m, d] = dateStr.split('-').map(Number);
-          if (!m || !d) return '';
-          const md = m * 100 + d;
-          if (md >= 321 && md <= 419) return 'Aries';
-          if (md >= 420 && md <= 520) return 'Taurus';
-          if (md >= 521 && md <= 620) return 'Gemini';
-          if (md >= 621 && md <= 822) return 'Cancer';
-          if (md >= 823 && md <= 922) return 'Libra';
-          if (md >= 1023 && md <= 1121) return 'Scorpio';
-          if (md >= 1122 && md <= 1221) return 'Sagittarius';
-          return 'Pisces';
-        },
-        moonSign(lon) {
-          if (!lon) return '';
-          const signs = ['Aries', 'Taurus', 'Gemini', 'Cancer', 'Leo', 'Virgo', 'Libra', 'Scorpio', 'Sagittarius', 'Capricorn', 'Aquarius', 'Pisces'];
-          const idx = Math.floor(((lon % 360) + 360) % 360 / 30);
-          return signs[idx];
-        },
-        risingSign(lon) {
-          if (!lon) return '';
-          const signs = ['Aries', 'Taurus', 'Gemini', 'Cancer', 'Leo', 'Virgo', 'Libra', 'Scorpio', 'Sagittarius', 'Capricorn', 'Aquarius', 'Pisces'];
-          const idx = Math.floor(((lon % 360) + 360) % 360 / 30);
-          return signs[idx];
-        }
-      }"
-      x-show="person"
-    >
-      <h2 x-text="person ? person.name : ''"></h2>
-      <p x-text="person ? formatDate(person.birth_date) + ' · ' + person.birth_time + ' · ' + sunSign(person.birth_date) + ' · ' + moonSign($store.chartPerson.moon_lon) + ' · ' + risingSign($store.chartPerson.asc_lon) + ' · ' + person.birth_city + (person.birth_city_tz ? ' · ' + person.birth_city_tz : '') : ''"></p>
-      <!-- Chart mode toggle -->
-      <div class="chart-mode-control" role="group" aria-labelledby="chart-mode-legend">
-        <span class="chart-mode-legend" id="chart-mode-legend">Transit lines represent </span>
-        <dile-switch
-          name="chart-mode"
-          aria-labelledby="chart-mode-legend"
-          usereactivelabels
-          checkedlabel="Natal  "
-          uncheckedlabel="Heaven"
-          id="chart-mode-switch">
-        </dile-switch>
-      </div>
-      <p class="biwheel-caption">Inner: Natal Chart | Outer: Transits</p>
-      <time class="biwheel-time" x-data="{ observationDateTime: '' }" x-init="observationDateTime = $store.biwheelObservation.dateTime || ''; $watch('$store.biwheelObservation.dateTime', v => observationDateTime = v)" x-text="observationDateTime"></time>
-
-    </header>
-
-    <div id="biwheel-figure" class="biwheel-figure"></div>
-    <div class="natal-data">
-      <table>
-        <caption>Planets</caption>
-        <thead><tr><th scope="col">Planet</th><th scope="col">Sign</th><th scope="col">Degree</th><th scope="col">Retrograde</th></tr></thead>
-        <tbody id="planets-data"></tbody>
-      </table>
-      <table>
-        <caption>Angles</caption>
-        <thead><tr><th scope="col">Angle</th><th scope="col">Sign</th><th scope="col">Degree</th></tr></thead>
-        <tbody id="angles-data"></tbody>
-      </table>
-      <table>
-        <caption id="houses-caption">House cusps</caption>
-        <thead><tr><th scope="col">House</th><th scope="col">Sign</th><th scope="col">Degree</th></tr></thead>
-        <tbody id="houses-data"></tbody>
-      </table>
-      <table>
-        <caption>Aspects</caption>
-        <thead><tr><th scope="col">Planets</th><th scope="col">Aspect</th><th scope="col">Orb</th></tr></thead>
-        <tbody id="aspects-data"></tbody>
-      </table>
-      <table>
-        <caption>Moon phase &amp; sect</caption>
-        <tbody id="moon-sect-data"></tbody>
-      </table>
-    </div>
+    <ChartHeader />
+    <BiwheelFigure />
+    <NatalDataTables />
   </main>
   <aside>
-      <div id="day-panel" class="day-panel"></div>
+    <DayPanel />
   </aside>
 </div>
 
@@ -156,15 +69,19 @@ const initialChartMode = 'transit';
   import { instantToWall, formatLocalDateTime, formatInstantUtc, wallToInstant } from '../../lib/observation-time';
   import { resolvePlace } from '../../lib/observation-place';
   import { notify } from '../../scripts/notifications';
+  import { formatTime12Hour } from '../../utils/date';
+  import {
+    ASPECT_DEGREES,
+    SYMBOLS,
+    ASTRO_SYMBOL_NAMES,
+    DISPLAY_NAMES,
+    signOf,
+  } from '../../utils/astrology';
   // Register dile-switch web component
   import '@dile/ui/components/switch/switch.js';
-
-  // Format time in 12-hour AM/PM format
-  function formatTime12Hour(hour: number, minute: number): string {
-    const h = hour % 12 || 12;
-    const ampm = hour >= 12 ? 'PM' : 'AM';
-    return String(h).padStart(2, '0') + ':' + String(minute).padStart(2, '0') + ' ' + ampm;
-  }
+  // Register Alpine.data controllers
+  import '../../scripts/chart-person-header';
+  import '../../scripts/biwheel-chart';
 
   /* ──► BiwheelChart.astro ── shared elements (server-rendered in index.astro) ── */
   const message = document.getElementById('form-message')!;
@@ -173,8 +90,6 @@ const initialChartMode = 'transit';
   const chartDayChart = document.getElementById('chart-day-chart') as HTMLInputElement;
 
   /* ──► BiwheelChart.astro ── observation place (Location) select ───────────── */
-  // The Chart tab drives the same shared observation as the People tab: the
-  // Location select changes the place and keeps the wall date/time.
   const chartCityError = document.querySelector<HTMLElement>('#chart-city-error');
   const chartCity = createCitySelect('#chart-city', chartCityError!);
 
@@ -238,16 +153,6 @@ const initialChartMode = 'transit';
     asc_lon?: number;
   };
 
-  const SIGNS = [
-    'Aries', 'Taurus', 'Gemini', 'Cancer', 'Leo', 'Virgo',
-    'Libra', 'Scorpio', 'Sagittarius', 'Capricorn', 'Aquarius', 'Pisces'
-  ];
-
-  function signOf(lon: number) {
-    const idx = Math.floor(((lon % 360) + 360) % 360 / 30);
-    return SIGNS[idx];
-  }
-
   function fillRows(tbodyId: string, rows: string[][]) {
     const tbody = document.getElementById(tbodyId);
     if (tbody) {
@@ -302,12 +207,12 @@ const initialChartMode = 'transit';
   }
 
   /* ──► BiwheelChart.astro ── requestChartDay ────────────────────────────────── */
-  // Client-side biwheel + Chart Tab via astrochart (replaces Starluck SVG swap).
   async function requestChartDay() {
     console.log('[BiwheelChart] requestChartDay', { hasChart: !!chartDayChart.value });
     if (!chartDayChart.value) return;
     try {
-      await renderBiwheel(chartMode);
+      const biwheelStore = Alpine.store('biwheelChart') as { chartMode: 'transit' | 'natal' };
+      await renderBiwheel(biwheelStore.chartMode);
     } catch (error) {
       const errMsg = error instanceof Error ? error.message : 'Unable to render the biwheel.';
       message.textContent = errMsg;
@@ -318,16 +223,10 @@ const initialChartMode = 'transit';
   }
 
   function setChartMode(mode: 'transit' | 'natal') {
-    chartMode = mode;
-    // Re-render with new mode when toggle is clicked
-    renderBiwheel(chartMode);
+    const biwheelStore = Alpine.store('biwheelChart') as { setChartMode: (m: 'transit' | 'natal') => void; chartMode: 'transit' | 'natal' };
+    biwheelStore.setChartMode(mode);
+    renderBiwheel(biwheelStore.chartMode);
   }
-
-  const ASPECT_DEGREES: Record<string, number> = {
-    conjunction: 0, opposition: 180, trine: 120, square: 90, sextile: 60,
-    semisextile: 30, semisquare: 45, sesquiquadrate: 135, quincunx: 150,
-    decile: 36, tredecile: 108, quintile: 72, biquintile: 144,
-  };
 
   function toAstroData(chart: { planets: Record<string, { lon: number; retro?: boolean }>; angles: { ASC: number } }) {
     const planets: Record<string, [number, number]> = {};
@@ -358,28 +257,6 @@ const initialChartMode = 'transit';
   }
 
   /* ──► BiwheelChart.astro ── SYMBOLS + stroke calc + tooltip ────────────────── */
-  const SYMBOLS: Record<string, string> = {
-    Sun: '☉', Moon: '☽', Mercury: '☿', Venus: '♀', Mars: '♂',
-    Jupiter: '♃', Saturn: '♄', Uranus: '♅', Neptune: '♆', Pluto: '♇',
-    TrueNode: '☊', SouthNode: '☋', Chiron: '⚷', PartOfFortune: '⊕',
-  };
-
-  // Starluck point names that astrochart draws under a different symbol key.
-  // Anything not listed here must match astrochart's SYMBOL_* settings, or the
-  // library falls back to its yellow "unknown point" circle.
-  const ASTRO_SYMBOL_NAMES: Record<string, string> = {
-    TrueNode: 'NNode',
-    SouthNode: 'SNode',
-    PartOfFortune: 'Fortune',
-  };
-
-  // Astrochart keys back to Starluck vocabulary, for the tooltip text.
-  const DISPLAY_NAMES: Record<string, string> = {
-    NNode: 'TrueNode',
-    SNode: 'SouthNode',
-    Fortune: 'PartOfFortune',
-  };
-
   const BASE_STROKE_WIDTH = 1.8;
   const STROKE_WIDTH_DELTA = 0.75;
   const BASE_STROKE_OPACITY = 0.55;
@@ -562,9 +439,17 @@ const initialChartMode = 'transit';
     });
   }
 
+  /* ──► BiwheelChart.astro ── client-side biwheel cache ───────────────────── */
+  const chartCache = new Map();
+  const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
+  function cacheKey(instantUtc: string, placeId: string) {
+    return instantUtc + ':' + placeId;
+  }
+
   /* ──► BiwheelChart.astro ── renderBiwheel (astrochart + Starluck) ───────────── */
   async function renderBiwheel(mode: 'transit' | 'natal' = 'transit') {
-    chartMode = mode;
+    const biwheelStore = Alpine.store('biwheelChart') as { chartMode: 'transit' | 'natal' };
+    biwheelStore.chartMode = mode;
     const inner = JSON.parse(chartDayChart.value);
     // Get observation from shared store
     const obs = observationStore();
@@ -575,7 +460,7 @@ const initialChartMode = 'transit';
       throw new Error('Observation place not available');
     }
 
-    // Compute wall date/time at observation place
+    // Compute wall date/time at observation place (needed for populateDayPanel regardless of cache)
     const wall = instantToWall(instantUtc, place.timezone);
     const wallDate = `${wall.year}-${String(wall.month).padStart(2, '0')}-${String(wall.day).padStart(2, '0')}`;
     const wallTime = `${String(wall.hour).padStart(2, '0')}:${String(wall.minute).padStart(2, '0')}`;
@@ -584,21 +469,34 @@ const initialChartMode = 'transit';
     chartDayDate.value = wallDate;
     chartDayTime.value = wallTime;
 
-    // Build outer request from observation place.
-    // The browser never calls Starluck directly: the Starluck base URL is a
-    // server-side setting and Starluck is not reachable from the browser in
-    // production. The API route resolves the place and does the conversion.
-    const outerResp = await fetch('/api/observation-chart', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ instantUtc, placeId: place.id }),
-      credentials: 'include',
-    });
-    if (!outerResp.ok) throw new Error(`Outer chart failed (HTTP ${outerResp.status}).`);
-    const { chart: outer } = await outerResp.json();
+    // Compute cache key and check cache
+    const key = `${instantUtc}:${place.id}`;
+    let outer;
+    let chartData: any = null;
+    if (chartCache.has(key) && chartCache.get(key).expiry > Date.now()) {
+      chartData = chartCache.get(key).data;
+    } else {
+      // Build outer request from observation place.
+      // The browser never calls Starluck directly: the Starluck base URL is a
+      // server-side setting and Starluck is not reachable from the browser in
+      // production. The API route resolves the place and does the conversion.
+      const outerResp = await fetch('/api/observation-chart', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ instantUtc, placeId: place.id }),
+        credentials: 'include',
+      });
+      if (!outerResp.ok) throw new Error(`Outer chart failed (HTTP ${outerResp.status}).`);
+      outer = await outerResp.json();
+      chartCache.set(key, { data: outer, expiry: Date.now() + CACHE_TTL_MS });
+      chartData = outer;
+    }
+
+    // outer is the chart object (extracted from full API response)
+    outer = chartData?.chart;
 
     // Fetch transit aspects for the day panel
-    await populateDayPanel(outer, inner, place.timezone, wallDate);
+    await populateDayPanel(chartData?.chart || {}, inner, place.timezone, wallDate);
 
     const container = document.getElementById('biwheel-figure');
     if (!container) return;
@@ -816,22 +714,24 @@ const initialChartMode = 'transit';
   });
 
   // Initialize chart mode from localStorage or default to 'transit'
-  const savedChartMode = localStorage.getItem('chartMode');
-  let chartMode: 'transit' | 'natal' = savedChartMode === 'natal' ? 'natal' : 'transit';
+  const biwheelStore = Alpine.store('biwheelChart') as { chartMode: 'transit' | 'natal' };
+  let chartMode: 'transit' | 'natal' = biwheelStore.chartMode;
 
   // Initialize dile-switch checked state
-  const chartModeSwitch = document.querySelector('dile-switch[name="chart-mode"]');
+  const chartModeSwitch = document.querySelector('dile-switch[name="chart-mode"]') as (HTMLElement & { checked: boolean }) | null;
   if (chartModeSwitch) {
     chartModeSwitch.checked = chartMode === 'natal';
   }
 
   // Add event listener for switch changes
   if (chartModeSwitch) {
-    chartModeSwitch.addEventListener('dile-switch-changed', (e: CustomEvent) => {
-      const isNatal = e.detail.checked;
-      chartMode = isNatal ? 'natal' : 'transit';
-      localStorage.setItem('chartMode', chartMode);
-      renderBiwheel(chartMode);
+    chartModeSwitch.addEventListener('dile-switch-changed', (e: Event) => {
+      const isNatal = (e as CustomEvent).detail.checked;
+      const mode = isNatal ? 'natal' : 'transit';
+      const store = Alpine.store('biwheelChart') as { setChartMode: (m: 'transit' | 'natal') => void };
+      store.setChartMode(mode);
+      chartMode = mode;
+      renderBiwheel(mode);
     });
   }
 
@@ -887,9 +787,10 @@ const initialChartMode = 'transit';
     const wall = instantToWall(instantUtc, place.timezone);
     let total = wall.hour * 60 + wall.minute + (event.deltaY > 0 ? stepMinutes : -stepMinutes);
 
-    // Constrain to 00:00–01:59 (selected day)
-    while (total < 0) { total += 120; }
-    while (total >= 120) { total -= 120; }
+    // Constrain to 00:00-23:59 (full selected day) - no scrolling past boundaries
+    if (total < 0 || total >= 1440) {
+      return;
+    }
 
     const newHour = Math.floor(total / 60);
     const newMinute = total % 60;

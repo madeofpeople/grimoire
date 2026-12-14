@@ -3,10 +3,10 @@
 // Requires the "people" collection to exist in PocketBase (see setup notes
 // below). Falls back to localStorage when the user isn't authenticated.
 // PocketBase field names: Name, birth_date, birth_time, birth_city,
-// birth_city_id, birth_city_tz, birth_lat, birth_lon, user.
+// birth_city_id, birth_city_tz, birth_lat, birth_lon, color, user.
 
 import { pb } from './pb';
-import type { Person } from './people';
+import { DEFAULT_PERSON_COLOR, type Person } from './people';
 
 export interface PeopleRecord extends Person {
   id: string;
@@ -28,6 +28,7 @@ function toPerson(record: unknown): PeopleRecord {
     birth_city_tz: (r.birth_city_tz as string) ?? undefined,
     birth_lat: (r.birth_lat as number) ?? undefined,
     birth_lon: (r.birth_lon as number) ?? undefined,
+    color: (r.color as string) || DEFAULT_PERSON_COLOR,
   };
 }
 
@@ -55,6 +56,7 @@ export async function createPerson(person: Person): Promise<PeopleRecord> {
     birth_city_tz: person.birth_city_tz ?? null,
     birth_lat: person.birth_lat ?? null,
     birth_lon: person.birth_lon ?? null,
+    color: person.color ?? DEFAULT_PERSON_COLOR,
     user: pb.authStore.record?.id ?? null,
   });
   return toPerson(record);
@@ -70,6 +72,7 @@ export async function updatePersonRecord(id: string, person: Person): Promise<Pe
     birth_city_tz: person.birth_city_tz ?? null,
     birth_lat: person.birth_lat ?? null,
     birth_lon: person.birth_lon ?? null,
+    color: person.color ?? DEFAULT_PERSON_COLOR,
   });
   return toPerson(record);
 }

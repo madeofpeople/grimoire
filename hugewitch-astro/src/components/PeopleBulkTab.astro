@@ -1,5 +1,6 @@
 ---
 import { Person } from '../lib/chart-types';
+import '@dile/ui/components/color-picker/color-picker.js';
 
 interface Person {
   id: string;
@@ -11,6 +12,7 @@ interface Person {
   cityId?: number | string;
   lat: number;
   lon: number;
+  color?: string;
 }
 
 interface Props {
@@ -39,8 +41,12 @@ const { person } = Astro.props;
             <template x-for="person in $store.peopleList.people" :key="person.name">
                 <tr x-data="bulkRow(person)">
                     <td>
+                        <span class="transit-filters-dot" :style="'background: ' + (draft.color || 'var(--color-accent)')" aria-hidden="true"></span>
                         <input type="text" x-model="draft.name" @change="commit()" :aria-label="'Name for ' + original" />
                         <p class="error" x-text="error"></p>
+                    <!-- Color picker -->
+                    <label for="bulk-person-color" class="text-xs text-muted-foreground cursor-pointer">Color</label>
+                    <dile-color-picker id="bulk-person-color" :value="draft.color || 'var(--color-accent)'></dile-color-picker>
                     </td>
                     <td>
                         <input

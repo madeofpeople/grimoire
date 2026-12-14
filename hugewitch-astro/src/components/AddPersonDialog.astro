@@ -5,22 +5,25 @@
   <form id="add-person-form" class="person-form" novalidate>
     <h2 id="add-person-title">Add person</h2>
     <label for="person-name">Name</label>
-    <input id="person-name" type="text" required />
-    <label for="person-datetime">Birth date and time</label>
-    <input id="person-datetime" type="datetime-local" required />
-    <label for="person-city">Birth city</label>
-    <select id="person-city"><option value="">Search for a city or country</option></select>
-    <p id="person-error" class="error" role="alert"></p>
-    <div class="dialog-actions">
-      <button type="button" id="add-person-cancel">Cancel</button>
-      <button type="submit">Add</button>
-    </div>
+            <input id="person-name" type="text" required />
+            <label for="person-datetime">Birth date and time</label>
+            <input id="person-datetime" type="datetime-local" required />
+            <label for="person-city">Birth city</label>
+            <select id="person-city"><option value="">Search for a city or country</option></select>
+            <dile-color-picker id="person-color" name="color" label="Color"></dile-color-picker>
+            <p id="person-error" class="error" role="alert"></p>
+            <div class="dialog-actions">
+            <button type="button" id="add-person-cancel">Cancel</button>
+            <button type="submit">Add</button>
+            </div>
   </form>
 </dialog>
 
 <script>
   import Alpine from 'alpinejs';
+  import '@dile/ui/components/color-picker/color-picker.js';
   import { createCitySelect } from '../lib/city-select';
+  import { DEFAULT_PERSON_COLOR } from '../lib/people';
   import type { PeopleListStore } from '../scripts/people-store';
 
   /* ──► AddPersonDialog.astro ── dialog open/close + form submit ────────── */
@@ -28,6 +31,7 @@
   const personForm = document.querySelector<HTMLFormElement>('#add-person-form')!;
   const personName = document.querySelector<HTMLInputElement>('#person-name')!;
   const personDateTime = document.querySelector<HTMLInputElement>('#person-datetime')!;
+  const personColor = document.querySelector<DileColorPickerElement>('#person-color')!;
   const personError = document.querySelector<HTMLElement>('#person-error')!;
   const personCity = createCitySelect('#person-city', personError);
 
@@ -35,7 +39,7 @@
   const personSubmit = personForm.querySelector<HTMLButtonElement>('button[type=submit]')!;
   let personEditingId: string | null = null;
 
-  function openPersonDialog(person?: { id: string; name: string; birth_date: string; birth_time: string; birth_city: string; birth_city_id: string }) {
+  function openPersonDialog(person?: { id: string; name: string; birth_date: string; birth_time: string; birth_city: string; birth_city_id: string; color?: string }) {
     personError.textContent = '';
     personForm.reset();
     personCity.clear(true);
@@ -47,19 +51,22 @@
       personDateTime.value = `${person.birth_date}T${person.birth_time}`;
       personCity.addOption({ id: person.birth_city_id, label: person.birth_city });
       personCity.setValue(person.birth_city_id, true);
+      personColor.value = person.color || DEFAULT_PERSON_COLOR;
     } else {
       personEditingId = null;
       personTitle.textContent = 'Add person';
       personSubmit.textContent = 'Add';
+      personColor.value = DEFAULT_PERSON_COLOR;
     }
     personDialog.showModal();
   }
 
   document.querySelectorAll('.people-add').forEach((button) => button.addEventListener('click', () => openPersonDialog()));
   document.body.addEventListener('open-person-editor', (event) => {
-    openPersonDialog((event as CustomEvent<{ id: string; name: string; birth_date: string; birth_time: string; birth_city: string; birth_city_id: string }>).detail);
+    openPersonDialog((event as CustomEvent<{ id: string; name: string; birth_date: string; birth_time: string; birth_city: string; birth_city_id: string; color?: string }>).detail);
   });
   document.querySelector('#add-person-cancel')!.addEventListener('click', () => personDialog.close());
+
 
   personForm.addEventListener('submit', async (event) => {
     event.preventDefault();
@@ -67,6 +74,7 @@
     const name = personName.value.trim();
     const [birth_date, birth_time] = personDateTime.value.split('T');
     const birth_city_id = String(personCity.getValue());
+    const personColorValue = personColor.value || DEFAULT_PERSON_COLOR;
     if (!name || !birth_date || !birth_time || !birth_city_id) {
       personError.textContent = 'Please fill in a name, birth date and time, and city.';
       return;
@@ -91,8 +99,8 @@
     }
     const store = Alpine.store('peopleList') as PeopleListStore;
     const failure = personEditingId
-      ? store.update(personEditingId, { name, birth_date, birth_time, birth_city, birth_city_id, birth_city_tz, birth_lat, birth_lon })
-      : await store.add({ name, birth_date, birth_time, birth_city, birth_city_id, birth_city_tz, birth_lat, birth_lon });
+      ? store.update(personEditingId, { name, birth_date, birth_time, birth_city, birth_city_id, birth_city_tz, birth_lat, birth_lon, color: personColorValue })
+      : await store.add({ name, birth_date, birth_time, birth_city, birth_city_id, birth_city_tz, birth_lat, birth_lon, color: personColorValue });
     if (failure) {
       personError.textContent = failure;
       return;
@@ -101,4 +109,8 @@
     personCity.clear();
     personDialog.close();
   });
+
+  interface DileColorPickerElement extends HTMLElement {
+    value: string;
+  }
 </script>
