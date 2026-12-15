@@ -322,5 +322,8 @@ function startConsumers(): void {
   if (tab === 'people') {
     document.dispatchEvent(new CustomEvent('people:init', { detail: { tabId: tab } }));
   }
+  if (tab === 'transits') {
+    document.dispatchEvent(new CustomEvent('transits:init', { detail: { tabId: tab } }));
+  }
   // Chart will start via its Alpine.effect when chartPerson changes
 }

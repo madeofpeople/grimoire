@@ -4,6 +4,7 @@
 // after the htmx fragment swaps in the payload.
 
 import { formatDegree } from '../lib/format';
+import { ASPECT_DEGREES, ASPECT_COLORS, SYMBOLS, ASTRO_SYMBOL_NAMES } from '../utils/astrology';
 
 export interface StarluckPlanet {
   lon: number;
@@ -39,52 +40,14 @@ export interface BiwheelPayload {
 
 export type AspectMode = 'natal' | 'transit';
 
-const SIGNS = ['Aries', 'Taurus', 'Gemini', 'Cancer', 'Leo', 'Virgo', 'Libra', 'Scorpio', 'Sagittarius', 'Capricorn', 'Aquarius', 'Pisces'];
-
-// Starluck point names that astrochart draws under a different symbol key.
-// Anything not listed here must match astrochart's SYMBOL_* settings, or the
-// library falls back to its red "unknown point" circle.
-const SYMBOL_NAMES: Record<string, string> = {
-  TrueNode: 'NNode',
-  PartOfFortune: 'Fortune',
-};
+// Use shared SYMBOLS and ASTRO_SYMBOL_NAMES from utils/astrology.
+// SYMBOL_NAMES maps Starluck names to astrochart keys.
+const SYMBOL_NAMES = ASTRO_SYMBOL_NAMES;
 
 // Reverse map for tooltips, so they keep Starluck's vocabulary.
-const DISPLAY_NAMES: Record<string, string> = Object.fromEntries(
+const DISPLAY_NAMES = Object.fromEntries(
   Object.entries(SYMBOL_NAMES).map(([starluck, astrochart]) => [astrochart, starluck]),
 );
-
-const ASPECT_DEGREES: Record<string, number> = {
-  conjunction: 0,
-  opposition: 180,
-  trine: 120,
-  square: 90,
-  sextile: 60,
-  semisextile: 30,
-  semisquare: 45,
-  sesquiquadrate: 135,
-  quincunx: 150,
-  decile: 36,
-  tredecile: 108,
-  quintile: 72,
-  biquintile: 144,
-};
-
-const ASPECT_COLORS: Record<string, string> = {
-  conjunction: '#facc15',
-  opposition: '#f87171',
-  trine: '#4ade80',
-  square: '#fb923c',
-  sextile: '#60a5fa',
-  quincunx: '#c084fc',
-  semisextile: '#94a3b8',
-  semisquare: '#fdba74',
-  sesquiquadrate: '#fb7185',
-  quintile: '#f472b6',
-  biquintile: '#f472b6',
-  decile: '#94a3b8',
-  tredecile: '#94a3b8',
-};
 
 const SIZE = 800;
 
@@ -181,7 +144,7 @@ function toNatalAspects(chart: StarluckChart): FormedAspect[] {
 
 // Transit lines come from Starluck's forecast hits, never from astrochart's
 // own aspect calculator: the hit list is the same data the day panel shows.
-function toTransitAspects({ natal, transit, hits }: BiwheelPayload): FormedAspect[] {
+export function toTransitAspects({ natal, transit, hits }: BiwheelPayload): FormedAspect[] {
   return hits.flatMap((hit) => {
     const from = transit.planets[hit.transit];
     const to = natal.planets[hit.natal];

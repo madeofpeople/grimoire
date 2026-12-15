@@ -87,6 +87,7 @@ const isLoadingPeople = Astro.props.isLoadingPeople ?? false;
     DISPLAY_NAMES,
     signOf,
   } from '../../utils/astrology';
+  import { toTransitAspects, type BiwheelPayload, type TransitHit } from '../../scripts/astrochart-wheel';
   // Register dile-switch web component
   import '@dile/ui/components/switch/switch.js';
   // Register Alpine.data controllers
@@ -264,6 +265,36 @@ const isLoadingPeople = Astro.props.isLoadingPeople ?? false;
       },
       precision: String(Math.abs(a.off)),
     }));
+  }
+
+  // Fetch transit hits from Starluck forecast for drawing aspect lines in the biwheel.
+  // The old way (astrochart computing aspects internally) was in commit f0d84b4.
+  async function fetchTransitHits(
+    inner: { planets: Record<string, { lon: number; retro?: boolean }>; angles: { ASC: number } },
+    timezone: string,
+    date: string
+  ): Promise<TransitHit[]> {
+    try {
+      const forecastResp = await fetch('/api/forecast', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          chart: inner,
+          timezone,
+          start: date,
+          days: 1,
+          step_hours: 1,
+        }),
+        credentials: 'include',
+      });
+      if (!forecastResp.ok) throw new Error(`Transit forecast failed (HTTP ${forecastResp.status}).`);
+
+      const forecastData = await forecastResp.json();
+      return forecastData.transits as TransitHit[];
+    } catch (error) {
+      console.error('Unable to fetch transit hits:', error);
+      return [];
+    }
   }
 
   /* ──► BiwheelChart.astro ── SYMBOLS + stroke calc + tooltip ────────────────── */
@@ -505,8 +536,12 @@ const isLoadingPeople = Astro.props.isLoadingPeople ?? false;
     // outer is the chart object (extracted from full API response)
     outer = chartData?.chart;
 
-    // Fetch transit aspects for the day panel
-    await populateDayPanel(chartData?.chart || {}, inner, place.timezone, wallDate);
+    // Fetch transit hits from Starluck forecast for both biwheel lines and day panel.
+    // This replaces the old way where astrochart computed aspects internally (commit f0d84b4)
+    const transitHits = await fetchTransitHits(inner, place.timezone, wallDate);
+
+    // Populate day panel with already-fetched hits (avoids duplicate /api/forecast call)
+    await populateDayPanel(chartData?.chart || {}, inner, place.timezone, wallDate, transitHits);
 
     const container = document.getElementById('biwheel-figure');
     if (!container) return;
@@ -565,8 +600,8 @@ const isLoadingPeople = Astro.props.isLoadingPeople ?? false;
 
     // Draw aspects based on mode
     if (mode === 'transit') {
-      // Transit mode: draw transit aspects
-      transit.aspects();
+      // Transit mode: draw transit aspects from Starluck forecast
+      transit.aspects(toTransitAspects({ natal: inner, transit: outer, hits: transitHits }));
     } else {
       // Natal mode: draw natal aspects (keep outer wheel visible)
       radix.aspects(buildAspects(inner));
@@ -635,56 +670,76 @@ const isLoadingPeople = Astro.props.isLoadingPeople ?? false;
   }
 
   /* ──► BiwheelChart.astro ── populateDayPanel (moon phase + transits) ────────── */
-  async function populateDayPanel(
+    async function populateDayPanel(
     outer: { moon_phase: { name: string; angle: number }; planets: Record<string, { lon: number; retro?: boolean }> },
     inner: { planets: Record<string, { lon: number; retro?: boolean }>; angles: { ASC: number } },
     timezone: string,
-    date: string
+    date: string,
+    preFetchedHits?: Array<{ transit: string; natal: string; aspect: string; orb_diff: number; is_retrograde: boolean }>
   ) {
     const dayPanel = document.getElementById('day-panel');
     if (!dayPanel) return;
 
-    try {
-      const forecastResp = await fetch('/api/forecast', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          chart: inner,
-          timezone,
-          start: date,
-          days: 1,
-          step_hours: 1,
-        }),
-        credentials: 'include',
-      });
-      if (!forecastResp.ok) throw new Error(`Transit forecast failed (HTTP ${forecastResp.status}).`);
+    let hits;
 
-      type Hit = {
-        transit: string;
-        natal: string;
-        aspect: string;
-        orb_diff: number;
-        is_retrograde: boolean;
-      };
-
-      const forecastData = await forecastResp.json();
-      const sorted = [...(forecastData.transits as Hit[])].sort((a, b) => a.orb_diff - b.orb_diff);
+    if (preFetchedHits) {
+      // Use pre-fetched hits (from biwheel render) to avoid duplicate API call
+      const sorted = [...preFetchedHits].sort((a, b) => a.orb_diff - b.orb_diff);
       const seen = new Set<string>();
-      const hits = sorted.filter((hit) => {
+      hits = sorted.filter((hit) => {
         const key = `${hit.transit}-${hit.aspect}-${hit.natal}`;
         if (seen.has(key)) return false;
         seen.add(key);
         return true;
       });
+    } else {
+      // Fetch fresh if no pre-fetched hits provided (e.g., called standalone)
+      try {
+        const forecastResp = await fetch('/api/forecast', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            chart: inner,
+            timezone,
+            start: date,
+            days: 1,
+            step_hours: 1,
+          }),
+          credentials: 'include',
+        });
+        if (!forecastResp.ok) throw new Error(`Transit forecast failed (HTTP ${forecastResp.status}).`);
 
-      // Same symbol map as the old fragment
-      const SYMBOLS: Record<string, string> = {
-        Sun: '☉', Moon: '☽', Mercury: '☿', Venus: '♀', Mars: '♂', Jupiter: '♃',
-        Saturn: '♄', Uranus: '♅', Neptune: '♆', Pluto: '♇', TrueNode: '☊',
-        Chiron: '⚷', PartOfFortune: '⊕',
-      };
+        type Hit = {
+          transit: string;
+          natal: string;
+          aspect: string;
+          orb_diff: number;
+          is_retrograde: boolean;
+        };
 
-      const rows = hits.map((hit) =>
+        const forecastData = await forecastResp.json();
+        const sorted = [...(forecastData.transits as Hit[])].sort((a, b) => a.orb_diff - b.orb_diff);
+        const seen = new Set<string>();
+        hits = sorted.filter((hit) => {
+          const key = `${hit.transit}-${hit.aspect}-${hit.natal}`;
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        });
+      } catch (error) {
+        console.error('Unable to populate day panel:', error);
+        dayPanel.innerHTML = '<p style="color:#c00">Unable to load transits.</p>';
+        return;
+      }
+    }
+
+    function renderTransits(): void {
+      // Get orb threshold from Alpine component on dayPanel
+      const orbThreshold = dayPanel.__x?.$data?.orbThreshold ?? 3;
+
+      const filteredHits = hits.filter((hit) => Math.abs(hit.orb_diff) <= orbThreshold);
+
+      const rows = filteredHits.map((hit) =>
         `<tr>
           <td>${SYMBOLS[hit.transit] ?? hit.transit}${hit.is_retrograde ? ' ℞' : ''}</td>
           <td>${hit.aspect}</td>
@@ -694,20 +749,31 @@ const isLoadingPeople = Astro.props.isLoadingPeople ?? false;
       ).join('');
 
       dayPanel.innerHTML = `
-        <h3>Moon phase</h3>
-        <p>${outer.moon_phase?.name ?? 'Unknown'} (${formatDegree(outer.moon_phase?.angle ?? 0)})</p>
-        <h3>Transits</h3>
-        <p class="day-panel-note">(hourly steps · closest hit that day)</p>
-        ${hits.length === 0 ? '<p>No transits.</p>' : ''}
+        ${filteredHits.length === 0 ? '<p>No transits within orb threshold.</p>' : ''}
         <table class="day-transits">
           <thead><tr><th>Transit</th><th>Aspect</th><th>Natal</th><th>Orb</th></tr></thead>
           <tbody>${rows}</tbody>
         </table>
       `;
-    } catch (error) {
-      console.error('Unable to populate day panel:', error);
-      dayPanel.innerHTML = '<p style="color:#c00">Unable to load transits.</p>';
     }
+
+    // Initial render
+    renderTransits();
+
+    // Watch for orbThreshold changes using Alpine's reactivity
+    // We use a MutationObserver on the orbThreshold display span to detect changes
+    const orbDisplay = dayPanel.querySelector('[x-text]');
+    if (orbDisplay) {
+      const observer = new MutationObserver(() => {
+        renderTransits();
+      });
+      observer.observe(orbDisplay, { characterData: true, childList: true, subtree: true });
+      // Store observer for cleanup if needed
+      (dayPanel as any)._orbObserver = observer;
+    }
+  }
+
+  /* ──► BiwheelChart.astro ── htmx:load re-request + subscribeToDate ───────────
   }
 
   /* ──► BiwheelChart.astro ── htmx:load re-request + subscribeToDate ─────────── */

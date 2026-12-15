@@ -5,6 +5,7 @@ import Notifications from '../components/notifications.astro';
 import BiwheelChart from '../components/biwheel-chart/biwheel-chart.astro';
 import ProfileSettings from '../components/ProfileSettings.astro';
 import PeopleView from '../components/PeopleView.astro';
+import TransitsView from '../components/TransitsView.astro';
 import Footer from '../components/Footer.astro';
 import { TAB_DOM_IDS, CANONICAL_TABS } from '../types/app-state';
 import '../styles/index.scss';
@@ -14,6 +15,7 @@ const tabs = CANONICAL_TABS.map((canonicalId) => ({
   id: TAB_DOM_IDS[canonicalId],
   label: canonicalId === 'chart' ? 'Biwheel Chart'
     : canonicalId === 'people' ? 'People'
+    : canonicalId === 'transits' ? 'Transits'
     : 'Profile / Settings',
 }));
 ---
@@ -35,7 +37,7 @@ const tabs = CANONICAL_TABS.map((canonicalId) => ({
       <feMergeNode in="SourceGraphic"/>
   </feMerge>
 </filter>
-    <main>
+    <div class="frame">
       <Notifications />
 
       <p id="form-message" class="error" role="alert"></p>
@@ -60,11 +62,12 @@ const tabs = CANONICAL_TABS.map((canonicalId) => ({
           <BiwheelChart />
         </section>
         <PeopleView />
+        <TransitsView />
         <ProfileSettings />
       </section>
       <AddPersonDialog />
       <Footer />
-    </main>
+    </div>
     <script is:inline src="/vendor/astrochart.js"></script>
   </body>
 </html>

@@ -14,16 +14,22 @@ interface Props {
   cityErrorId?: string;
   /** Render the hour and minute wheels. */
   showTime?: boolean;
+  /** Render only the year wheel: the bar then drives the calendar year. */
+  yearOnly?: boolean;
 }
-const { label, cityId, cityErrorId, showTime = true } = Astro.props;
+const { label, cityId, cityErrorId, showTime = true, yearOnly = false } = Astro.props;
 ---
 
 <div class="date-wheel-bar" role="group" aria-label={label}>
   <div class="date-wheel-bar-wheels">
     <dile-wheel-picker data-wheel="year" visibleitems="3" label="Year"></dile-wheel-picker>
-    <dile-wheel-picker data-wheel="month" visibleitems="3" label="Month"></dile-wheel-picker>
-    <dile-wheel-picker data-wheel="day" visibleitems="3" label="Day"></dile-wheel-picker>
-    {showTime && (
+    {!yearOnly && (
+      <>
+        <dile-wheel-picker data-wheel="month" visibleitems="3" label="Month"></dile-wheel-picker>
+        <dile-wheel-picker data-wheel="day" visibleitems="3" label="Day"></dile-wheel-picker>
+      </>
+    )}
+    {showTime && !yearOnly && (
       <>
         <dile-wheel-picker data-wheel="hour" visibleitems="3" label="Hour"></dile-wheel-picker>
         <dile-wheel-picker data-wheel="minute" visibleitems="3" label="Minute"></dile-wheel-picker>

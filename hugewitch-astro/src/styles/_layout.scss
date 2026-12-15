@@ -6,17 +6,21 @@
   --sidebar-width--wide: 380px;
 }
 
-main {
+main.frame{
   max-width: 1680px;
   margin: 0;
-  padding: 0rem 2rem 2rem;
+  // padding: 0rem 2rem 2rem;
+  background-color: #222;
+  border-radius: 1rem;
+  padding: 2rem;
 
-  .transits-calendar {
-    background-color: var(--color-darkest);
-    border-radius: 1rem;
+}
+
+.frame {
+    background-color: #292929;
+    border-radius: 0.5rem;
     padding: 2rem;
-  }
-
+    min-height: 32rem;
 }
 
 .day-transits {
@@ -59,7 +63,7 @@ footer {
 }
 
 @media (max-width: breakpoints.$compact) {
-  main {
+  .frame {
     padding: 42px 18px 24px;
   }
 }

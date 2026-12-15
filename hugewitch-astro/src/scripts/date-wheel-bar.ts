@@ -14,7 +14,7 @@
 // so the sync loop cannot feed back into the store.
 
 import '@dile/ui/components/wheel-picker/wheel-picker.js';
-import { getDateTime, setDateTime, setDateParts, type LocalDateTime } from './date-channels';
+import { getDateTime, setDateTime, setDateParts, setYear, type LocalDateTime } from './date-channels';
 import { subscribe as subscribeObservation } from './observation-state';
 
 const YEAR_MIN = 1800;
@@ -30,13 +30,19 @@ interface WheelPickerElement extends HTMLElement {
   value?: string;
 }
 
-/** The wheels a bar can control. The time wheels are absent on a date-only bar. */
+/**
+ * The wheels a bar can control. A bar may omit the time wheels (date-only)
+ * or every wheel but the year (year-only).
+ */
 type WheelPart = 'year' | 'month' | 'day' | 'hour' | 'minute';
+
+/** Which parts of the wall clock a bar edits. */
+type WheelMode = 'full' | 'date' | 'year';
 
 interface WheelBarElements {
   year: WheelPickerElement;
-  month: WheelPickerElement;
-  day: WheelPickerElement;
+  month: WheelPickerElement | null;
+  day: WheelPickerElement | null;
   hour: WheelPickerElement | null;
   minute: WheelPickerElement | null;
   error: HTMLElement;
@@ -94,15 +100,20 @@ export async function initDateWheelBar(root: HTMLElement): Promise<() => void> {
 
   const elements: WheelBarElements = {
     year: root.querySelector('[data-wheel="year"]') as WheelPickerElement,
-    month: root.querySelector('[data-wheel="month"]') as WheelPickerElement,
-    day: root.querySelector('[data-wheel="day"]') as WheelPickerElement,
+    month: root.querySelector('[data-wheel="month"]') as WheelPickerElement | null,
+    day: root.querySelector('[data-wheel="day"]') as WheelPickerElement | null,
     hour: root.querySelector('[data-wheel="hour"]') as WheelPickerElement | null,
     minute: root.querySelector('[data-wheel="minute"]') as WheelPickerElement | null,
     error: root.querySelector('[data-wheel-error]') as HTMLElement,
   };
 
-  // A bar without the time wheels edits the calendar date only.
-  const withTime = Boolean(elements.hour && elements.minute);
+  // The wheels that are present decide what the bar edits:
+  //   year only -> the year, keeping the month, day, and time
+  //   no time wheels -> the calendar date, keeping the wall-clock time
+  //   everything -> the full wall clock
+  const mode: WheelMode = !elements.month && !elements.day
+    ? 'year'
+    : elements.hour && elements.minute ? 'full' : 'date';
 
   // The current wall-clock fields, kept in sync with the store.
   let current: LocalDateTime = getDateTime();
@@ -116,14 +127,15 @@ export async function initDateWheelBar(root: HTMLElement): Promise<() => void> {
   /** Push a value into every wheel without emitting change events. */
   function syncWheels(value: LocalDateTime): void {
     elements.year.value = String(value.year);
-    elements.month.value = String(value.month);
-    elements.day.value = String(value.day);
+    if (elements.month) elements.month.value = String(value.month);
+    if (elements.day) elements.day.value = String(value.day);
     if (elements.hour) elements.hour.value = String(value.hour);
     if (elements.minute) elements.minute.value = String(value.minute);
   }
 
   /** Rebuild the day wheel for the given year/month and select the day. */
   function syncDayItems(year: number, month: number, day: number): void {
+    if (!elements.day) return;
     elements.day.items = dayItems(year, month);
     elements.day.value = String(clampDay(year, month, day));
   }
@@ -131,9 +143,11 @@ export async function initDateWheelBar(root: HTMLElement): Promise<() => void> {
   function apply(next: LocalDateTime): void {
     const clamped = { ...next, day: clampDay(next.year, next.month, next.day) };
     applying = true;
-    const ok = withTime
-      ? setDateTime(clamped)
-      : setDateParts(clamped.year, clamped.month, clamped.day);
+    const ok = mode === 'year'
+      ? setYear(clamped.year)
+      : mode === 'date'
+        ? setDateParts(clamped.year, clamped.month, clamped.day)
+        : setDateTime(clamped);
     applying = false;
     if (!ok) {
       // The date does not exist in this timezone. Keep the wheels on the
@@ -154,7 +168,7 @@ export async function initDateWheelBar(root: HTMLElement): Promise<() => void> {
 
   // Initial item lists and values.
   elements.year.items = yearItems();
-  elements.month.items = monthItems();
+  if (elements.month) elements.month.items = monthItems();
   if (elements.hour) elements.hour.items = hourItems();
   if (elements.minute) elements.minute.items = minuteItems();
   current = getDateTime();
@@ -185,9 +199,9 @@ export async function initDateWheelBar(root: HTMLElement): Promise<() => void> {
 
   const listeners: Array<[WheelPickerElement, WheelPart]> = [
     [elements.year, 'year'],
-    [elements.month, 'month'],
-    [elements.day, 'day'],
   ];
+  if (elements.month) listeners.push([elements.month, 'month']);
+  if (elements.day) listeners.push([elements.day, 'day']);
   if (elements.hour) listeners.push([elements.hour, 'hour']);
   if (elements.minute) listeners.push([elements.minute, 'minute']);
 
@@ -208,7 +222,14 @@ export async function initDateWheelBar(root: HTMLElement): Promise<() => void> {
     const sameDate = next.year === current.year && next.month === current.month
       && next.day === current.day;
     const sameTime = next.hour === current.hour && next.minute === current.minute;
-    if (sameDate && (!withTime || sameTime)) {
+    if (mode === 'year') {
+      // A year-only bar shows the year and nothing else.
+      if (next.year === current.year) return;
+      current = next;
+      syncWheels(current);
+      return;
+    }
+    if (sameDate && (mode === 'date' || sameTime)) {
       return;
     }
     current = next;

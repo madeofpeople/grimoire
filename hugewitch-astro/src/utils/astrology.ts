@@ -64,6 +64,23 @@ export const ASPECT_DEGREES: Record<string, number> = {
   biquintile: 144,
 };
 
+/** Aspect colors for transit lines in astrochart. */
+export const ASPECT_COLORS: Record<string, string> = {
+  conjunction: '#facc15',
+  opposition: '#f87171',
+  trine: '#4ade80',
+  square: '#fb923c',
+  sextile: '#60a5fa',
+  quincunx: '#c084fc',
+  semisextile: '#94a3b8',
+  semisquare: '#fdba74',
+  sesquiquadrate: '#fb7185',
+  quintile: '#f472b6',
+  biquintile: '#f472b6',
+  decile: '#94a3b8',
+  tredecile: '#94a3b8',
+};
+
 /** Glyphs for astrological bodies. */
 export const SYMBOLS: Record<string, string> = {
   Sun: '☉',
@@ -82,14 +99,14 @@ export const SYMBOLS: Record<string, string> = {
   PartOfFortune: '⊕',
 };
 
-/** Starluck point names → astrochart symbol keys. */
+/** Starluck point names to astrochart symbol keys. */
 export const ASTRO_SYMBOL_NAMES: Record<string, string> = {
   TrueNode: 'NNode',
   SouthNode: 'SNode',
   PartOfFortune: 'Fortune',
 };
 
-/** Astrochart keys → Starluck display names. */
+/** Astrochart keys to Starluck display names. */
 export const DISPLAY_NAMES: Record<string, string> = {
   NNode: 'TrueNode',
   SNode: 'SouthNode',

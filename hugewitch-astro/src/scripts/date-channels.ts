@@ -50,6 +50,50 @@ export function setDateParts(year: number, month: number, day: number): boolean 
 }
 
 /**
+ * Days in a month for the given year (1-indexed month).
+ */
+function daysInMonth(year: number, month: number): number {
+  return new Date(year, month, 0).getDate();
+}
+
+/**
+ * Set the local calendar year of the shared observation, keeping the current
+ * month, day, and wall-clock time.
+ *
+ * The day is clamped to the length of the target month, so 29 February in a
+ * leap year becomes 28 February in a common year instead of failing.
+ */
+export function setYear(year: number): boolean {
+  const tz = getPlaceTimezone();
+  const currentInstant = observationStore().instantUtc;
+  const current = instantToWall(currentInstant, tz);
+  const day = Math.min(current.day, daysInMonth(year, current.month));
+
+  const wall: WallTime = {
+    year,
+    month: current.month,
+    day,
+    hour: current.hour,
+    minute: current.minute,
+    second: current.second,
+  };
+
+  const result = wallToInstant(wall, tz);
+  if (result.ok) {
+    observationStore().setInstant(result.instantUtc);
+    return true;
+  }
+
+  const shifted = wallToInstantCompatible(wall, tz);
+  if (!shifted.ok) {
+    console.warn('[date-channels] Invalid year:', { year });
+    return false;
+  }
+  observationStore().setInstant(shifted.instantUtc);
+  return true;
+}
+
+/**
  * The local wall-clock fields of the shared observation, in the observation
  * place timezone.
  */

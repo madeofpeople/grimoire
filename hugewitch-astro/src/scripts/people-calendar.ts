@@ -126,8 +126,11 @@ export function initPeopleCalendar(el: HTMLElement, errorsEl: HTMLElement) {
 
   // Loading overlay: shown while the calendar has no data for the visible
   // range, so an empty grid reads as "loading" instead of "broken".
-  const wrap = el.parentElement;
-  const loader = wrap?.querySelector<HTMLElement>('[data-calendar-loader]') ?? null;
+  // The middle column of a view is always `main.main`, and the throbber is
+  // attached there, so every view finds it the same way.
+  const wrap = el.closest('.people-calendar-wrap');
+  const mainEl = el.closest('main.main');
+  const loader = mainEl?.querySelector<HTMLElement>('[data-calendar-loader]') ?? null;
   let pendingRequests = 0;
 
   function setLoading(loading: boolean): void {

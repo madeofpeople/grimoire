@@ -39,26 +39,144 @@
   }
 }
 
-// Loading overlay for the People calendar. It covers the calendar while
-// chart/forecast requests are in flight so a slow request does not look like
-// an empty calendar.
-.people-calendar-wrap {
+// The Transits tab accordion: one <details> per transiting body, with the
+// upcoming occurrences of each transit listed inside.
+.transits-list-wrap {
   position: relative;
 }
 
+.transits-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.transit-detail {
+  border: 1px solid var(--color-border);
+  border-radius: 9px;
+  background: var(--color-surface);
+
+  summary {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    cursor: pointer;
+    font-weight: 700;
+  }
+
+  .transit-body {
+    font-size: var(--font-size-description);
+  }
+
+  .transit-count {
+    margin-left: auto;
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: var(--color-surface-dim);
+    color: var(--color-section-text);
+    font-size: var(--font-size-sm);
+    font-weight: 400;
+  }
+}
+
+.transit-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0 14px 14px;
+  list-style: none;
+}
+
+.transit-item {
+  border-top: 1px solid var(--color-border);
+  padding-top: 8px;
+}
+
+.transit-label {
+  font-size: var(--font-size-description);
+}
+
+.transit-occurrences {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.transit-occurrence {
+  padding: 2px 8px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  color: var(--color-section-text);
+  font-size: var(--font-size-sm);
+}
+
+.transit-occurrence-retro {
+  color: var(--color-primary);
+}
+
+.transits-empty {
+  color: var(--color-section-text);
+}
+
+.transits-window {
+  margin: 0 0 12px;
+  color: var(--color-section-text);
+  font-size: var(--font-size-description);
+}
+
+// The middle column of a view. The loading overlay is positioned against
+// it, so it must be the positioning context.
+.main {
+    min-height: 32rem;
+    background-color: #222;
+    border-radius: 1rem;
+    flex: 1;
+    min-width: 700px;
+    position: relative;
+}
+
+.biwheel-main,
+.transits-main {
+    padding: 2rem 2rem 3rem 2rem;
+    header {
+        h2 {
+            margin-bottom: 1rem;
+        }
+        margin-bottom: 3rem;
+    }
+}
+
+// Loading overlay for the People calendar and the Transits list. It covers
+// the content while chart/forecast requests are in flight so a slow request
+// does not look like an empty calendar.
+//
+// The overlay fades rather than being switched off, so the content appears
+// smoothly once the request settles. `visibility` keeps it out of the way
+// (and out of the tab order) once it is transparent.
 .calendar-loader {
   position: absolute;
   inset: 0;
   z-index: 5;
-  display: none;
+  display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 12px;
+  padding-top: 16rem;
   background-color: rgba(0, 0, 0, 0.95);
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 220ms ease, visibility 0s linear 220ms;
 
   &.is-loading {
-    display: flex;
+    opacity: 1;
+    visibility: visible;
+    transition: opacity 220ms ease, visibility 0s linear 0s;
   }
 
   .calendar-loader-spinner {
@@ -89,6 +207,11 @@
 @media (prefers-reduced-motion: reduce) {
   .calendar-loader .calendar-loader-spinner::after {
     animation: none;
+  }
+
+  // No fade: the overlay appears and disappears at once.
+  .calendar-loader {
+    transition: none;
   }
 }
 

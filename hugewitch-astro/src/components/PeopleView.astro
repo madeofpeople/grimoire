@@ -58,15 +58,17 @@ const peopleRight = [
       <PeopleFieldset mode="checkbox" />
       {peopleNatal.map((filterGroup) => <FilterFieldset {...filterGroup} />)}
     </aside>
-    <div class="transits-calendar">
-      <div id={errorsId}></div>
-      <div class="people-calendar-wrap">
-        <div id={calendarId}></div>
-        <div class="calendar-loader" data-calendar-loader aria-hidden="true" role="status">
-          <span class="calendar-loader-spinner" aria-hidden="true"></span>
+    <main class="people-main main">
+      <div class="calendar-loader" data-calendar-loader aria-hidden="true" role="status">
+        <span class="calendar-loader-spinner" aria-hidden="true"></span>
+      </div>
+      <div class="transits-calendar">
+        <div id={errorsId}></div>
+        <div class="people-calendar-wrap">
+          <div id={calendarId}></div>
         </div>
       </div>
-    </div>
+    </main>
     <aside class="transit-filters sidebar-right" aria-label="Aspects" x-data>
       {peopleRight.map((filterGroup) => <FilterFieldset {...filterGroup} />)}
     </aside>
