@@ -1,43 +1,77 @@
 ---
 // A horizontal bar of date/time wheels (year, month, day, hour, minute) with
-// the location field next to them. This is the app's only date picker.
+// an optional location field next to them. This is the app's only date picker.
 //
-// The wheels edit the shared observation. With `showTime` off the bar carries
-// year, month and day only: a date change keeps the wall-clock time that is
-// already stored, so a date-only view never disturbs the time of another tab.
-//
-// The location select carries the id / error id the per-view TomSelect wiring
-// expects, so each view keeps its own place control.
+// Each wheel is independently configurable via boolean props. The location
+// select is rendered when showLocation is true; the per-view script is
+// responsible for wiring it to the shared observation store (see PeopleView,
+// BiwheelChart, and TransitsView).
 interface Props {
   label: string;
+  /** Prefix for the element ids, so several instances can coexist. */
+  idPrefix?: string;
+  /** Render the year wheel. */
+  showYear?: boolean;
+  /** Render the month wheel. */
+  showMonth?: boolean;
+  /** Render the day wheel. */
+  showDay?: boolean;
+  /** Render the hour wheel. */
+  showHours?: boolean;
+  /** Render the minute wheel. */
+  showMinutes?: boolean;
+  /** Render the location (city) select. */
+  showLocation?: boolean;
+  /** DOM id of the location select. Required when showLocation is true. */
   cityId?: string;
+  /** DOM id of the location error text. Required when showLocation is true. */
   cityErrorId?: string;
-  /** Render the hour and minute wheels. */
-  showTime?: boolean;
-  /** Render only the year wheel: the bar then drives the calendar year. */
-  yearOnly?: boolean;
 }
-const { label, cityId, cityErrorId, showTime = true, yearOnly = false } = Astro.props;
+
+const {
+  label,
+  idPrefix = 'date-wheel-bar',
+  showYear = true,
+  showMonth = true,
+  showDay = true,
+  showHours = true,
+  showMinutes = true,
+  showLocation = true,
+  cityId = `${idPrefix}-city`,
+  cityErrorId = `${idPrefix}-error`,
+} = Astro.props;
 ---
 
-<div class="date-wheel-bar" role="group" aria-label={label}>
+<div
+  class="date-wheel-bar"
+  role="group"
+  aria-label={label}
+  data-show-year={showYear}
+  data-show-month={showMonth}
+  data-show-day={showDay}
+  data-show-hours={showHours}
+  data-show-minutes={showMinutes}
+  data-show-location={showLocation}
+>
   <div class="date-wheel-bar-wheels">
-    <dile-wheel-picker data-wheel="year" visibleitems="3" label="Year"></dile-wheel-picker>
-    {!yearOnly && (
-      <>
-        <dile-wheel-picker data-wheel="month" visibleitems="3" label="Month"></dile-wheel-picker>
-        <dile-wheel-picker data-wheel="day" visibleitems="3" label="Day"></dile-wheel-picker>
-      </>
+    {showYear && (
+      <dile-wheel-picker data-wheel="year" visibleitems="3" label="Year"></dile-wheel-picker>
     )}
-    {showTime && !yearOnly && (
-      <>
-        <dile-wheel-picker data-wheel="hour" visibleitems="3" label="Hour"></dile-wheel-picker>
-        <dile-wheel-picker data-wheel="minute" visibleitems="3" label="Minute"></dile-wheel-picker>
-      </>
+    {showMonth && (
+      <dile-wheel-picker data-wheel="month" visibleitems="3" label="Month"></dile-wheel-picker>
+    )}
+    {showDay && (
+      <dile-wheel-picker data-wheel="day" visibleitems="3" label="Day"></dile-wheel-picker>
+    )}
+    {showHours && (
+      <dile-wheel-picker data-wheel="hour" visibleitems="3" label="Hour"></dile-wheel-picker>
+    )}
+    {showMinutes && (
+      <dile-wheel-picker data-wheel="minute" visibleitems="3" label="Minute"></dile-wheel-picker>
     )}
   </div>
   <p class="error date-wheel-bar-error" data-wheel-error role="status"></p>
-  {cityId && (
+  {showLocation && (
     <div class="date-wheel-bar-place">
       <label for={cityId} class="sr-only explorer-city-label">Location</label>
       <select id={cityId}><option value="">Search for a city or country</option></select>
@@ -51,7 +85,7 @@ const { label, cityId, cityErrorId, showTime = true, yearOnly = false } = Astro.
     color: #eee;
 }
 </style>
-<script>
+<script client:only type="module">
   import { initDateWheelBar } from '../../scripts/date-wheel-bar';
 
   const bars = document.querySelectorAll<HTMLElement>('.date-wheel-bar');

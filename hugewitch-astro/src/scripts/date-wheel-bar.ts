@@ -58,6 +58,29 @@ function clampDay(year: number, month: number, day: number): number {
   return Math.min(Math.max(day, 1), daysInMonth(year, month));
 }
 
+/** Add or subtract days from a LocalDateTime, handling month/year boundaries. */
+function addDays(dt: LocalDateTime, delta: number): LocalDateTime {
+  let { year, month, day } = dt;
+  day += delta;
+  while (day > daysInMonth(year, month)) {
+    day -= daysInMonth(year, month);
+    month++;
+    if (month > 12) {
+      month = 1;
+      year++;
+    }
+  }
+  while (day < 1) {
+    month--;
+    if (month < 1) {
+      month = 12;
+      year--;
+    }
+    day += daysInMonth(year, month);
+  }
+  return { ...dt, year, month, day };
+}
+
 function yearItems(): { value: string; label: string }[] {
   return Array.from({ length: YEAR_MAX - YEAR_MIN + 1 }, (_, index) => {
     const year = YEAR_MIN + index;
@@ -77,10 +100,17 @@ function dayItems(year: number, month: number): { value: string; label: string }
 }
 
 function hourItems(): { value: string; label: string }[] {
-  return Array.from({ length: 24 }, (_, index) => ({
+  // Include wrap items at both ends for cyclic behavior:
+  // [23-wrap, 0, 1, 2, ..., 22, 23, 0-wrap]
+  const items = Array.from({ length: 24 }, (_, index) => ({
     value: String(index),
     label: String(index).padStart(2, '0'),
   }));
+  return [
+    { value: '23-wrap', label: '23' }, // prepend: scroll up from 0 wraps to 23
+    ...items,
+    { value: '0-wrap', label: '00' }, // append: scroll down from 23 wraps to 0
+  ];
 }
 
 function minuteItems(): { value: string; label: string }[] {
@@ -177,24 +207,57 @@ export async function initDateWheelBar(root: HTMLElement): Promise<() => void> {
 
   function onWheelChange(part: WheelPart, raw: string): void {
     if (applying) return;
-    const numeric = Number(raw);
-    if (!Number.isFinite(numeric)) return;
+
+    // Handle cyclic wrap values for hour wheel.
+    // Wrap items have values like '23-wrap' or '0-wrap'.
+    let value: number;
+    let isWrap = false;
+    let wrapDelta = 0; // +1 for 23->0 (next day), -1 for 0->23 (prev day)
+    if (raw.endsWith('-wrap')) {
+      isWrap = true;
+      if (raw === '0-wrap') {
+        value = 0;
+        wrapDelta = +1; // 23 -> 0 advances to next day
+      } else {
+        value = 23;
+        wrapDelta = -1; // 0 -> 23 goes to previous day
+      }
+    } else {
+      const numeric = Number(raw);
+      if (!Number.isFinite(numeric)) return;
+      value = numeric;
+    }
 
     const next: LocalDateTime = { ...current };
     if (part === 'year') {
-      next.year = numeric;
+      next.year = value;
       next.day = clampDay(next.year, next.month, next.day);
     } else if (part === 'month') {
-      next.month = numeric;
+      next.month = value;
       next.day = clampDay(next.year, next.month, next.day);
     } else if (part === 'day') {
-      next.day = numeric;
+      next.day = value;
     } else if (part === 'hour') {
-      next.hour = numeric;
+      next.hour = value;
+      // If wrapping, also adjust the date
+      if (isWrap && wrapDelta !== 0) {
+        const adjusted = addDays(next, wrapDelta);
+        next.year = adjusted.year;
+        next.month = adjusted.month;
+        next.day = adjusted.day;
+      }
     } else if (part === 'minute') {
-      next.minute = numeric;
+      next.minute = value;
     }
     apply(next);
+
+    // If this was a wrap selection, scroll the wheel to the real item
+    // (not the wrap item) so the UI shows the correct value.
+    if (isWrap && part === 'hour' && elements.hour) {
+      queueMicrotask(() => {
+        elements.hour!.value = String(value);
+      });
+    }
   }
 
   const listeners: Array<[WheelPickerElement, WheelPart]> = [
