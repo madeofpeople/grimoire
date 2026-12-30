@@ -1,0 +1,109 @@
+---
+title: People Bulk Edit
+import { Person } from '../lib/people';
+import '@dile/ui/components/color-picker/color-picker.js';
+
+interface Person {
+  id?: string;
+  name: string;
+  birth_date: string;
+  birth_time: string;
+  birth_city_id: string;
+  color?: string;
+}
+
+interface Props {
+  person?: Person;
+}
+const { person } = Astro.props;
+---
+
+<section id="people-bulk" role="tabpanel" aria-labelledby="people-bulk-tab" tabindex="0" hidden>
+    <div class="bulk-people" x-data="peopleList">
+        <button type="button" class="people-add bulk-add">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
+            Add person
+        </button>
+        <table class="bulk-table">
+            <thead>
+            <tr>
+                <th scope="col">Name</th>
+                <th scope="col">Birth date and time</th>
+                <th scope="col">Location</th>
+                <th scope="col"><span class="visually-hidden">Actions</span></th>
+            </tr>
+            </thead>
+            <tbody>
+            { ($store.peopleList.people) => (
+                <template>
+                    <tr>
+                        <td>
+                            <span class="transit-filters-dot" :style="'background: ' + (draft.color || 'var(--color-accent)')" aria-hidden="true"></span>
+                            <input type="text" x-model="draft.name" @change="commit()" :aria-label="'Name for ' + original" />
+                            <p class="error" x-text="error"></p>
+                        </td>
+                        <td>
+                            <input type="datetime-local" :value="draft.date + 'T' + draft.time" @change="setDateTime($event.target.value)" :aria-label="'Birth date and time for ' + original" />
+                        </td>
+                        <td>
+                            <select :aria-label="'Location for ' + original">
+                                <option value="">Search for a city or country</option>
+                            </select>
+                        </td>
+                        <td>
+                            <button
+                                type="button"
+                                class="icon-button people-remove"
+                                :aria-label="'Remove ' + original"
+                                @click="$store.peopleList.remove(original)"
+                            >
+                                <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
+                            </button>
+                        </td>
+                    </tr>
+                </template>
+            )}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<script>
+    import Alpine from 'alpinejs';
+    window.Alpine = Alpine;
+    Alpine.start();
+
+    Alpine.data('peopleList', (person) => ({
+        person,
+        draft: JSON.parse(JSON.stringify(person)),
+        error: '',
+        init() {
+            console.log('peopleList.init called for person:', this.original);
+        },
+        commit() {
+            this.error = '';
+            if (this.draft.name.trim() === '') {
+                this.error = 'Name is required';
+                return;
+            }
+            const failure = (Alpine.store('peopleList') as PeopleListStore).update(this.original, {
+                name: this.draft.name,
+                date: this.draft.date,
+                time: this.draft.time,
+                place: this.draft.place,
+                cityId: this.draft.cityId,
+            });
+            if (failure) {
+                this.error = failure;
+                return;
+            }
+            this.error = '';
+            this.original = this.draft.name;
+        },
+        setDateTime(value) {
+            const [date, time] = value.split('T');
+            this.draft.date = date;
+            this.draft.time = time || '00:00';
+        }
+    }));
+</script>
