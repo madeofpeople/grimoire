@@ -37,14 +37,18 @@ export function openTooltip(span: TransitSpan, anchor: HTMLElement, person?: str
   tooltip.setAttribute('role', 'dialog');
   tooltip.setAttribute('aria-label', person ? `${person}: ${title}` : title);
   const rect = anchor.getBoundingClientRect();
-  tooltip.style.top = `${rect.bottom + window.scrollY + 6}px`;
-  tooltip.style.left = `${Math.min(rect.left, window.innerWidth - 300) + window.scrollX}px`;
+  // Guard against window not being available (SSR)
+  const scrollY = typeof window !== 'undefined' ? window.scrollY : 0;
+  const innerWidth = typeof window !== 'undefined' ? window.innerWidth : 0;
+  const rectLeft = rect.left;
+  tooltip.style.top = `${rect.bottom + scrollY + 6}px`;
+  tooltip.style.left = `${Math.min(rectLeft, innerWidth - 300) + (typeof window !== 'undefined' ? window.scrollX : 0)}px`;
 
   const heading = document.createElement('p');
   heading.className = 'transit-tooltip-title';
   heading.textContent = title;
   tooltip.append(heading);
-
+  // R4: Use observation place timezone for all date/time formatting
   const peakRows: [string, string][] = span.peakOrb === 0
     ? [
         ['Peak', `${formatPeakDate(span.peakUtc)} · ${formatTime(span.peakUtc)} ${timeZone} · orb ${formatDegree(span.peakOrb)}`],
@@ -53,7 +57,6 @@ export function openTooltip(span: TransitSpan, anchor: HTMLElement, person?: str
     : [
         ['Closest in range', `${formatPeakDate(span.peakUtc)} · ${formatTime(span.peakUtc)} ${timeZone} · orb ${formatDegree(span.peakOrb)}`],
       ];
-
   const rows: [string, string][] = [
     ...(person ? [['Person', person] as [string, string]] : []),
     ...(birthday ? [['Birthday', birthday] as [string, string]] : []),
@@ -90,7 +93,8 @@ interface EventInfo {
 
 // R4: Accept timezone as explicit parameter
 export function createTooltipOptions(timeZone: string) {
-  const canHover = window.matchMedia('(hover: hover)').matches;
+  // Guard against window not being available (SSR)
+  const canHover = typeof window !== 'undefined' ? window.matchMedia('(hover: hover)').matches : false;
   let hoverTimer = 0;
 
   function open(info: EventInfo) {
@@ -140,9 +144,6 @@ document.addEventListener('click', (event) => {
   const clickedOnTooltip = tooltip && tooltip.contains(event.target as Node);
   const wasRecentlyOpened = Date.now() - recentlyOpened < 300; // 300ms grace period for double-click etc.
   if (!clickedOnTooltip && !wasRecentlyOpened) {
-    console.log('| » | clicked outside. close it')
     closeTooltip();
-  } else {
-    console.log('| » | clicked outside. nothin')
   }
 });
