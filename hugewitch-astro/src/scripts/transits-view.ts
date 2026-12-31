@@ -99,30 +99,49 @@ export async function initTransitsView() {
   const obs = observationStore();
   if (!obs?.place || !obs?.instantUtc) return;
 
+  // Get selected person from chartPerson Alpine store
+  const chartPersonStore = Alpine.store('chartPerson');
+  const person = chartPersonStore?.current;
+  if (!person) {
+    console.warn('No person selected for transits view');
+    const loader = document.getElementById('transit-data-loader');
+    if (loader) loader.classList.remove('is-loading');
+    return;
+  }
+
   const utcRange = buildPaddedUtcRange(obs.instantUtc, 30, obs.place.timezone);
-  const chartBody = await postJson('/api/observation-chart', {
-    instantUtc: obs.instantUtc,
-    placeId: obs.place.id,
-  });
-  // Add location for forecast API
-  chartBody.location = {
-    latitude: obs.place.latitude,
-    longitude: obs.place.longitude,
-  };
+  const controller = new AbortController();
+  try {
+    // Fetch the selected person's natal chart
+    const chartBody = await postJson('/api/observation-chart', {
+      instantUtc: obs.instantUtc,
+      placeId: obs.place.id,
+    }, controller.signal, 'Unable to load observation chart.');
+    // Add location for forecast API
+    chartBody.location = {
+      latitude: obs.place.latitude,
+      longitude: obs.place.longitude,
+    };
 
-  const forecast = await postJson('/api/forecast', {
-    chart: chartBody,
-    start: utcRange.utcStart,
-    days: utcRange.utcDays,
-    step_hours: 1,
-  });
+    const forecast = await postJson('/api/forecast', {
+      chart: chartBody,
+      start: utcRange.utcStart,
+      days: utcRange.utcDays,
+      step_hours: 1,
+    }, controller.signal, 'Unable to load transits.');
 
-  cachedHits = forecast.transits || [];
+    cachedHits = forecast.transits || [];
 
-  const include = buildInclude(5);
-  const spans = groupTransits(cachedHits, obs.place.timezone, include, 5);
+    const include = buildInclude(5);
+    const spans = groupTransits(cachedHits, obs.place.timezone, include, 5);
 
-  renderTransits(spans, obs);
+    renderTransits(spans, obs);
+  } catch (error) {
+    console.error('Transits view error:', error);
+    // Remove loader on error
+    const loader = document.getElementById('transit-data-loader');
+    if (loader) loader.classList.remove('is-loading');
+  }
 }
 
 export function reapplyFilters() {

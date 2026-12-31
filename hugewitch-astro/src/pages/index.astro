@@ -7,10 +7,13 @@ import PeopleBulkTab from '../components/PeopleBulkTab.astro';
 import PeopleView from '../components/PeopleView.astro';
 import TransitsView from '../components/TransitsView.astro';
 import Footer from '../components/Footer.astro';
-import { TAB_DOM_IDS, CANONICAL_TABS } from '../types/app-state';
+import { TAB_DOM_IDS, CANONICAL_TABS, isCanonicalTab } from '../types/app-state';
 import '../styles/index.scss';
 
-let activeTab = 'chart';
+let activeTab = (() => {
+  const urlTab = Astro.url.searchParams.get('tab');
+  return isCanonicalTab(urlTab) ? urlTab : 'chart';
+})();
 const tabs = CANONICAL_TABS.map((canonicalId) => ({
   id: TAB_DOM_IDS[canonicalId],
   label: canonicalId === 'chart' ? 'Biwheel Chart'
@@ -75,7 +78,7 @@ const tabs = CANONICAL_TABS.map((canonicalId) => ({
 <script>
   import { storageKey, restoreSession } from '../lib/pb';
   import { getSession, setSession } from '../lib/session-state';
-  import { SESSION_KEY_TAB } from '../types/app-state';
+  import { SESSION_KEY_TAB, isCanonicalTab } from '../types/app-state';
   import 'htmx.org';
   import Alpine from 'alpinejs';
   import 'fullcalendar/skeleton.css';
@@ -89,12 +92,15 @@ const tabs = CANONICAL_TABS.map((canonicalId) => ({
   import { registerNotifications } from '../scripts/notifications';
   import { registerChartPerson } from '../scripts/chart-person';
   import { registerObservationStore } from '../scripts/observation-state';
+  import '../scripts/bulkRow';
   import '../styles/index.scss';
 
-  const message = document.querySelector<HTMLElement>('#form-message')!;
-  let activeTab = 'chart';
-
-  /* ──► index.astro (keep) ── store registration ──────────────────────── */
+const message = document.querySelector<HTMLElement>('#form-message')!;
+let activeTab = (() => {
+  const urlTab = new URLSearchParams(window.location.search).get('tab');
+  return isCanonicalTab(urlTab) ? urlTab : 'chart';
+})();
+/* ──► index.astro (keep) ── store registration ──────────────────────── */
   registerObservationStore();
   registerFilterStores();
   registerPeopleStore();
@@ -106,8 +112,6 @@ const tabs = CANONICAL_TABS.map((canonicalId) => ({
   /* authRefresh(). Every people load and write needs the record, so this   */
   /* must settle before initUrlState() runs.                                */
   restoreSession().then(() => initUrlState()).then((resolved) => {
-    /* ──► app-level people sync (loads once globally, not per tab) ── */
-    void syncFromPb();
     /* Set the active tab from the resolved URL state, so the correct tab panel
      * is displayed on initial load. This overrides the default 'chart' value
      * and ensures the tab specified in the URL (e.g. ?tab=people) is respected. */
@@ -123,6 +127,12 @@ const tabs = CANONICAL_TABS.map((canonicalId) => ({
     }, resolved.peopleChartPersonId);
     /* ──► index.astro (keep) ── Alpine.start ──────────────────────────────── */
     Alpine.start();
+
+    /* ──► app-level people sync (loads once globally, not per tab) ── */
+    /* Must run AFTER Alpine.start() so store updates are reactive */
+    console.log('[index] About to call syncFromPb() - Alpine should be ready');
+    void syncFromPb();
+    console.log('[index] syncFromPb() completed');
 
     /* ──► index.astro (keep) ── htmx error handlers ─────────────────────── */
     document.body.addEventListener('htmx:responseError', (event) => {

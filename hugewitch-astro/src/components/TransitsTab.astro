@@ -1,0 +1,98 @@
+---
+// Transits tab: shows transits for a selected year with filtering options
+// matching the People tab implementation.
+import DateWheelBar from './date-wheel-bar/date-wheel-bar.astro';
+import PeopleFieldset from './people-fieldset/people-fieldset.astro';
+import FilterFieldset from './FilterFieldset.astro';
+import FieldsetHeader from './FieldsetHeader.astro';
+import { transitingPlanets, majorAspects, minorAspects, natalPoints } from '../lib/transit-config';
+import { observationStore } from '../scripts/observation-state';
+import { postJson, buildPaddedUtcRange } from './people-calendar';
+import { groupTransits } from '../lib/transits';
+import Alpine from 'alpinejs';
+---
+<section
+  id="transits"
+  class="transits-view result-tabs__panel"
+  role="tabpanel"
+  aria-labelledby="transits-tab"
+  tabindex="0"
+  hidden
+>
+  <h2>Transits</h2>
+
+  <!-- Top Datewheel Bar: year selector only -->
+  <DateWheelBar
+    label="Transit year"
+    showYear={true}
+    showMonth={false}
+    showDay={false}
+    showHours={false}
+    showMinutes={false}
+    showLocation={false}
+  />
+
+  <!-- Filter Sidebar: matching People tab implementation -->
+  <aside class="transit-filters sidebar-left" aria-label="Transit filters" x-data>
+    <fieldset aria-labelledby="mundane-transits-legend" class="mundane-transits-fieldset">
+      <FieldsetHeader legend="Mundane transits" legendId="mundane-transits-legend" />
+      <label class="mundane-transits-toggle">
+        <input type="checkbox" x-model="$store.transitFilters.mundaneTransits" />
+        Mundane transits
+      </label>
+    </fieldset>
+    <PeopleFieldset mode="checkbox" />
+    {natalPoints.map((filterGroup) => (
+      <FilterFieldset {...filterGroup} />
+    ))}
+  </aside>
+
+  <!-- Main content: Transit list -->
+  <div class="transits-list">
+    <div id="transit-data-loader" class="transit-loader is-loading" role="status">
+      <span class="transit-loader-spinner"></span>
+    </div>
+    <div id="transit-results-list" class="transits-list-wrap">
+      <!-- Transit list will be populated here -->
+    </div>
+  </div>
+</section>
+
+<script>
+  import { initTransitsView, reapplyFilters } from '../scripts/transits-view';
+  import { observationStore } from '../scripts/observation-state';
+
+  let initialized = false;
+
+  // Initialize when tab becomes active
+  document.addEventListener('tab-changed', async (e) => {
+    if (e.detail?.tabId === 'transits' && !initialized) {
+      initialized = true;
+      await initTransitsView();
+    }
+  });
+
+  // Reapply filters when store changes (event delegation on section)
+  const section = document.getElementById('transits');
+  if (section) {
+    section.addEventListener('change', (e) => {
+      if (e.target.matches('input[type="checkbox"]')) {
+        reapplyFilters();
+      }
+    });
+  }
+
+  // Subscribe to observation changes while tab is active
+  observationStore().subscribe((obs) => {
+    if (initialized && obs?.place && obs?.instantUtc) {
+      initTransitsView();
+    }
+  });
+</script>
+
+<style>
+  .transits-view {
+    padding: 1rem;
+    color: var(--text-color);
+  }
+</style>

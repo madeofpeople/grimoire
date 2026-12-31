@@ -76,11 +76,32 @@ function currentCanonicalState(): CanonicalUrlInput {
 }
 
 /**
- * Apply a tab by clicking its button.
+ * Apply a tab by directly updating the DOM and dispatching tab-changed.
+ * This doesn't rely on the ResultTabs click handler being attached yet,
+ * so it works regardless of hydration order.
  */
 function applyTab(id: string): void {
-  const btn = document.getElementById(id) as HTMLButtonElement | null;
-  if (btn) btn.click();
+  const canonicalTab = id.replace(/-tab$/, '');
+  const tabsElement = document.querySelector('.result-tabs');
+  if (!tabsElement) return;
+
+  const buttons = tabsElement.querySelectorAll('.result-tab');
+  buttons.forEach(btn => {
+    const btnTab = btn.getAttribute('data-tab');
+    const isActive = btnTab === canonicalTab;
+    btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
+    btn.setAttribute('tabindex', isActive ? '0' : '-1');
+  });
+
+  const panelIds = Array.from(buttons)
+    .map(b => b.getAttribute('data-tab'))
+    .filter((id): id is string => Boolean(id));
+  panelIds.forEach(panelId => {
+    const el = document.getElementById(panelId);
+    if (el) el.hidden = panelId !== canonicalTab;
+  });
+
+  document.dispatchEvent(new CustomEvent('tab-changed', { detail: { tabId: canonicalTab } }));
 }
 
 /**

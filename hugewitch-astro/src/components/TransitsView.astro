@@ -1,87 +1,23 @@
 ---
-// Transits view section: shows transits for the observation chart
-import FieldsetHeader from './FieldsetHeader.astro';
+// Transits view section: shows transits for the selected year with filtering
+// matching the People tab implementation.
+
+// Features:
+// - Top datewheel bar selecting the reference year (years only)
+// - Filter sidebar: "Mundane Transits" toggle + "People" list (matching People tab)
+// - Center column: transit list with expandable accordions per transit
+// - Accordion: collapsed shows transit name/type, expanded shows occurrences
+// - "look one year future" button at bottom of expanded list
+// - Throbber/spinner during loading when clicking "look one year future"
+//
+// Data range: January 1st of selected year to January 1st of (selected year + 1)
+import Alpine from 'alpinejs';
+import DateWheelBar from './date-wheel-bar/date-wheel-bar.astro';
+import PeopleFieldset from './people-fieldset/people-fieldset.astro';
 import FilterFieldset from './FilterFieldset.astro';
+import FieldsetHeader from './FieldsetHeader.astro';
 import { transitingPlanets, majorAspects, minorAspects, natalPoints } from '../lib/transit-config';
+import { observationStore } from '../scripts/observation-state';
+import { postJson } from './people-calendar';
+import { groupTransits } from '../lib/transits';
 ---
-
-<section
-  id="transits"
-  class="transits-view result-tabs__panel"
-  role="tabpanel"
-  aria-labelledby="transits-tab"
-  tabindex="0"
-  hidden
->
-  <h2>Transits</h2>
-
-  <div class="transits-layout">
-    <!-- Left sidebar: Mundane transits, Transiting planets, Natal points -->
-    <aside class="transit-filters sidebar-left" aria-label="Transit filters" x-data>
-      <fieldset aria-labelledby="transits-legend" class="mundane-transits-fieldset">
-        <FieldsetHeader legend="Mundane transits" legendId="transits-legend" />
-        <label class="mundane-transits-toggle">
-          <input type="checkbox" x-model="$store.transitFilters.mundaneTransits" />
-          Mundane transits
-        </label>
-      </fieldset>
-      <FilterFieldset store="transitFilters" group="transit" legend="Transiting planets" names={transitingPlanets.map((item) => item.name)} />
-      <FilterFieldset store="transitFilters" group="natal" legend="Natal points" names={natalPoints.map((item) => item.name)} />
-    </aside>
-
-    <!-- Main content: Transit list -->
-    <div class="transits-calendar">
-      <div id="transit-data-loader" class="calendar-loader is-loading" role="status">
-        <span class="calendar-loader-spinner"></span>
-      </div>
-      <div id="transit-results-list" class="transits-list-wrap">
-        <!-- Transit list will be populated here -->
-      </div>
-    </div>
-
-    <!-- Right sidebar: Major aspects, Minor aspects -->
-    <aside class="transit-filters sidebar-right" aria-label="Aspects" x-data>
-      <FilterFieldset store="transitFilters" group="aspect" legend="Major aspects" names={majorAspects.map((item) => item.name)} />
-      <FilterFieldset store="transitFilters" group="aspect" legend="Minor aspects" names={minorAspects.map((item) => item.name)} />
-    </aside>
-  </div>
-</section>
-
-<script>
-  import { initTransitsView, reapplyFilters } from '../scripts/transits-view';
-  import { observationStore } from '../scripts/observation-state';
-
-  let initialized = false;
-
-  // Initialize when tab becomes active
-  document.addEventListener('tab-changed', async (e) => {
-    if (e.detail?.tabId === 'transits' && !initialized) {
-      initialized = true;
-      await initTransitsView();
-    }
-  });
-
-  // Reapply filters when store changes (event delegation on section)
-  const section = document.getElementById('transits');
-  if (section) {
-    section.addEventListener('change', (e) => {
-      if (e.target.matches('input[type="checkbox"]')) {
-        reapplyFilters();
-      }
-    });
-  }
-
-  // Subscribe to observation changes while tab is active
-  observationStore().subscribe((obs) => {
-    if (initialized && obs?.place && obs?.instantUtc) {
-      initTransitsView();
-    }
-  });
-</script>
-
-<style>
-  .transits-view {
-    padding: 1rem;
-    color: var(--text-color);
-  }
-</style>

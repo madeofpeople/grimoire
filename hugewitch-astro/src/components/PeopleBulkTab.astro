@@ -1,36 +1,11 @@
 ---
-import { Person } from '../lib/chart-types';
-import '@dile/ui/components/color-picker/color-picker.js';
 import { TAB_DOM_IDS } from '../types/app-state';
-
-interface Person {
-  id: string;
-  name: string;
-  date: string;
-  time: string;
-  place: string;
-  country?: string | null;
-  cityId?: number | string;
-  lat: number;
-  lon: number;
-  color?: string;
-}
-
-interface Props {
-  person?: Person;
-}
-const { person } = Astro.props;
-
-// The panel id must match the settings tab: tabId.replace(/-tab$/, '')
 const panelId = TAB_DOM_IDS.settings.replace(/-tab$/, '');
 ---
 
-<section id={panelId} role="tabpanel" aria-labelledby={TAB_DOM_IDS.settings} tabindex="0" hidden>
-    <div class="bulk-people">
-    <button type="button" class="people-add bulk-add" @click="openAddPersonDialog()">
-        <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
-        Add person
-    </button>
+<section id={panelId} role="tabpanel" aria-labelledby={TAB_DOM_IDS.settings} tabindex="0" hidden class="bulk-people">
+    <h2>Bulk People Editor</h2>
+
     <table class="bulk-table">
         <thead>
         <tr>
@@ -42,23 +17,20 @@ const panelId = TAB_DOM_IDS.settings.replace(/-tab$/, '');
         </thead>
         <tbody>
         <template x-for="person in $store.peopleList.people" :key="person.id">
-            <tr x-data="bulkRow(person)">
+            <tr>
                 <td>
-                    <span class="transit-filters-dot" :style="'background: ' + (draft.color || 'var(--color-accent)')" aria-hidden="true"></span>
-                    <input type="text" x-model="draft.name" @change="commit($el.closest('tr'))" :aria-label="'Name for ' + original" />
+                    <input type="text" @change="commit($event)" :aria-label="'Name for ' + person.name" />
                     <p class="error" x-text="error"></p>
                 </td>
                 <td>
                     <input
                         type="datetime-local"
-                        x-ref="datetime"
-                        :value="draft.date + 'T' + draft.time"
                         @change="setDateTime($event.target.value)"
-                        :aria-label="'Birth date and time for ' + original"
-                        />
+                        :aria-label="'Birth date and time for ' + person.name"
+                    />
                 </td>
                 <td>
-                    <select x-ref="city" :aria-label="'Location for ' + original">
+                    <select :aria-label="'Location for ' + person.name">
                         <option value="">Search for a city or country</option>
                     </select>
                 </td>
@@ -66,8 +38,8 @@ const panelId = TAB_DOM_IDS.settings.replace(/-tab$/, '');
                     <button
                         type="button"
                         class="icon-button people-remove"
-                        :aria-label="'Remove ' + original"
-                        @click="$store.peopleList.remove(original)"
+                        :aria-label="'Remove ' + person.name"
+                        @click="const store = Alpine.store('peopleList'); store.remove(person.id)"
                     >
                         <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
                     </button>
@@ -76,71 +48,60 @@ const panelId = TAB_DOM_IDS.settings.replace(/-tab$/, '');
         </template>
         </tbody>
     </table>
+
+    <div class="bulk-actions">
+        <button type="button" class="people-add bulk-add" @click="openAddPersonDialog">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
+            Add person
+        </button>
     </div>
 </section>
 
 <script>
     import Alpine from 'alpinejs';
-    import '@dile/ui/components/color-picker/color-picker.js';
-    import { createCitySelect } from '../lib/city-select';
     import { DEFAULT_PERSON_COLOR } from '../lib/people';
-    import type { PeopleListStore } from '../scripts/people-store';
 
-    // Alpine is already started globally in index.astro
-    // window.Alpine = Alpine;
-    // Alpine.start();
-
-    function bulkRow(person) {
-    return {
-        person,
-        draft: JSON.parse(JSON.stringify(person)),
-        error: '',
-        citySelect: null as any,
-        initCitySelect() {
-            if (this.citySelect) return;
-            const selectEl = this.$refs.city;
-            if (selectEl) {
-                this.citySelect = createCitySelect(selectEl, null);
-            }
-        },
-        commit(rowEl) {
-            this.error = '';
-            this.initCitySelect();
-            const cityValue = this.citySelect?.getValue?.() || '';
-            const datetimeValue = this.$refs.datetime?.value || '';
-            if (this.draft.name.trim() === '' || cityValue === '') {
-                this.error = 'Name and city are required';
-                return;
-            }
-            if (cityValue && datetimeValue) {
-                // Commit changes to the person in the store
-                const store = Alpine.store('peopleList') as PeopleListStore;
-                const index = store.people.findIndex((item: any) => item.id === this.person.id);
-                if (index !== -1) {
-                    store.people[index] = {
-                        ...store.people[index],
-                        name: this.draft.name,
-                        birth_date: this.draft.date,
-                        birth_time: this.draft.time || '00:00',
-                        birth_city_id: cityValue,
-                        birth_city_tz: undefined,
-                        birth_lat: undefined,
-                        birth_lon: undefined,
-                        color: this.draft.color || 'var(--color-accent)',
-                    };
-                    this.error = '';
-                }
-            } else {
-                this.error = 'All fields are required';
-            }
-        },
-        setDateTime(value) {
-            const [date, time] = value.split('T');
-            this.draft.date = date;
-            this.draft.time = time || '00:00';
+    // Ensure people list is loaded from PocketBase when tab is shown
+    document.addEventListener('tab-changed', (event) => {
+        const { tabId } = (event as CustomEvent).detail;
+        if (tabId === 'settings-tab') {
+            import('../scripts/people-store').then(m => {
+                m.syncFromPb().then(() => {
+                    // Initialize any city selects if needed
+                    const rows = document.querySelectorAll('#people-bulk-tbody tr[x-data]');
+                    rows.forEach((row: any) => {
+                        const alpine = (row as any)._x_dataStack?.[0];
+                        if (alpine && typeof alpine.initCitySelect === 'function') {
+                            alpine.initCitySelect();
+                        }
+                    });
+                });
+            });
         }
-    };
+    });
+
+    // Also initialize if the tab is already active on load
+    if (document.getElementById('settings')?.hidden === false) {
+        import('../scripts/people-store').then(m => {
+            m.syncFromPb().then(() => {
+                const rows = document.querySelectorAll('#people-bulk-tbody tr[x-data]');
+                rows.forEach((row: any) => {
+                    const alpine = (row as any)._x_dataStack?.[0];
+                    if (alpine && typeof alpine.initCitySelect === 'function') {
+                        alpine.initCitySelect();
+                    }
+                });
+            });
+        });
     }
+
+    // Update people count after Alpine initializes
+    Alpine.on('initialized', () => {
+        const countEl = document.getElementById('people-count');
+        if (countEl) {
+            countEl.textContent = $store.peopleList.people.length;
+        }
+    });
 
     // Open add person dialog
     function openAddPersonDialog() {
@@ -148,29 +109,5 @@ const panelId = TAB_DOM_IDS.settings.replace(/-tab$/, '');
             detail: { id: null, name: '', birth_date: '', birth_time: '', birth_city: '', birth_city_id: '', color: DEFAULT_PERSON_COLOR }
         });
         document.dispatchEvent(event);
-    }
-
-    // Initialize city selects when the settings tab is shown
-    function initBulkCitySelects() {
-        const rows = document.querySelectorAll('#' + 'settings' + ' tbody tr[x-data]');
-        rows.forEach((row) => {
-            const alpine = (row as any)._x_dataStack?.[0];
-            if (alpine && typeof alpine.initCitySelect === 'function') {
-                alpine.initCitySelect();
-            }
-        });
-    }
-
-    // Tab lifecycle: initialize when settings tab is shown
-    document.addEventListener('tab-changed', (event) => {
-        const { tabId } = (event as CustomEvent).detail;
-        if (tabId === 'settings-tab') {
-            initBulkCitySelects();
-        }
-    });
-
-    // Also initialize if the tab is already active on load
-    if (document.getElementById('settings')?.hidden === false) {
-        initBulkCitySelects();
     }
 </script>

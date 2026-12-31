@@ -181,6 +181,16 @@ const peopleRight = [
       const { tabId: activeTabId } = (event as CustomEvent).detail;
       if (activeTabId === tabKey) {
         initCalendar();
+        // Refresh people list from PocketBase
+        console.log('[PeopleView] About to call syncFromPb() for tabKey:', tabKey);
+        import('../scripts/people-store').then(m => {
+          console.log('[PeopleView] syncFromPb imported');
+          m.syncFromPb().then(() => {
+            // Use window.Alpine since Alpine global isn't in module scope
+            const alpine = (window as any).Alpine;
+            console.log('[PeopleView] syncFromPb completed, people count:', alpine?.store?.('peopleList')?.people?.length);
+          });
+        });
       }
     });
   }

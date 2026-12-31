@@ -46,9 +46,16 @@ const isLoadingPeople = Astro.props.isLoadingPeople ?? false;
     }
 
     .chart-person-header {
+        border: 1px #f00 solid;
+        h2 {
+            font-size: 2.5rem;
+        }
+
+        .chart-mode-control,
         .biwheel-time,
         .biwheel-caption {
-            font-size: 0.875rem;
+            line-height: 1.3;
+            font-size: 0.8rem;
         }
         .chart-mode-legend {
             margin-right: 0.5rem;
