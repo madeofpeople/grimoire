@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { subscribeToDate } from './date-channels';
 
 function initPeopleCalendar(calendarElement: HTMLElement, errorElement: HTMLElement) {

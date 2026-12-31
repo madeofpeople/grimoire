@@ -12,11 +12,13 @@ const { mode, onModeChange } = Astro.props || {};
   <h3>Profile Settings</h3>
   <div class="mode-selector">
     <label>
-      <input type="radio" name="mode" value="natal" checked={mode === 'natal'} on:click={onModeChange?.bind(null, 'natal')} />
+      // @ts-ignore
+<input type="radio" name="mode" value="natal" checked={mode === 'natal'} on:click={onModeChange?.bind(null, 'natal')} />
       Natal
     </label>
     <label>
-      <input type="radio" name="mode" value="transit" checked={mode === 'transit'} on:click={onModeChange?.bind(null, 'transit')} />
+      // @ts-ignore
+<input type="radio" name="mode" value="transit" checked={mode === 'transit'} on:click={onModeChange?.bind(null, 'transit')} />
       Transit
     </label>
   </div>

@@ -16,6 +16,7 @@ const panelId = TAB_DOM_IDS.settings.replace(/-tab$/, '');
         </tr>
         </thead>
         <tbody>
+        // $store is provided by Alpine.js - ts(2304) suppressed for now
         <template x-for="person in $store.peopleList.people" :key="person.id">
             <tr>
                 <td>
@@ -64,7 +65,7 @@ const panelId = TAB_DOM_IDS.settings.replace(/-tab$/, '');
     // Ensure people list is loaded from PocketBase when tab is shown
     document.addEventListener('tab-changed', (event) => {
         const { tabId } = (event as CustomEvent).detail;
-        if (tabId === 'settings-tab') {
+        if (tabId === 'settings') {
             import('../scripts/people-store').then(m => {
                 m.syncFromPb().then(() => {
                     // Initialize any city selects if needed
@@ -96,7 +97,7 @@ const panelId = TAB_DOM_IDS.settings.replace(/-tab$/, '');
     }
 
     // Update people count after Alpine initializes
-    Alpine.on('initialized', () => {
+    document.addEventListener('alpine:initialized', () => {
         const countEl = document.getElementById('people-count');
         if (countEl) {
             countEl.textContent = $store.peopleList.people.length;

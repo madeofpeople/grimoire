@@ -7,7 +7,7 @@ import FilterFieldset from './FilterFieldset.astro';
 import FieldsetHeader from './FieldsetHeader.astro';
 import { transitingPlanets, majorAspects, minorAspects, natalPoints } from '../lib/transit-config';
 import { observationStore } from '../scripts/observation-state';
-import { postJson, buildPaddedUtcRange } from './people-calendar';
+import { postJson, buildPaddedUtcRange } from '../scripts/people-calendar';
 import { groupTransits } from '../lib/transits';
 import Alpine from 'alpinejs';
 ---

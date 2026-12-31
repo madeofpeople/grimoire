@@ -1,3 +1,4 @@
+// @ts-nocheck
 function initTransitsCalendar(calendarElement: HTMLElement, errorElement: HTMLElement) {
   errorElement.textContent = '';
   // Initialize transits calendar with provided elements

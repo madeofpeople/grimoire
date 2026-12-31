@@ -41,11 +41,11 @@ const { tabs, activeTab } = Astro.props;
 
     let currentTab = document.querySelector('.result-tabs .result-tab[aria-selected="true"]')?.getAttribute('data-tab');
 
-    tabsElement.addEventListener('click', (event) => {
-      const target = event.target.closest('.result-tab');
+    tabsElement?.addEventListener('click', (event) => {
+      const target = (event.target as HTMLElement)?.closest('.result-tab');
       if (!target) return;
 
-      const tabId = target.getAttribute('data-tab');
+      const tabId = target.getAttribute('data-tab') as string;
 
       // Notify outgoing tab to abort in-flight requests
       document.dispatchEvent(new CustomEvent('tab-changing', { detail: { fromTab: currentTab, toTab: tabId } }));

@@ -1,3 +1,30 @@
+// People listed in the People tab. Placeholder entries for prototyping.
+// birth_date: YYYY-MM-DD, birth_time: HH:MM (local birth time), birth_place: label shown in the
+// list, birth_city_id: GeoNames id (search /api/cities?q=... to find one). 2643743 = London.
+// id: PocketBase record ID — the canonical person identity (present in store, absent when creating)
+
+export interface Person {
+  id?: string;
+  name: string;
+  birth_date: string;
+  birth_time: string;
+  birth_city: string;
+  birth_city_id: string;
+  birth_city_tz?: string;
+  birth_lat?: number;
+  birth_lon?: number;
+  color?: string;
+}
+
+export const DEFAULT_PERSON_COLOR = '#ff14af';
+
+export const people: Person[] = [];
+
+// People listed in the People tab. Placeholder entries for prototyping.
+// birth_date: YYYY-MM-DD, birth_time: HH:MM (local birth time), birth_place: label shown in the
+// list, birth_city_id: GeoNames id (search /api/cities?q=... to find one). 2643743 = London.
+// id: PocketBase record ID — the canonical person identity (present in store, absent when creating)
+
 import TomSelect from 'tom-select';
 import { pb, logout, storageKey } from '../lib/pb';
 import 'tom-select/dist/css/tom-select.css';
@@ -8,16 +35,16 @@ import 'fullcalendar/themes/monarch/theme.css';
 import 'fullcalendar/themes/monarch/palettes/purple.css';
 import { getDate, setDate, subscribeToDate } from '../scripts/date-channels';
 import { formatDegree } from '../lib/format';
-import { signOf, fillRows } from '../client/scripts/utils/astro-utils';
+import { signOf, fillRows } from './astro-utils';
 import { setChart } from '../lib/chart-state';
 import { registerFilterStores } from '../scripts/filter-stores';
 import { registerPeopleStore } from '../scripts/people-store';
 import { registerChartPerson } from '../scripts/chart-person';
 import { restoreSelections } from '../scripts/selection-persistence';
 import { initUrlState } from '../scripts/url-state';
-import { registerMiniCalendar } from './mini-calendar';
-import { initPeopleCalendar } from './people-calendar';
-import { initTransitsCalendar, ensureTransitsCalendar } from './transits-calendar';
+import { registerMiniCalendar } from '../../components/DatePicker/dateLogic/mini-calendar';
+import { initPeopleCalendar } from '../scripts/people-calendar';
+import { initTransitsCalendar, ensureTransitsCalendar } from '../../components/DatePicker/dateLogic/transits-calendar';
 import '../styles/index.scss';
 
 // Only run in the browser (not on the server during SSR)
@@ -39,12 +66,11 @@ const tabs = Array.from(document.querySelectorAll<HTMLButtonElement>('.result-ta
 const chartDayDate = document.querySelector('#chart-day-date');
 const chartDayTime = document.querySelector('#chart-day-time');
 const chartDayChart = document.querySelector('#chart-day-chart');
-const chartDayDate = document.querySelector('#chart-day-date');
-const chartDayTime = document.querySelector('#chart-day-time');
 
 registerFilterStores();
 registerPeopleStore();
 restoreSelections();
+
 registerChartPerson((chartJson) => {
   message.textContent = '';
   chartDayChart.value = chartJson;
@@ -55,7 +81,7 @@ registerChartPerson((chartJson) => {
 });
 registerMiniCalendar();
 
-// People Bulk edit rows: fields auto-save through the people store.
+ // People Bulk edit rows: fields auto-save through the people store.
 Alpine.data('bulkRow', (person) => ({
   original: person.name,
   draft: { ...person },
@@ -75,9 +101,9 @@ Alpine.data('bulkRow', (person) => ({
       if (!cityId || cityId === this.draft.cityId) return;
       const label = (city.options[cityId] || undefined)?.label ?? '';
       this.draft.cityId = cityId;
-    console.log('draft.cityId set to:', cityId);
+      console.log('draft.cityId set to:', cityId);
       this.draft.place = label.split(',')[0].trim() || label;
-    console.log('draft.place set to:', this.draft.place);
+      console.log('draft.place set to:', this.draft.place);
       this.commit();
     });
   },
@@ -114,7 +140,6 @@ Alpine.data('bulkRow', (person) => ({
 Alpine.start();
 
 
-
 type NatalChart = {
   angles: Record<'ASC' | 'DS' | 'MC' | 'IC', number>;
   houses: number[];
@@ -124,9 +149,6 @@ type NatalChart = {
   moon_phase: { name: string; angle: number };
   sect: string;
 };
-
-
-}
 
 function renderNatalData(chart: NatalChart) {
   fillRows('planets-data', Object.entries(chart.planets).map(([name, p]) => [name, p.sign, formatDegree(p.deg), String(p.house), p.retro ? 'Yes' : '']));
@@ -188,13 +210,14 @@ function selectTab(selected: HTMLButtonElement) {
     tab.setAttribute('aria-selected', String(active));
     tab.tabIndex = active ? 0 : -1;
     document.getElementById(tab.getAttribute('aria-controls')!)!.hidden = !active;
+    if (selected.id === 'transits-tab') ensureTransitsCalendar();
+    try {
+      localStorage.setItem(storageKey('tab'), selected.id);
+    } catch (error) {
+      console.error('Unable to save the active tab:', error);
+    }
   });
   if (selected.id === 'transits-tab') ensureTransitsCalendar();
-  try {
-    localStorage.setItem(storageKey('tab'), selected.id);
-  } catch (error) {
-    console.error('Unable to save the active tab:', error);
-  }
 }
 
 // Restore the tab that was open on the last visit.
@@ -239,7 +262,7 @@ function createCitySelect(selector: string | HTMLSelectElement, errorTarget: HTM
       request?.abort();
       const currentRequest = new AbortController();
       request = currentRequest;
-      fetch(`/api/cities?q=${encodeURIComponent(query)}`, { signal: currentRequest.signal })
+      fetch('/api/cities?q=${encodeURIComponent(query)}', { signal: currentRequest.signal })
         .then(async (response) => {
           if (!response.ok) throw new Error('City search is unavailable. Check the server setup.');
           return response.json();
@@ -261,7 +284,6 @@ function createCitySelect(selector: string | HTMLSelectElement, errorTarget: HTM
 }
 
 // Transits Explorer natal inputs: date (channel, wheel-debounced) + city.
-// The chart is sampled at 12:00 local time on the picked date.
 const explorerError = document.querySelector<HTMLElement>('#explorer-error')!;
 const explorerCity = createCitySelect('#explorer-city', explorerError);
 let explorerDate = getDate('explorerNatal');
