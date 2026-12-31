@@ -76,9 +76,9 @@ const tabs = CANONICAL_TABS.map((canonicalId) => ({
 </html>
 
 <script>
-  import { storageKey, restoreSession } from '../lib/pb';
-  import { getSession, setSession } from '../lib/session-state';
-  import { SESSION_KEY_TAB, isCanonicalTab } from '../types/app-state';
+  import { restoreSession } from '../lib/pb';
+  import { setSession } from '../lib/session-state';
+  import { SESSION_KEY_TAB } from '../types/app-state';
   import 'htmx.org';
   import Alpine from 'alpinejs';
   import 'fullcalendar/skeleton.css';
@@ -95,10 +95,6 @@ const tabs = CANONICAL_TABS.map((canonicalId) => ({
   import '../styles/index.scss';
 
 const message = document.querySelector<HTMLElement>('#form-message')!;
-let activeTab = (() => {
-  const urlTab = new URLSearchParams(window.location.search).get('tab');
-  return isCanonicalTab(urlTab) ? urlTab : 'chart';
-})();
 /* ──► index.astro (keep) ── store registration ──────────────────────── */
   registerObservationStore();
   registerFilterStores();
@@ -110,10 +106,6 @@ let activeTab = (() => {
   /* authRefresh(). Every people load and write needs the record, so this   */
   /* must settle before initUrlState() runs.                                */
   restoreSession().then(() => initUrlState()).then((resolved) => {
-    /* Set the active tab from the resolved URL state, so the correct tab panel
-     * is displayed on initial load. This overrides the default 'chart' value
-     * and ensures the tab specified in the URL (e.g. ?tab=people) is respected. */
-    activeTab = resolved.tab;
     /* ──► index.astro (keep) ── registerChartPerson (before Alpine.start) ── */
     registerChartPerson((chartJson) => {
       message.textContent = '';
@@ -149,7 +141,6 @@ let activeTab = (() => {
   document.addEventListener('tab-changed', (event) => {
     const { tabId } = (event as CustomEvent).detail;
     console.log('[index] tab-changed:', tabId);
-    activeTab = tabId;
 
     // Save tab to session (using direct session key, not double-namespaced)
     setSession(SESSION_KEY_TAB, tabId);

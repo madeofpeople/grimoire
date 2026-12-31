@@ -41,7 +41,6 @@
 
       const form = document.querySelector<HTMLFormElement>('#auth-form')!;
       const errorMessage = document.querySelector<HTMLElement>('#auth-error')!;
-      const loginButton = form.querySelector<HTMLButtonElement>('[data-action="login"]')!;
 
       function readCredentials(): { email: string; password: string } | null {
         const email = (document.querySelector<HTMLInputElement>('#email')!).value.trim();

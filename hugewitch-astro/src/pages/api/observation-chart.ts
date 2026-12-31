@@ -1,6 +1,7 @@
 import type { APIRoute } from 'astro';
 import { getCities } from '../../lib/cities';
 import { postStarluck } from '../../lib/starluck';
+import { requireUser } from '../../lib/pb-server';
 import { instantToWall, parseInstantToUtc } from '../../lib/observation-time';
 import { isValidTimezone } from '../../lib/timezone';
 
@@ -13,6 +14,9 @@ import { isValidTimezone } from '../../lib/timezone';
 // the chart.
 
 export const POST: APIRoute = async ({ request }) => {
+  const auth = requireUser(request);
+  if (!auth.ok) return auth.response;
+
   let input: unknown;
   try {
     input = await request.json();

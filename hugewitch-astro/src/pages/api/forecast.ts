@@ -1,5 +1,6 @@
 import type { APIRoute } from 'astro';
 import { postStarluck } from '../../lib/starluck';
+import { requireUser } from '../../lib/pb-server';
 import { isValidTimezone } from '../../lib/timezone';
 import {
   buildCacheKey,
@@ -57,6 +58,9 @@ function calculateHouseFromCusps(lon: number, cusps: number[]): number {
 }
 
 export const POST: APIRoute = async ({ request }) => {
+  const auth = requireUser(request);
+  if (!auth.ok) return auth.response;
+
   let input: unknown;
   try {
     input = await request.json();

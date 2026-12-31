@@ -22,7 +22,6 @@ let currentHref = 'http://localhost:4321/';
 let replaceStateCalls: Array<{ state: unknown; url: string }> = [];
 let sessionStore = new Map<string, string>();
 let activeTabId = TAB_DOM_IDS.chart;
-let notified: Array<{ type: string; message: string }> = [];
 let documentListeners = new Map<string, Array<(event: unknown) => void>>();
 
 function installDom(url: string): void {
@@ -30,7 +29,6 @@ function installDom(url: string): void {
   replaceStateCalls = [];
   sessionStore = new Map<string, string>();
   activeTabId = TAB_DOM_IDS.chart;
-  notified = [];
   documentListeners = new Map();
 
   const buttons = new Map<string, TabButton>();
@@ -158,7 +156,6 @@ describe('url-state initialization barrier', () => {
     installDom('http://localhost:4321/?tab=chart&date=2026-12-07T19:30:00Z&place=5128581&utm_source=email');
 
     const { initUrlState } = await import('./url-state');
-    const { observationStore } = await import('./observation-state');
 
     await initUrlState();
 

@@ -7,9 +7,8 @@
 // selection, and the server owns the chart cache on the person record.
 
 import Alpine from 'alpinejs';
-import { getSession, setSession, removeSession } from '../lib/session-state';
+import { getSession, setSession } from '../lib/session-state';
 import type { Person } from '../lib/people';
-import { syncUrl } from './url-state';
 import { SESSION_KEY_CHART_PERSON_ID } from '../types/app-state';
 
 const STORAGE_KEY = SESSION_KEY_CHART_PERSON_ID;
@@ -44,31 +43,6 @@ function getChartPersonIdFromUrl(): string | null {
 }
 
 /**
- * Set the chart person ID in URL param and session.
- * URL param takes precedence; session is kept for fallback.
- */
-export function setChartPersonId(personId: string | null): void {
-  if (typeof window !== 'undefined') {
-    const url = new URL(window.location.href);
-    if (personId) {
-      url.searchParams.set('person', personId);
-      window.history.replaceState(history.state, '', url.toString());
-    } else {
-      url.searchParams.delete('person');
-      window.history.replaceState(history.state, '', url.toString());
-    }
-  }
-
-  if (personId) {
-    setSession(STORAGE_KEY, personId);
-  } else {
-    removeSession(STORAGE_KEY);
-  }
-
-  syncUrl();
-}
-
-/**
  * Initialize chart person from URL param on page load.
  */
 export function initChartPersonFromUrl(): string | null {
@@ -77,13 +51,6 @@ export function initChartPersonFromUrl(): string | null {
     setSession(STORAGE_KEY, personId);
   }
   return personId;
-}
-
-/**
- * Get chart person selection from URL param.
- */
-export function getChartPersonId(): string | null {
-  return getChartPersonIdFromUrl();
 }
 
 let currentPersonId: string | null = null;

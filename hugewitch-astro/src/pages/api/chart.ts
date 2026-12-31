@@ -1,7 +1,7 @@
 import type { APIRoute } from 'astro';
 import { getCities } from '../../lib/cities';
 import { postStarluck } from '../../lib/starluck';
-import { serverPb } from '../../lib/pb-server';
+import { requireUser } from '../../lib/pb-server';
 
 // GET /api/chart?person=pb_id
 //
@@ -10,10 +10,9 @@ import { serverPb } from '../../lib/pb-server';
 // a calculator, not the database: on a cache miss the server calls Starluck
 // natal and stores the result on the person record.
 export const GET: APIRoute = async ({ request, url }) => {
-  const pb = serverPb(request.headers.get('cookie'));
-  if (!pb.authStore.isValid || !pb.authStore.record) {
-    return Response.json({ error: 'Authentication required.' }, { status: 401 });
-  }
+  const auth = requireUser(request);
+  if (!auth.ok) return auth.response;
+  const { pb } = auth;
 
   const personId = url.searchParams.get('person');
   if (!personId) {
@@ -79,6 +78,9 @@ function toPerson(record: Record<string, unknown>) {
 // POST /api/chart - natal chart for raw birth data (used by the People
 // calendar's per-person forecast requests).
 export const POST: APIRoute = async ({ request }) => {
+  const auth = requireUser(request);
+  if (!auth.ok) return auth.response;
+
   let input: unknown;
   try {
     input = await request.json();

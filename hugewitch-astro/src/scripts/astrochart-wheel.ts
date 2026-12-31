@@ -4,7 +4,7 @@
 // after the htmx fragment swaps in the payload.
 
 import { formatDegree } from '../lib/format';
-import { ASPECT_DEGREES, ASPECT_COLORS, SYMBOLS, ASTRO_SYMBOL_NAMES, SIGNS } from '../utils/astrology';
+import { ASPECT_DEGREES, ASPECT_COLORS, ASTRO_SYMBOL_NAMES, SIGNS } from '../utils/astrology';
 
 export interface StarluckPlanet {
   lon: number;

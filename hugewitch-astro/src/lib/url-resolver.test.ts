@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { resolveUrlState, buildCanonicalUrl, parsePeopleFilters, serializePeopleFilters, defaultPeopleFilters, type ResolverInput, type CanonicalUrlInput } from './url-resolver';
-import { URL_PARAM_TAB, URL_PARAM_DATE, URL_PARAM_PLACE, URL_PARAM_PERSON, URL_PARAM_PEOPLE, URL_PARAM_PEOPLE_FILTERS, URL_PEOPLE_SEPARATOR } from '../types/url';
+import { URL_PARAM_TAB, URL_PARAM_DATE, URL_PARAM_PLACE, URL_PARAM_PERSON, URL_PARAM_PEOPLE, URL_PARAM_PEOPLE_FILTERS } from '../types/url';
 import type { ObservationPlace } from '../types/app-state';
 
 const NOW = '2026-01-01T00:00:00Z';
@@ -373,8 +373,6 @@ describe('resolveUrlState', () => {
 });
 
 describe('buildCanonicalUrl', () => {
-  const baseUrl = new URL('http://example.com/');
-
   // Case: preserves unknown parameter
   it('preserves unknown query parameters', () => {
     const url = new URL('http://example.com/?utm_source=email');

@@ -1,11 +1,12 @@
-// Requires a valid PocketBase auth cookie for everything except the login
-// page and build/dev internals. Tokens are re-verified against PocketBase
-// and the result cached briefly, so most requests cost nothing extra.
+// Early gate for pages and API routes. This is not the enforcement point:
+// every API route calls requireUser() itself, because this middleware is
+// bypassed in dev and gives routes no user identity. Here it only saves a
+// render for unauthenticated page requests and redirects them to /login.
 
 import { defineMiddleware } from 'astro:middleware';
 import PocketBase from 'pocketbase';
 
-const PB_URL = process.env.PB_INTERNAL_URL || 'http://astrologue_pb:8080';
+const PB_URL = process.env.PB_INTERNAL_URL || import.meta.env.PUBLIC_PB_URL || 'http://127.0.0.1:8093';
 const VERIFY_TTL_MS = 5 * 60_000;
 
 const PUBLIC_PATHS = [
@@ -36,13 +37,8 @@ export const onRequest = defineMiddleware(async (context, next) => {
     try {
       await pb.collection('users').authRefresh();
       refreshed = true;
-    } catch {
-      try {
-        await pb.collection('_superusers').authRefresh();
-        refreshed = true;
-      } catch (error2) {
-        console.error('PocketBase token verification failed:', error2);
-      }
+    } catch (error) {
+      console.error('PocketBase token verification failed:', error);
     }
     if (refreshed) {
       if (verified.size > 500) verified.clear();

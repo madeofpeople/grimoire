@@ -8,7 +8,6 @@ import BiwheelFigure from './biwheel-figure.astro';
 import NatalDataTables from './natal-data-tables.astro';
 import DayPanel from './day-panel.astro';
 
-const initialChartMode = 'transit';
 const isLoadingPeople = Astro.props.isLoadingPeople ?? false;
 ---
 
@@ -78,7 +77,7 @@ const isLoadingPeople = Astro.props.isLoadingPeople ?? false;
   import { formatDegree, formatDisplayDate } from '../../lib/format';
   import { createCitySelect } from '../../lib/city-select';
   import { observationStore, subscribe as subscribeObservation } from '../../scripts/observation-state';
-  import { instantToWall, formatLocalDateTime, formatInstantUtc, wallToInstant } from '../../lib/observation-time';
+  import { instantToWall, wallToInstant } from '../../lib/observation-time';
   import { resolvePlace } from '../../lib/observation-place';
   import { notify } from '../../scripts/notifications';
   import { formatTime12Hour } from '../../utils/date';
@@ -89,7 +88,7 @@ const isLoadingPeople = Astro.props.isLoadingPeople ?? false;
     DISPLAY_NAMES,
     signOf,
   } from '../../utils/astrology';
-  import { toTransitAspects, type BiwheelPayload, type TransitHit } from '../../scripts/astrochart-wheel';
+  import { toTransitAspects, type TransitHit } from '../../scripts/astrochart-wheel';
   // Register dile-switch web component
   import '@dile/ui/components/switch/switch.js';
   // Register Alpine.data controllers
@@ -233,12 +232,6 @@ const isLoadingPeople = Astro.props.isLoadingPeople ?? false;
       const errContainer = document.getElementById('biwheel-figure');
       if (errContainer) errContainer.innerHTML = '<div style="padding:2rem;color:#c00;text-align:center;">' + errMsg + '</div>';
     }
-  }
-
-  function setChartMode(mode: 'transit' | 'natal') {
-    const biwheelStore = Alpine.store('biwheelChart') as { setChartMode: (m: 'transit' | 'natal') => void; chartMode: 'transit' | 'natal' };
-    biwheelStore.setChartMode(mode);
-    renderBiwheel(biwheelStore.chartMode);
   }
 
   function toAstroData(chart: { planets: Record<string, { lon: number; retro?: boolean }>; angles: { ASC: number } }) {
@@ -431,7 +424,9 @@ const isLoadingPeople = Astro.props.isLoadingPeople ?? false;
     area.select();
     let copied = false;
     try {
-      copied = document.execCommand('copy');
+      // execCommand is deprecated but remains the fallback when the async
+      // Clipboard API is unavailable.
+      copied = (document as unknown as { execCommand: (commandId: string) => boolean }).execCommand('copy');
     } catch {
       copied = false;
     }
@@ -485,9 +480,6 @@ const isLoadingPeople = Astro.props.isLoadingPeople ?? false;
   /* ──► BiwheelChart.astro ── client-side biwheel cache ───────────────────── */
   const chartCache = new Map();
   const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
-  function cacheKey(instantUtc: string, placeId: string) {
-    return instantUtc + ':' + placeId;
-  }
 
   /* ──► BiwheelChart.astro ── renderBiwheel (astrochart + Starluck) ───────────── */
   async function renderBiwheel(mode: 'transit' | 'natal' = 'transit') {
@@ -543,7 +535,7 @@ const isLoadingPeople = Astro.props.isLoadingPeople ?? false;
     const transitHits = await fetchTransitHits(inner, place.timezone, wallDate);
 
     // Populate day panel with already-fetched hits (avoids duplicate /api/forecast call)
-    await populateDayPanel(chartData?.chart || {}, inner, place.timezone, wallDate, transitHits);
+    await populateDayPanel(inner, place.timezone, wallDate, transitHits);
 
     const container = document.getElementById('biwheel-figure');
     if (!container) return;
@@ -641,39 +633,8 @@ const isLoadingPeople = Astro.props.isLoadingPeople ?? false;
     setupTooltips();
   }
 
-  /* ──► BiwheelChart.astro ── renderChartTab (data tables) ───────────────────── */
-  async function renderChartTab(chartJson: string) {
-    const panel = document.getElementById('chart');
-    if (!panel || panel.hidden) return;
-
-    const inner = JSON.parse(chartJson);
-    const moonPhase = inner.moon_phase;
-
-    fillRows('planets-data', Object.entries(inner.planets).map(([name, planet]: [string, any]) =>
-      planetRow(name, planet)
-    ));
-
-    document.getElementById('angles-data')!.innerHTML = Object.entries(inner.angles).map(([name, lon]) =>
-      `<tr><th>${name}</th><td>${signOf(lon as number)} ${formatDegree((lon as number) % 30)}</td><td>${formatDegree(lon as number)}</td></tr>`
-    ).join('');
-
-    document.getElementById('houses-data')!.innerHTML = Array.from({ length: 12 }, (_, i) => {
-      const lon = (inner.angles.ASC + i * 30) % 360;
-      return `<tr><th>${i + 1}</th><td>${signOf(lon)} ${formatDegree(lon % 30)}</td><td>${formatDegree(lon)}</td></tr>`;
-    }).join('');
-
-    document.getElementById('aspects-data')!.innerHTML = (inner.aspects ?? []).map((a: any) =>
-      `<tr><th>${a.p1} ${a.p2}</th><td>${a.aspect}</td><td>${formatDegree(Math.abs(a.off))}</td></tr>`
-    ).join('');
-
-    document.getElementById('moon-sect-data')!.innerHTML =
-      `<tr><th>${moonPhase?.name ?? 'Moon'}</th><td>${moonPhase ? formatDegree(moonPhase.angle) : 'N/A'}</td></tr>
-       <tr><th>Sect</th><td>${inner.sect ?? 'N/A'}</td></tr>`;
-  }
-
   /* ──► BiwheelChart.astro ── populateDayPanel (moon phase + transits) ────────── */
     async function populateDayPanel(
-    outer: { moon_phase: { name: string; angle: number }; planets: Record<string, { lon: number; retro?: boolean }> },
     inner: { planets: Record<string, { lon: number; retro?: boolean }>; angles: { ASC: number } },
     timezone: string,
     date: string,
@@ -808,7 +769,7 @@ const isLoadingPeople = Astro.props.isLoadingPeople ?? false;
 
   /* ──► BiwheelChart.astro ── observation subscription ──────────────────────── */
   // Subscribe to observation changes - this replaces the date-channels subscription
-  const observationUnsubscribe = subscribeObservation((observation) => {
+  subscribeObservation((observation) => {
     const wall = instantToWall(observation.instantUtc, observation.place?.timezone ?? 'America/New_York');
     const wallDate = `${wall.year}-${String(wall.month).padStart(2, '0')}-${String(wall.day).padStart(2, '0')}`;
     const time12 = formatTime12Hour(wall.hour, wall.minute);

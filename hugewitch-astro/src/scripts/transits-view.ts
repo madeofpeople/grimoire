@@ -2,7 +2,6 @@
 // Mirrors the fetchMundane pattern from people-calendar.ts
 
 import { postJson, buildPaddedUtcRange } from './people-calendar';
-import { transitingPlanets, majorAspects, minorAspects } from '../lib/transit-config';
 import { groupTransits } from '../lib/transits';
 import { openTooltip } from './tooltip';
 import { observationStore } from './observation-state';

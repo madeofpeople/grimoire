@@ -83,9 +83,7 @@ export function renderPeopleTableRows(people: PeopleFragmentPerson[]): string {
     .map((person) => {
       const id = escapeHtml(person.id);
       const name = escapeHtml(person.name);
-      const color = escapeHtml(person.color ?? '#ff14af');
       const datetime = `${escapeHtml(person.birth_date ?? '')}T${escapeHtml(person.birth_time ?? '')}`;
-      const city = escapeHtml(person.birth_city ?? '');
       const rowData = escapeHtml(JSON.stringify({ id: person.id, name: person.name, birth_date: person.birth_date ?? '', birth_time: person.birth_time ?? '', birth_city: person.birth_city ?? '', birth_city_id: person.birth_city_id ?? '', color: person.color ?? '#ff14af' }));
       return `<tr x-data="bulkRow(${rowData})">
   <td>

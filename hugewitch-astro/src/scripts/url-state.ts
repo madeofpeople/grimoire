@@ -126,10 +126,7 @@ export async function initUrlState(): Promise<ResolvedState> {
     loadProfileDefaultPlace(),
   ]);
 
-  // 3. Restore session person selections after people IDs are available
-  restoreSessionSelections(peopleResult);
-
-  // 4. Resolve every parameter using the resolver
+  // 3. Resolve every parameter using the resolver
   const { resolvePlaceForResolver } = await import('../lib/observation-place');
   const resolved = await resolveUrlState({
     search: capturedSearch,
@@ -215,45 +212,6 @@ function readSessionState() {
     chartPersonId: getSession(SESSION_KEY_CHART_PERSON_ID),
     peoplePersonIds,
   };
-}
-
-/**
- * Restore session person selections after PB people are available.
- */
-function restoreSessionSelections(result: { status: string; people?: { id: string; name: string }[] }): void {
-  if (result.status !== 'ok' || !result.people) return;
-
-  const validPersonIds = new Set(result.people.map(p => p.id));
-
-  // Chart person
-  const chartPersonId = getSession(SESSION_KEY_CHART_PERSON_ID);
-  if (chartPersonId && validPersonIds.has(chartPersonId)) {
-    // Set chart person from session - URL param will take precedence later
-    // We set it here as a fallback for when there's no URL param
-    const urlParams = new URLSearchParams(window.location.search);
-    if (!urlParams.get('person')) {
-      // Only set if no URL param present
-      // This is handled differently now - URL param is source of truth
-    }
-  }
-
-  // People selection
-  const peoplePersonIdsRaw = getSession(SESSION_KEY_PEOPLE_PERSON_IDS);
-  if (peoplePersonIdsRaw) {
-    try {
-      const ids = JSON.parse(peoplePersonIdsRaw);
-      // URL params take precedence over session; we just keep session in sync
-      // for cases where JavaScript is disabled
-      const urlParams = new URLSearchParams(window.location.search);
-      const urlPeople = urlParams.get('people');
-      if (!urlPeople) {
-        // No URL param, restore from session. The URL resolver reads the
-        // session selection; no client-side store is involved.
-      }
-    } catch {
-      // Ignore malformed session data
-    }
-  }
 }
 
 /**

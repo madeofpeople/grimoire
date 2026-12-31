@@ -12,7 +12,7 @@ import { addDays, groupTransits, type TransitHit, type TransitSpan } from '../li
 import { createTooltipOptions, closeTooltip } from './tooltip';
 import { createMoonPhaseMarker } from './moon-phases';
 import { observationStore, subscribe as subscribeObservation } from './observation-state';
-import { formatLocalDate, instantToWall, formatInstantUtc } from '../lib/observation-time';
+import { formatLocalDate, formatInstantUtc } from '../lib/observation-time';
 import { Temporal } from 'temporal-polyfill';
 import 'temporal-polyfill/global';
 
@@ -123,12 +123,6 @@ export function initPeopleCalendar(el: HTMLElement, errorsEl: HTMLElement) {
   const results = new Map<string, { tz: string; hits: TransitHit[]; key: string }>();
   const errors = new Map<string, string>();
   const birthData = new Map<string, { birth_date: string; birth_time: string; birth_city_id: string }>();
-
-  // Track the observation instant so mundane transits refetch when the date changes
-  let currentInstant = observationStore().instantUtc;
-
-  // Pseudo-person for mundane transits (the observation moment / world chart)
-  const mundanePerson: Person = { id: 'mundane', name: 'Mundane transits', birth_date: '', birth_time: '', birth_city: '', birth_city_id: '', color: '#999' };
 
   // Loading overlay: shown while the calendar has no data for the visible
   // range, so an empty grid reads as "loading" instead of "broken".
@@ -471,7 +465,6 @@ export function initPeopleCalendar(el: HTMLElement, errorsEl: HTMLElement) {
       });
       if (!forecastRange) return; // give up if still null
     }
-    const current = filters();
     const stepHours = 1;
 
     // R2: Build padded UTC range from local observation range
@@ -557,7 +550,6 @@ export function initPeopleCalendar(el: HTMLElement, errorsEl: HTMLElement) {
   }
 
   function syncFetches() {
-    const current = filters();
     const selected = selectedIds();
     const checked = getPeople().filter((p) => selected.has(p.id));
     console.log('[people-calendar] syncFetches', {
@@ -589,7 +581,6 @@ export function initPeopleCalendar(el: HTMLElement, errorsEl: HTMLElement) {
     const observation = observationStore();
     if (!observation.place) return;
     const place = observation.place;
-    const current = filters();
     const stepHours = 1;
     const tz = getCalendarTimeZone();
     const paddedRange = buildPaddedUtcRange(forecastRange.start, forecastRange.days, tz);

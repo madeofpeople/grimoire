@@ -1,6 +1,5 @@
-import { describe, it, expect, vi } from 'vitest';
-import { groupTransits, type TransitHit, type TransitSpan } from './transits';
-import { Temporal } from 'temporal-polyfill';
+import { describe, it, expect } from 'vitest';
+import { groupTransits, type TransitHit } from './transits';
 
 describe('transits', () => {
   // Helper to create a hit at a specific UTC time

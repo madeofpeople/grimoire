@@ -8,12 +8,30 @@ export function bulkRow(person: any) {
         draft: JSON.parse(JSON.stringify(person)),
         error: '',
         citySelect: null as any,
+        init() {
+            this.initCitySelect();
+        },
         initCitySelect() {
             if (this.citySelect) return;
-            const selectEl = (this as any).$refs.city;
-            if (selectEl) {
-                this.citySelect = createCitySelect(selectEl, null);
+            const selectEl = (this as any).$refs.city ?? (this as any).$el?.querySelector('select');
+            if (!selectEl) return;
+            const city = createCitySelect(selectEl, null);
+            this.citySelect = city;
+            if (this.person.birth_city_id) {
+                city.addOption({
+                    id: this.person.birth_city_id,
+                    label: this.person.birth_city || this.person.birth_city_id,
+                });
+                city.setValue(this.person.birth_city_id, true);
             }
+            city.on('change', () => {
+                const cityId = String(city.getValue());
+                if (!cityId) return;
+                const label = (city.options[cityId] as { label?: string } | undefined)?.label ?? '';
+                this.draft.birth_city_id = cityId;
+                this.draft.birth_city = label.split(',')[0].trim() || label;
+                this.commit();
+            });
         },
         async commit() {
             this.error = '';
@@ -26,6 +44,7 @@ export function bulkRow(person: any) {
             }
             if (cityValue && datetimeValue) {
                 const [date, time] = datetimeValue.split('T');
+                const label = (this.citySelect?.options?.[cityValue] as { label?: string } | undefined)?.label ?? '';
                 const response = await fetch(`/api/people/${encodeURIComponent(this.person.id)}?view=table`, {
                     method: 'PATCH',
                     headers: { 'Content-Type': 'application/json' },
@@ -33,8 +52,9 @@ export function bulkRow(person: any) {
                         name: this.draft.name,
                         birth_date: date,
                         birth_time: time || '00:00',
+                        birth_city: label.split(',')[0].trim() || label,
                         birth_city_id: cityValue,
-                        color: this.draft.color || 'var(--color-accent)',
+                        color: this.draft.color || '#ff14af',
                     }),
                     credentials: 'include',
                 });
@@ -52,6 +72,7 @@ export function bulkRow(person: any) {
             const [date, time] = value.split('T');
             this.draft.date = date;
             this.draft.time = time || '00:00';
+            this.commit();
         }
     };
 }

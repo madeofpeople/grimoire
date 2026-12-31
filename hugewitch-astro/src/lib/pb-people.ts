@@ -46,45 +46,6 @@ export async function fetchPeople(): Promise<PeopleRecord[]> {
   return records.map(toPerson);
 }
 
-export async function createPerson(person: Person): Promise<PeopleRecord> {
-  const record = await pb.collection('people').create({
-    Name: person.name,
-    birth_date: person.birth_date,
-    birth_time: person.birth_time,
-    birth_city: person.birth_city,
-    birth_city_id: person.birth_city_id,
-    birth_city_tz: person.birth_city_tz ?? null,
-    birth_lat: person.birth_lat ?? null,
-    birth_lon: person.birth_lon ?? null,
-    color: person.color ?? DEFAULT_PERSON_COLOR,
-    user: pb.authStore.record?.id ?? null,
-  });
-  return toPerson(record);
-}
-
-export async function updatePersonRecord(id: string, person: Person): Promise<PeopleRecord> {
-  // Use unique requestKey to prevent PocketBase SDK auto-cancellation
-  // when multiple updates happen in quick succession
-  const record = await pb.collection('people').update(id, {
-    Name: person.name,
-    birth_date: person.birth_date,
-    birth_time: person.birth_time,
-    birth_city: person.birth_city,
-    birth_city_id: person.birth_city_id,
-    birth_city_tz: person.birth_city_tz ?? null,
-    birth_lat: person.birth_lat ?? null,
-    birth_lon: person.birth_lon ?? null,
-    color: person.color ?? DEFAULT_PERSON_COLOR,
-  }, {
-    requestKey: `person-update-${id}-${Date.now()}`,
-  });
-  return toPerson(record);
-}
-
-export async function deletePersonRecord(id: string): Promise<void> {
-  await pb.collection('people').delete(id);
-}
-
 export function isPbAuthenticated(): boolean {
   return pb.authStore.isValid && !!pb.authStore.record;
 }

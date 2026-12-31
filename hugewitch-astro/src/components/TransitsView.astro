@@ -11,13 +11,4 @@
 // - Throbber/spinner during loading when clicking "look one year future"
 //
 // Data range: January 1st of selected year to January 1st of (selected year + 1)
-import Alpine from 'alpinejs';
-import DateWheelBar from './date-wheel-bar/date-wheel-bar.astro';
-import PeopleFieldset from './people-fieldset/people-fieldset.astro';
-import FilterFieldset from './FilterFieldset.astro';
-import FieldsetHeader from './FieldsetHeader.astro';
-import { transitingPlanets, majorAspects, minorAspects, natalPoints } from '../lib/transit-config';
-import { observationStore } from '../scripts/observation-state';
-import { postJson } from '../scripts/people-calendar';
-import { groupTransits } from '../lib/transits';
 ---

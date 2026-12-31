@@ -4,42 +4,6 @@
 // HTMX fetches filtered people list when filters change.
 //
 import FieldsetHeader from './FieldsetHeader.astro';
-// Aspect color mapping - traditional colors for aspects
-const aspectColors: Record<string, string> = {
-  conjunction: '#FFD700',     // Gold
-  opposition: '#DC143C',      // Crimson
-  trine: '#4169E1',           // Royal Blue
-  square: '#DC143C',          // Crimson
-  sextile: '#32CD32',         // Lime Green
-  quincunx: '#8A2BE2',        // Blue Violet
-  semisextile: '#FFD700',     // Gold
-  semisquare: '#DC143C',      // Crimson
-  sesquiquadrate: '#DC143C',  // Crimson
-  quintile: '#8A2BE2',        // Blue Violet
-  biquintile: '#8A2BE2',      // Blue Violet
-  decile: '#8A2BE2',          // Blue Violet
-  tredecile: '#8A2BE2',       // Blue Violet
-};
-
-// Natal point color mapping - traditional colors for planets/points
-const natalColors: Record<string, string> = {
-  Sun: '#FFD700',       // Gold
-  Moon: '#C0C0C0',      // Silver
-  Mercury: '#FFA500',   // Orange
-  Venus: '#32CD32',     // Lime Green
-  Mars: '#DC143C',      // Crimson
-  Jupiter: '#4B0082',   // Indigo
-  Saturn: '#2F4F4F',    // Dark Slate Gray
-  Uranus: '#00FFFF',    // Cyan
-  Neptune: '#0000FF',   // Blue
-  Pluto: '#8B0000',     // Dark Red
-  TrueNode: '#8A2BE2',  // Blue Violet
-  Chiron: '#FF69B4',    // Hot Pink
-  PartOfFortune: '#FFD700', // Gold
-  ASC: '#FFD700',       // Gold
-  MC: '#FFD700',        // Gold
-};
-
 // Aspect symbol mapping using standard Unicode astrological symbols
 const aspectSymbols: Record<string, string> = {
   conjunction: '☌',
