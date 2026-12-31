@@ -54,5 +54,8 @@ export function storageKey(name: string): string {
 
 export function logout(): void {
   pb.authStore.clear();
-  window.location.href = '/login';
+  // window is not available on the server (SSR)
+  if (typeof window !== 'undefined') {
+    window.location.href = '/login';
+  }
 }

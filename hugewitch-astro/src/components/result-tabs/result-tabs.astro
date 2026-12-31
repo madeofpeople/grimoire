@@ -1,11 +1,8 @@
 ---
-// Simple light-DOM tab actuators. Renders buttons; client script toggles
-// visibility of panels by matching data-tab to panel id.
 interface Props {
   tabs: Array<{ id: string; label: string }>;
   activeTab: string;
 }
-
 const { tabs, activeTab } = Astro.props;
 ---
 
@@ -15,6 +12,7 @@ const { tabs, activeTab } = Astro.props;
       <button
         type="button"
         role="tab"
+        class="result-tab"
         id={tab.id}
         data-tab={tab.id.replace(/-tab$/, '')}
         aria-controls={tab.id.replace(/-tab$/, '')}
@@ -34,43 +32,45 @@ const { tabs, activeTab } = Astro.props;
 <script>
   import { pb, logout } from '../../lib/pb';
   (function() {
-    const buttons = document.querySelectorAll<HTMLButtonElement>('.result-tabs button[data-tab]');
+    const tabsElement = document.querySelector('.result-tabs');
+    const buttons = document.querySelectorAll('.result-tabs .result-tab');
 
     // The panels are exactly the tabs, so the list is derived from the tab bar
     // instead of being hardcoded. A new tab needs no change here.
-    const panelIds = Array.from(buttons).map(b => b.dataset.tab).filter((id): id is string => Boolean(id));
+    const panelIds = Array.from(buttons).map(b => b.getAttribute('data-tab')).filter((id): id is string => Boolean(id));
 
-    const currentTab = document.querySelector<HTMLButtonElement>('.result-tabs button[aria-selected="true"]')?.dataset.tab;
+    let currentTab = document.querySelector('.result-tabs .result-tab[aria-selected="true"]')?.getAttribute('data-tab');
 
-    buttons.forEach(btn => {
-      btn.addEventListener('click', () => {
-        const tabId = btn.dataset.tab;
-        if (!tabId) return;
-        const fromTab = currentTab;
+    tabsElement.addEventListener('click', (event) => {
+      const target = event.target.closest('.result-tab');
+      if (!target) return;
 
-        // Notify outgoing tab to abort in-flight requests
-        document.dispatchEvent(new CustomEvent('tab-changing', { detail: { fromTab, toTab: tabId } }));
+      const tabId = target.getAttribute('data-tab');
 
-        // Hide all panels
-        panelIds.forEach(id => {
-          const el = document.getElementById(id);
-          if (el) el.hidden = true;
-        });
+      // Notify outgoing tab to abort in-flight requests
+      document.dispatchEvent(new CustomEvent('tab-changing', { detail: { fromTab: currentTab, toTab: tabId } }));
 
-        // Show selected panel
-        const panel = document.getElementById(tabId);
-        if (panel) panel.hidden = false;
-
-        // Update ARIA states
-        buttons.forEach(b => {
-          const isActive = b.dataset.tab === tabId;
-          b.setAttribute('aria-selected', isActive ? 'true' : 'false');
-          b.setAttribute('tabindex', isActive ? '0' : '-1');
-        });
-
-        // Notify listeners (e.g. tab-scoped state init)
-        document.dispatchEvent(new CustomEvent('tab-changed', { detail: { tabId } }));
+      // Hide all panels
+      panelIds.forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.hidden = true;
       });
+
+      // Show selected panel
+      const panel = document.getElementById(tabId);
+      if (panel) panel.hidden = false;
+
+      // Update ARIA states
+      buttons.forEach(b => {
+        const isActive = b.getAttribute('data-tab') === tabId;
+        b.setAttribute('aria-selected', isActive ? 'true' : 'false');
+        b.setAttribute('tabindex', isActive ? '0' : '-1');
+      });
+
+      currentTab = tabId;
+
+      // Notify listeners (e.g. tab-scoped state init)
+      document.dispatchEvent(new CustomEvent('tab-changed', { detail: { tabId } }));
     });
   })();
 
