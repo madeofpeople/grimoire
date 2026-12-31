@@ -1,0 +1,128 @@
+---
+// Simple dile-tabs component for results view tabs.
+// Panel matching is handled by dile-tabs via value attribute mapping.
+interface Props {
+  tabs: Array<{ id: string; label: string }>;
+  activeTab: string;
+}
+
+const { tabs, activeTab } = Astro.props;
+---
+
+<div class="result-tabs" role="tablist" aria-label="Results">
+  <!-- dile-tabs with name scoped to avoid ID conflicts -->
+  <dile-tabs
+    name="results"
+    active-tab={activeTab}
+    @dile-tab-changed={(event) => {
+      const tabId = event.detail.tab;
+      // Notify listeners (e.g. tab-scoped state init)
+      document.dispatchEvent(new CustomEvent('tab-changed', { detail: { tabId } }));
+    }}
+  >
+    {tabs.map(tab => (
+      <dile-tab label={tab.label} value={tab.id}></dile-tab>
+    ))}
+  </dile-tabs>
+  <div class="result-tabs__user">
+    <span id="user-email"></span>
+    <button type="button" id="logout-button">Log out</button>
+  </div>
+</div>
+
+<script client:only>
+  import { pb, logout } from '../../lib/pb';
+  (function() {
+    const buttons = document.querySelectorAll<HTMLButtonElement>('.result-tabs button[data-tab]');
+
+    // The panels are exactly the tabs, so the list is derived from the tab bar
+    // instead of being hardcoded. A new tab needs no change here.
+    const panelIds = Array.from(buttons).map(b => b.dataset.tab).filter((id): id is string => Boolean(id));
+
+    const currentTab = document.querySelector<HTMLButtonElement>('.result-tabs button[aria-selected="true"]')?.dataset.tab;
+
+    buttons.forEach(btn => {
+      btn.addEventListener('click', () => {
+        const tabId = btn.dataset.tab;
+        if (!tabId) return;
+        const fromTab = currentTab;
+
+        // Notify outgoing tab to abort in-flight requests
+        document.dispatchEvent(new CustomEvent('tab-changing', { detail: { fromTab, toTab: tabId } }));
+
+        // Hide all panels
+        panelIds.forEach(id => {
+          const el = document.getElementById(id);
+          if (el) el.hidden = true;
+        });
+
+        // Show selected panel
+        const panel = document.getElementById(tabId);
+        if (panel) panel.hidden = false;
+
+        // Update ARIA states
+        buttons.forEach(b => {
+          const isActive = b.dataset.tab === tabId;
+          b.setAttribute('aria-selected', isActive ? 'true' : 'false');
+          b.setAttribute('tabindex', isActive ? '0' : '-1');
+        });
+
+        // Notify listeners (e.g. tab-scoped state init)
+        document.dispatchEvent(new CustomEvent('tab-changed', { detail: { tabId } }));
+      });
+    });
+  })();
+</script>
+
+<script client:only>
+  // User email and logout
+  if (!pb.authStore.isValid) window.location.replace('/login');
+  document.querySelector<HTMLElement>('#user-email')!.textContent = pb.authStore.record?.email ?? '';
+  document.querySelector<HTMLButtonElement>('#logout-button')!.addEventListener('click', logout);
+</script>
+
+<style>
+  .result-tabs {
+    &__tabs {
+      dile-tabs {
+        button {
+          &[data-tab] {
+            padding: 0.5rem 0.75rem;
+            margin-right: 0.5rem;
+            border: 1px solid var(--border-color, #ccc);
+            border-radius: 4px 4px 0 0;
+            background: var(--tab-bg, #f5f5f5);
+            font-size: 0.875rem;
+            font-weight: 500;
+            cursor: pointer;
+            &:focus-visible {
+              outline: 2px solid var(--focus-color, #3b82f6);
+              outline-offset: 2px;
+            }
+            &.tab-active {
+              background: var(--tab-active-bg, #fff);
+              border-bottom: none;
+              position: relative;
+              top: 1px;
+            }
+          }
+        }
+      }
+    }
+    &__user {
+      span {
+        margin-right: 1rem;
+        font-size: 0.875rem;
+      }
+      button {
+        padding: 0.5rem 1rem;
+        background: var(--button-bg, #3b82f6);
+        color: white;
+        border: none;
+        border-radius: 4px;
+        font-size: 0.875rem;
+        cursor: pointer;
+      }
+    }
+  }
+</style>

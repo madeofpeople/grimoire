@@ -142,6 +142,7 @@
 
 .biwheel-main,
 .transits-main {
+    position: relative;
     padding: 2rem 2rem 3rem 2rem;
     header {
         h2 {
@@ -158,7 +159,8 @@
 // The overlay fades rather than being switched off, so the content appears
 // smoothly once the request settles. `visibility` keeps it out of the way
 // (and out of the tab order) once it is transparent.
-.calendar-loader {
+.calendar-loader,
+  .chart-loader {
   position: absolute;
   inset: 0;
   z-index: 5;
@@ -171,46 +173,57 @@
   background-color: rgba(0, 0, 0, 0.95);
   opacity: 0;
   visibility: hidden;
-  transition: opacity 220ms ease, visibility 0s linear 220ms;
+  transition: opacity 200ms ease, visibility 0s linear 200ms;
 
   &.is-loading {
     opacity: 1;
     visibility: visible;
-    transition: opacity 220ms ease, visibility 0s linear 0s;
+    transition: opacity 200ms ease, visibility 0s linear 0s;
   }
 
   .calendar-loader-spinner {
-    font-size: 48px;
+    font-size: 64px;
     line-height: 1;
     color: var(--color-primary);
 
     &::after {
       display: block;
-      content: "⠋";
-      animation: calendar-loader-spin 0.8s linear infinite;
+      content: "🌑";
+      animation: calendar-loader-spin 1.6s steps(16, end) infinite;
     }
   }
 }
 
 @keyframes calendar-loader-spin {
-  10% { content: "⠙"; }
-  20% { content: "⠹"; }
-  30% { content: "⠸"; }
-  40% { content: "⠼"; }
-  50% { content: "⠴"; }
-  60% { content: "⠦"; }
-  70% { content: "⠧"; }
-  80% { content: "⠇"; }
-  90% { content: "⠏"; }
+  /* 16 frames: each moon phase shown twice */
+  0%   { content: "🌑"; }
+  6.25%  { content: "🌑"; }
+  12.5%  { content: "🌒"; }
+  18.75% { content: "🌒"; }
+  25%  { content: "🌓"; }
+  31.25% { content: "🌓"; }
+  37.5%  { content: "🌔"; }
+  43.75% { content: "🌔"; }
+  50%  { content: "🌕"; }
+  56.25% { content: "🌕"; }
+  62.5%  { content: "🌖"; }
+  68.75% { content: "🌖"; }
+  75%  { content: "🌗"; }
+  81.25% { content: "🌗"; }
+  87.5%  { content: "🌘"; }
+  93.75% { content: "🌘"; }
+  100% { content: "🌑"; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .calendar-loader .calendar-loader-spinner::after {
+  .calendar-loader .calendar-loader-spinner::after,
+  .chart-loader .chart-loader-spinner::after {
     animation: none;
   }
 
   // No fade: the overlay appears and disappears at once.
-  .calendar-loader {
+  .calendar-loader,
+  .chart-loader {
     transition: none;
   }
 }
@@ -373,4 +386,41 @@
 .day-cell-top {
   justify-content: flex-start;
   text-align: left;
+}
+
+/* Chart loader */
+.chart-loader {
+  position: absolute;
+  top: 2rem;
+  left: 50%;
+  z-index: 5;
+  width: 600px;
+  height: 600px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: rgba(0, 0, 0, 0.7);
+  border-radius: 1rem;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 200ms ease, visibility 0s linear 200ms;
+
+  &.is-loading {
+    opacity: 1;
+    visibility: visible;
+    transition: opacity 200ms ease 200ms, visibility 0s linear 200ms;
+  }
+
+  .chart-loader-spinner {
+    font-size: 64px;
+    line-height: 1;
+    color: var(--color-primary);
+
+    &::after {
+      display: block;
+      content: "🌑";
+      animation: calendar-loader-spin 1.6s steps(16, end) infinite;
+    }
+  }
 }

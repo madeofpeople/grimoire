@@ -1,6 +1,28 @@
 import type { APIRoute } from 'astro';
 import { postStarluck } from '../../lib/starluck';
 import { isValidTimezone } from '../../lib/timezone';
+import {
+  buildCacheKey,
+  clearInflight,
+  getInflight,
+  lookupCache,
+  setCacheEntry,
+  setInflight,
+} from '../../lib/forecast-cache';
+
+// Starluck responded with a non-2xx status: a 502-worthy upstream failure,
+// distinct from network/other errors which map to 500.
+class StarluckHttpError extends Error {
+  constructor(public status: number) {
+    super(`Starluck forecast request failed: HTTP ${status}`);
+  }
+}
+
+function withCacheHeaders(res: Response, status: 'HIT' | 'MISS' | 'STALE', key: string): Response {
+  res.headers.set('X-Cache', status);
+  res.headers.set('X-Cache-Key', key);
+  return res;
+}
 
 // Ensure all planets in the natal chart have a house field.
 // Starluck's forecast service requires natal_house for each transit hit.
@@ -76,21 +98,101 @@ export const POST: APIRoute = async ({ request }) => {
     // Ensure all planets have house field before sending to Starluck
     // Starluck's forecast service requires natal_house for each transit hit
     ensurePlanetHouses(input.chart as Record<string, unknown>);
-    
-    // R1: Send the requested timezone (never the natal chart's timezone)
-    const response = await postStarluck('forecast', {
-      natal_chart: input.chart,
-      timezone,
-      start_date: input.start,   // date in the requested timezone
-      days: input.days,
-      step_hours: stepHours,
-    });
-    if (!response.ok) {
-      console.error(`Starluck forecast request failed: HTTP ${response.status}`);
-      return Response.json({ error: `Transit forecast failed (API HTTP ${response.status}).` }, { status: 502 });
+
+    const cacheKey = buildCacheKey(
+      input.chart as Record<string, unknown>,
+      input.start,
+      input.days,
+      stepHours,
+      timezone
+    );
+
+    // 1. Check cache for a valid (non-expired) entry.
+    const lookup = lookupCache(cacheKey);
+    if (lookup && !lookup.expired) {
+      return withCacheHeaders(Response.json(lookup.entry.data), 'HIT', cacheKey);
     }
-    return Response.json(await response.json());
+
+    // 2. Expired entry exists: serve stale while revalidating in the background.
+    if (lookup) {
+      if (!getInflight(cacheKey)) {
+        // Fire-and-forget revalidation; if it succeeds, cache will be updated.
+        const revalidate = (async () => {
+          try {
+            const response = await postStarluck('forecast', {
+              natal_chart: input.chart,
+              timezone,
+              start_date: input.start,
+              days: input.days,
+              step_hours: stepHours,
+            });
+            if (!response.ok) {
+              throw new StarluckHttpError(response.status);
+            }
+            const data = await response.json();
+            setCacheEntry(cacheKey, data);
+          } catch {
+            // background revalidation failure — stale data already served.
+          } finally {
+            clearInflight(cacheKey);
+          }
+        })();
+        setInflight(cacheKey, revalidate);
+        revalidate.catch(() => {});
+      }
+      return withCacheHeaders(Response.json(lookup.entry.data), 'STALE', cacheKey);
+    }
+
+    // 3. No cache entry: dedupe concurrent requests via inflight map.
+    const existing = getInflight(cacheKey);
+    if (existing) {
+      try {
+        const data = await existing;
+        return withCacheHeaders(Response.json(data), 'MISS', cacheKey);
+      } catch {
+        // inflight shared fetch failed → fall through to a fresh fetch.
+      }
+    }
+
+    // 4. Kick off a fresh fetch, caching the result on success.
+    const promise = (async () => {
+      try {
+        const response = await postStarluck('forecast', {
+          natal_chart: input.chart,
+          timezone,
+          start_date: input.start,
+          days: input.days,
+          step_hours: stepHours,
+        });
+        if (!response.ok) {
+          throw new StarluckHttpError(response.status);
+        }
+        const data = await response.json();
+        setCacheEntry(cacheKey, data);
+        return data;
+      } catch (error) {
+        // surface Starluck HTTP errors as 502; other errors become 500.
+        if (error instanceof StarluckHttpError) {
+          console.error(`Starluck forecast request failed: HTTP ${error.status}`);
+          throw error;
+        }
+        console.error('Unable to fetch transit forecast:', error);
+        throw new Error('Unable to load transits.');
+      } finally {
+        clearInflight(cacheKey);
+      }
+    })();
+
+    setInflight(cacheKey, promise);
+
+    // Await the promise — if there was an existing inflight, it's the same promise.
+    const data = await promise;
+    return withCacheHeaders(Response.json(data), 'MISS', cacheKey);
   } catch (error) {
+    if (error instanceof StarluckHttpError) {
+      console.error(`Starluck forecast request failed: HTTP ${error.status}`);
+      return Response.json({ error: `Transit forecast failed (API HTTP ${error.status}).` }, { status: 502 });
+    }
     console.error('Unable to fetch transit forecast:', error);
     return Response.json({ error: 'Unable to load transits. Check the API and server logs.' }, { status: 500 });
   }

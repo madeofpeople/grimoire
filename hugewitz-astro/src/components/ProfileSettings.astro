@@ -1,0 +1,36 @@
+---
+// Profile settings component
+interface Props {
+  mode: 'natal' | 'transit';
+  onModeChange: (mode: 'natal' | 'transit') => void;
+}
+
+const { mode, onModeChange } = Astro.props;
+---
+
+<div class="profile-settings">
+  <h3>Profile Settings</h3>
+  <div class="mode-selector">
+    <label>
+      <input type="radio" name="mode" value="natal" checked={mode === 'natal'} on:click={onModeChange.bind(null, 'natal')} />
+      Natal
+    </label>
+    <label>
+      <input type="radio" name="mode" value="transit" checked={mode === 'transit'} on:click={onModeChange.bind(null, 'transit')} />
+      Transit
+    </label>
+  </div>
+  {/* createCitySelect and PeopleFieldset removed - were previously unused */}
+</div>
+
+<style>
+  .profile-settings {
+    border: 1px solid var(--border-color, #ccc);
+    padding: 1rem;
+    border-radius: 4px;
+  }
+
+  .mode-selector {
+    margin-bottom: 1rem;
+  }
+</style>

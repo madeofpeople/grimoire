@@ -3,7 +3,7 @@ import ResultTabs from '../components/result-tabs/result-tabs.astro';
 import AddPersonDialog from '../components/AddPersonDialog.astro';
 import Notifications from '../components/notifications.astro';
 import BiwheelChart from '../components/biwheel-chart/biwheel-chart.astro';
-import ProfileSettings from '../components/ProfileSettings.astro';
+import PeopleBulkTab from '../components/PeopleBulkTab.astro';
 import PeopleView from '../components/PeopleView.astro';
 import TransitsView from '../components/TransitsView.astro';
 import Footer from '../components/Footer.astro';
@@ -63,7 +63,7 @@ const tabs = CANONICAL_TABS.map((canonicalId) => ({
         </section>
         <PeopleView />
         <TransitsView />
-        <ProfileSettings />
+        <PeopleBulkTab />
       </section>
       <AddPersonDialog />
       <Footer />
@@ -108,6 +108,10 @@ const tabs = CANONICAL_TABS.map((canonicalId) => ({
   restoreSession().then(() => initUrlState()).then((resolved) => {
     /* ──► app-level people sync (loads once globally, not per tab) ── */
     void syncFromPb();
+    /* Set the active tab from the resolved URL state, so the correct tab panel
+     * is displayed on initial load. This overrides the default 'chart' value
+     * and ensures the tab specified in the URL (e.g. ?tab=people) is respected. */
+    activeTab = resolved.tab;
     /* ──► index.astro (keep) ── registerChartPerson (before Alpine.start) ── */
     registerChartPerson((chartJson) => {
       message.textContent = '';

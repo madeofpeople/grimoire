@@ -9,7 +9,6 @@ import NatalDataTables from './natal-data-tables.astro';
 import DayPanel from './day-panel.astro';
 
 const initialChartMode = 'transit';
-const isLoadingChart = Astro.props.isLoadingChart ?? false;
 const isLoadingPeople = Astro.props.isLoadingPeople ?? false;
 ---
 
@@ -22,17 +21,13 @@ const isLoadingPeople = Astro.props.isLoadingPeople ?? false;
     </div>
   </aside>
   <main class="biwheel-main main">
-    {isLoadingChart ? (
-      <div class="skeleton-chart-placeholder">
-        <div class="skeleton-chart-circle" />
-        <div class="skeleton-chart-circle" />
-        <div class="skeleton-chart-circle" />
+      <div class="chart-loader" data-chart-loader aria-hidden="true" role="status">
+        <span class="chart-loader-spinner" aria-hidden="true"></span>
       </div>
-    ) : (
-      <ChartHeader />
-      <BiwheelFigure />
-      <NatalDataTables />
-    )}
+
+    <ChartHeader />
+    <BiwheelFigure />
+    <NatalDataTables />
   </main>
   <aside>
     <DayPanel />

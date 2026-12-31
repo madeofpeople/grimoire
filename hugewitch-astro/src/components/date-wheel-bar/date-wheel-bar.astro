@@ -20,6 +20,8 @@ interface Props {
   showHours?: boolean;
   /** Render the minute wheel. */
   showMinutes?: boolean;
+  /** Render the time wheels (hour and minute). When false, only the date wheels (year, month, day) are shown. */
+  showTime?: boolean;
   /** Render the location (city) select. */
   showLocation?: boolean;
   /** DOM id of the location select. Required when showLocation is true. */
@@ -27,7 +29,6 @@ interface Props {
   /** DOM id of the location error text. Required when showLocation is true. */
   cityErrorId?: string;
 }
-
 const {
   label,
   idPrefix = 'date-wheel-bar',
@@ -36,12 +37,16 @@ const {
   showDay = true,
   showHours = true,
   showMinutes = true,
+  showTime = true,
   showLocation = true,
   cityId = `${idPrefix}-city`,
   cityErrorId = `${idPrefix}-error`,
 } = Astro.props;
----
 
+// When showTime is false, hide both hour and minute wheels to display date-only mode
+const effectiveShowHours = showTime ? showHours : false;
+const effectiveShowMinutes = showTime ? showMinutes : false;
+---
 <div
   class="date-wheel-bar"
   role="group"
@@ -49,8 +54,8 @@ const {
   data-show-year={showYear}
   data-show-month={showMonth}
   data-show-day={showDay}
-  data-show-hours={showHours}
-  data-show-minutes={showMinutes}
+  data-show-hours={effectiveShowHours}
+  data-show-minutes={effectiveShowMinutes}
   data-show-location={showLocation}
 >
   <div class="date-wheel-bar-wheels">
@@ -63,10 +68,10 @@ const {
     {showDay && (
       <dile-wheel-picker data-wheel="day" visibleitems="3" label="Day"></dile-wheel-picker>
     )}
-    {showHours && (
+    {effectiveShowHours && (
       <dile-wheel-picker data-wheel="hour" visibleitems="3" label="Hour"></dile-wheel-picker>
     )}
-    {showMinutes && (
+    {effectiveShowMinutes && (
       <dile-wheel-picker data-wheel="minute" visibleitems="3" label="Minute"></dile-wheel-picker>
     )}
   </div>
@@ -85,9 +90,8 @@ const {
     color: #eee;
 }
 </style>
-<script client:only type="module">
+<script>
   import { initDateWheelBar } from '../../scripts/date-wheel-bar';
-
   const bars = document.querySelectorAll<HTMLElement>('.date-wheel-bar');
   bars.forEach((bar) => {
     void initDateWheelBar(bar);

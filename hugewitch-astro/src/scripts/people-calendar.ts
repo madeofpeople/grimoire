@@ -34,7 +34,7 @@ function personTextColor(bg: string): string {
   return luma > 128 ? '#222' : '#eee';
 }
 
-async function postJson(url: string, body: unknown, signal: AbortSignal, failure: string) {
+export async function postJson(url: string, body: unknown, signal: AbortSignal, failure: string) {
   const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal, credentials: 'include' });
   const result = await response.json();
   if (!response.ok) throw new Error(result.error || failure);
@@ -42,7 +42,7 @@ async function postJson(url: string, body: unknown, signal: AbortSignal, failure
 }
 
 // R2: Build a padded UTC range from the local observation range
-function buildPaddedUtcRange(localStart: string, localDays: number, timeZone: string): { utcStart: string; utcDays: number } {
+export function buildPaddedUtcRange(localStart: string, localDays: number, timeZone: string): { utcStart: string; utcDays: number } {
   // Local range start at 00:00:00 in observation timezone
   const localStartZoned = Temporal.ZonedDateTime.from({
     timeZone,
@@ -124,8 +124,16 @@ export function initPeopleCalendar(el: HTMLElement, errorsEl: HTMLElement) {
   const errors = new Map<string, string>();
   const birthData = new Map<string, { birth_date: string; birth_time: string; birth_city_id: string }>();
 
+  // Track the observation instant so mundane transits refetch when the date changes
+  let currentInstant = observationStore().instantUtc;
+
+  // Pseudo-person for mundane transits (the observation moment / world chart)
+  const mundanePerson: Person = { id: 'mundane', name: 'Mundane transits', birth_date: '', birth_time: '', birth_city: '', birth_city_id: '', color: '#999' };
+
   // Loading overlay: shown while the calendar has no data for the visible
   // range, so an empty grid reads as "loading" instead of "broken".
+  // The middle column of a view is always `main.main`, and the throbber is
+  // attached there, so every view finds it the same way.
   // The middle column of a view is always `main.main`, and the throbber is
   // attached there, so every view finds it the same way.
   const wrap = el.closest('.people-calendar-wrap');
@@ -284,6 +292,26 @@ export function initPeopleCalendar(el: HTMLElement, errorsEl: HTMLElement) {
           orbThreshold
         ).map((span: TransitSpan, spanIndex: number) => spanToEvent(span, spanIndex, person, index, result, isMonthView));
       });
+
+      // Add mundane transits if checkbox is checked
+      const showMundane = current.mundaneTransits ?? false;
+      if (showMundane) {
+        const mundaneResult = results.get('mundane') as { tz: string; hits: TransitHit[]; key: string } | undefined;
+        if (mundaneResult && (!rangeKey || mundaneResult.key === rangeKey)) {
+          console.log('[people-calendar] adding mundane transits, hits:', mundaneResult.hits.length);
+          const include = (hit: any) => Boolean(current.natal[hit.natal] && current.aspect[hit.aspect]
+            && current.motion[hit.is_retrograde ? 'Retrograde' : 'Direct']
+            && hit.transit !== hit.natal);
+          const filtered = groupTransits(mundaneResult.hits, mundaneResult.tz, include, orbThreshold);
+          console.log('[people-calendar] groupTransits returned', filtered.length, 'mundane spans');
+          // Create a pseudo-person for mundane transits with grey color
+          const mundanePerson = { name: 'Mundane', color: '#444' } as Person;
+          // Use a high index so mundane events appear on top
+          const mundaneIndex = peopleList().length + 100;
+          const mundaneEvents = filtered.map((span: TransitSpan, spanIndex: number) => spanToEvent(span, spanIndex, mundanePerson, mundaneIndex, mundaneResult, isMonthView));
+          events.push(...mundaneEvents);
+        }
+      }
 
       success(events);
     },
@@ -536,6 +564,53 @@ export function initPeopleCalendar(el: HTMLElement, errorsEl: HTMLElement) {
     updateLoading();
   }
 
+  async function fetchMundane(startedGeneration: number) {
+    if (!forecastRange) {
+      // forecastRange not yet initialized; wait for seedRange to complete
+      return;
+    }
+    const observation = observationStore();
+    if (!observation.place) return;
+    const place = observation.place;
+    const current = filters();
+    const stepHours = Number(current.stepHours ?? 1);
+    const tz = getCalendarTimeZone();
+    const paddedRange = buildPaddedUtcRange(forecastRange.start, forecastRange.days, tz);
+    const rangeKey = `${paddedRange.utcStart}:${paddedRange.utcDays}:${stepHours}`;
+    const key = `mundane:${rangeKey}`;
+    const existing = inflight.get(key);
+    if (existing) {
+      if (existing.generation === startedGeneration) { try { await existing.promise; } catch {} return; }
+      existing.controller.abort();
+      inflight.delete(key);
+    }
+    const controller = new AbortController();
+    beginRequest();
+    const promise = (async () => {
+      try {
+        const chartResult = await postJson('/api/observation-chart', { instantUtc: observation.instantUtc, placeId: place.id }, controller.signal, 'Unable to load observation chart.');
+        const forecastResult = await postJson('/api/forecast', { chart: chartResult.chart, start: paddedRange.utcStart, days: paddedRange.utcDays, step_hours: stepHours }, controller.signal, 'Unable to load mundane transits.');
+        if (generation !== startedGeneration) return;
+        results.set('mundane', { tz, hits: forecastResult.transits, key: rangeKey });
+        errors.delete('Mundane transits');
+      } catch (reason) {
+        if (generation !== startedGeneration) return;
+        if (reason instanceof Error && reason.name === 'AbortError') return;
+        results.set('mundane', { tz, hits: [], key: rangeKey });
+        errors.set('Mundane transits', reason instanceof Error ? reason.message : 'Unable to load mundane transits.');
+      } finally {
+        closeTooltip();
+        calendar.refetchEvents();
+        renderErrors();
+        endRequest();
+      }
+    })();
+    inflight.set(key, { controller, promise, generation: startedGeneration });
+    try { await promise; } finally {
+      if (inflight.get(key)?.promise === promise) inflight.delete(key);
+    }
+  }
+
   // R3: Refetch when filters, selected people, or forecast config change
   Alpine.effect(() => {
     const current = filters();
@@ -563,7 +638,9 @@ export function initPeopleCalendar(el: HTMLElement, errorsEl: HTMLElement) {
     for (const name of Object.keys(current.motion)) void current.motion[name];
     void current.orbThreshold;
     void current.stepHours;
+    void current.mundaneTransits;
     syncFetches();
+    if (current.mundaneTransits) fetchMundane(generation);
     closeTooltip();
     calendar.refetchEvents();
     renderErrors();

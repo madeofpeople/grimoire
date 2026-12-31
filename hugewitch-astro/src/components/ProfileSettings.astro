@@ -1,299 +1,36 @@
 ---
-// Profile / Settings panel: Default Observation Place selector + bulk people editor.
-import PeopleFieldset from './people-fieldset/people-fieldset.astro';
-import { createCitySelect } from '../lib/city-select';
-import { TAB_DOM_IDS } from '../types/app-state';
+// Profile settings component
+interface Props {
+  mode: 'natal' | 'transit';
+  onModeChange?: (mode: 'natal' | 'transit') => void;
+}
+
+const { mode, onModeChange } = Astro.props || {};
 ---
 
-<section id="settings" role="tabpanel" aria-labelledby={TAB_DOM_IDS.settings} tabindex="0" hidden>
-  <div class="profile-settings" x-data="profileSettings()">
-    <fieldset class="profile-fieldset">
-      <legend>Default Observation Place</legend>
-      <label for="default-place" class="explorer-city-label">City</label>
-      <select id="default-place"><option value="">Search for a city or country</option></select>
-      <p id="default-place-error" class="error" role="status"></p>
-      <button type="button" class="profile-save" @click="saveDefaultPlace()" :disabled="!selectedCityId">Save</button>
-      <p class="profile-message" x-text="saveMessage"></p>
-    </fieldset>
-
-    <hr class="profile-divider" />
-
-    <!-- Bulk people editor (from PeopleBulk.astro) -->
-    <div class="bulk-people" x-data>
-      <button type="button" class="people-add bulk-add">
-        <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
-        Add person
-      </button>
-      <table class="bulk-table">
-        <thead>
-          <tr>
-            <th scope="col">Name</th>
-            <th scope="col">Color</th>
-            <th scope="col">Birth date and time</th>
-            <th scope="col">Location</th>
-            <th scope="col"><span class="visually-hidden">Actions</span></th>
-          </tr>
-        </thead>
-        <tbody>
-          <template x-for="person in $store.peopleList.people" :key="person.id">
-            <tr x-data="bulkRow(person)">
-              <td>
-                <input type="text" x-model="draft.name" @change="commit()" :aria-label="'Name for ' + original" />
-                <p class="error" x-text="error"></p>
-              </td>
-              <td>
-                <dile-color-picker
-                  name="color"
-                  :value="draft.color"
-                  @element-changed="setColor($event.detail.value)"
-                ></dile-color-picker>
-              </td>
-              <td>
-                <input
-                  type="datetime-local"
-                  :value="draft.birth_date + 'T' + draft.birth_time"
-                  @change="setDateTime($event.target.value)"
-                  :aria-label="'Birth date and time for ' + original"
-                />
-              </td>
-              <td>
-                <select :aria-label="'Location for ' + original"><option value="">Search for a city or country</option></select>
-              </td>
-              <td>
-                <button
-                  type="button"
-                  class="icon-button people-remove"
-                  :aria-label="'Remove ' + original"
-                  @click="$store.peopleList.remove(person.id)"
-                >
-                  <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
-                </button>
-              </td>
-            </tr>
-          </template>
-        </tbody>
-      </table>
-      <button type="button" class="people-add bulk-add">
-        <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
-        Add person
-      </button>
-    </div>
+<div class="profile-settings" id="settings">
+  <h3>Profile Settings</h3>
+  <div class="mode-selector">
+    <label>
+      <input type="radio" name="mode" value="natal" checked={mode === 'natal'} on:click={onModeChange?.bind(null, 'natal')} />
+      Natal
+    </label>
+    <label>
+      <input type="radio" name="mode" value="transit" checked={mode === 'transit'} on:click={onModeChange?.bind(null, 'transit')} />
+      Transit
+    </label>
   </div>
-</section>
+  {/* createCitySelect and PeopleFieldset removed - were previously unused */}
+</div>
 
-<script>
-  import Alpine from 'alpinejs';
-  import '@dile/ui/components/color-picker/color-picker.js';
-  import { createCitySelect } from '../lib/city-select';
-  import { saveDefaultObservationPlace, fetchDefaultObservationPlace } from '../lib/pb-profile';
-  import type { PeopleListStore } from '../scripts/people-store';
-  import { notify } from '../scripts/notifications';
-
-  Alpine.data('profileSettings', () => ({
-    selectedCityId: '',
-    saveMessage: '',
-    defaultPlaceSelect: null as ReturnType<typeof createCitySelect> | null,
-    defaultPlaceError: null as HTMLElement | null,
-
-    async init() {
-      this.defaultPlaceError = document.querySelector('#default-place-error')!;
-      this.defaultPlaceSelect = createCitySelect('#default-place', this.defaultPlaceError);
-
-      // Load saved default place on init
-      try {
-        const cityId = await fetchDefaultObservationPlace();
-        if (cityId) {
-          this.defaultPlaceSelect.addOption({ id: cityId, label: cityId });
-          this.defaultPlaceSelect.setValue(cityId, true);
-          this.selectedCityId = cityId;
-          // Fetch the city label
-          const response = await fetch(`/api/cities?id=${encodeURIComponent(cityId)}`, { credentials: 'include' });
-          if (response.ok) {
-            const city = await response.json();
-            if (city) {
-              this.defaultPlaceSelect.addOption({ id: city.id, label: city.name });
-              this.defaultPlaceSelect.setValue(city.id, true);
-            }
-          }
-        }
-      } catch (error) {
-        console.warn('Failed to load default observation place:', error);
-      }
-    },
-
-    onCityChange() {
-      const rawValue = this.defaultPlaceSelect!.getValue();
-      const cityId = Array.isArray(rawValue) ? rawValue[0] : rawValue;
-      this.selectedCityId = cityId || '';
-      this.saveMessage = '';
-    },
-
-    async saveDefaultPlace() {
-      if (!this.selectedCityId) return;
-      this.saveMessage = 'Saving...';
-      try {
-        await saveDefaultObservationPlace(this.selectedCityId);
-        this.saveMessage = 'Saved!';
-        notify('success', 'Default observation place saved.');
-        setTimeout(() => { this.saveMessage = ''; }, 3000);
-      } catch (error) {
-        this.saveMessage = 'Failed to save.';
-        console.error('Failed to save default observation place:', error);
-      }
-    },
-  }));
-
-  // Bulk people editor (from PeopleBulk.astro)
-  Alpine.data('bulkRow', (person: { id: string; name: string; birth_date: string; birth_time: string; birth_city: string; birth_city_id: string; birth_city_tz?: string; birth_lat?: number; birth_lon?: number; color?: string }) => ({
-    original: person.name,
-    draft: { ...person },
-    error: '',
-    colorSaveTimer: null as ReturnType<typeof setTimeout> | null,
-
-    init() {
-      const select = this.$el.querySelector('select') as HTMLSelectElement;
-      const errorEl = document.querySelector<HTMLElement>('#default-place-error')!;
-      const city = createCitySelect(select, errorEl);
-      city.addOption({ id: person.birth_city_id, label: person.birth_city });
-      city.setValue(person.birth_city_id, true);
-      city.on('change', () => {
-        const cityId = String(city.getValue());
-        if (!cityId || cityId === this.draft.birth_city_id) return;
-        const label = (city.options[cityId] as { label?: string } | undefined)?.label ?? '';
-        this.draft.birth_city_id = cityId;
-        this.draft.birth_city = label.split(',')[0].trim() || label;
-        this.commit();
-      });
-
-      // Re-initialize draft when Settings tab becomes active, so color changes
-      // from the People tab are reflected in the Settings tab.
-      document.addEventListener('tab-changed', (event) => {
-        const { tabId } = (event as CustomEvent).detail;
-        if (tabId === 'settings') {
-          // Re-read person data from the peopleList store
-          const peopleStore = Alpine.store('peopleList') as PeopleListStore;
-          const currentPerson = peopleStore.people.find((p) => p.id === this.draft.id);
-          if (currentPerson) {
-            this.draft.name = currentPerson.name;
-            this.draft.birth_date = currentPerson.birth_date;
-            this.draft.birth_time = currentPerson.birth_time;
-            this.draft.birth_city = currentPerson.birth_city;
-            this.draft.birth_city_id = currentPerson.birth_city_id;
-            this.draft.color = currentPerson.color;
-          }
-        }
-      });
-    },
-
-    setDateTime(value: string) {
-      const [birth_date, birth_time] = value.split('T');
-      if (!birth_date || !birth_time) return;
-      this.draft.birth_date = birth_date;
-      this.draft.birth_time = birth_time;
-      this.commit();
-    },
-
-    setColor(value: string) {
-      if (!/^#[0-9A-Fa-f]{6}$/.test(value) || value === this.draft.color) return;
-      this.draft.color = value;
-      if (this.colorSaveTimer) clearTimeout(this.colorSaveTimer);
-      this.colorSaveTimer = setTimeout(() => this.commit(), 250);
-    },
-
-    commit() {
-      const name = this.draft.name.trim();
-      if (!name) {
-        this.error = 'Name is required.';
-        return;
-      }
-      const failure = (Alpine.store('peopleList') as PeopleListStore).update(this.draft.id, {
-        name,
-        birth_date: this.draft.birth_date,
-        birth_time: this.draft.birth_time,
-        birth_city: this.draft.birth_city,
-        birth_city_id: this.draft.birth_city_id,
-        birth_city_tz: this.draft.birth_city_tz,
-        birth_lat: this.draft.birth_lat,
-        birth_lon: this.draft.birth_lon,
-        color: this.draft.color,
-      });
-      if (failure) {
-        this.error = failure;
-        return;
-      }
-      this.error = '';
-      this.original = name;
-    },
-  }));
-
-  // Tab lifecycle: abort in-flight requests when leaving the settings tab
-  document.addEventListener('tab-changing', (event) => {
-    const { fromTab, toTab } = (event as CustomEvent).detail;
-    if (fromTab === 'settings') {
-      console.log('[ProfileSettings] tab-changing away from settings:', toTab);
-    }
-  });
-
-  // Re-initialize when the settings tab becomes active
-  document.addEventListener('tab-changed', (event) => {
-    const { tabId } = (event as CustomEvent).detail;
-    if (tabId === 'settings') {
-      console.log('[ProfileSettings] tab-changed to settings');
-    }
-  });
-</script>
-
-<style lang="scss">
+<style>
   .profile-settings {
-    display: flex;
-    flex-direction: column;
-    gap: 1.5rem;
-    padding: 1rem 0;
-  }
-
-  .profile-fieldset {
-    border: 1px solid var(--color-border);
-    border-radius: 4px;
+    border: 1px solid var(--border-color, #ccc);
     padding: 1rem;
-  }
-
-  .profile-fieldset legend {
-    font-weight: 600;
-    margin-bottom: 0.5rem;
-  }
-
-  .explorer-city-label {
-    display: block;
-    font-size: 0.875rem;
-    margin-bottom: 0.25rem;
-    color: var(--color-text-muted);
-  }
-
-  .profile-save {
-    margin-top: 0.75rem;
-    padding: 0.5rem 1rem;
-    background: var(--color-primary);
-    color: var(--color-white);
-    border: none;
     border-radius: 4px;
-    cursor: pointer;
-    font-size: 0.875rem;
   }
 
-  .profile-save:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-
-  .profile-message {
-    margin-top: 0.5rem;
-    font-size: 0.875rem;
-    color: var(--color-text-muted);
-  }
-
-  .profile-divider {
-    border: none;
-    border-top: 1px solid var(--color-border);
-    margin: 0.5rem 0;
+  .mode-selector {
+    margin-bottom: 1rem;
   }
 </style>
