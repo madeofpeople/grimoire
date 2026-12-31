@@ -43,8 +43,6 @@ import { registerChartPerson } from '../scripts/chart-person';
 import { restoreSelections } from '../scripts/selection-persistence';
 import { initUrlState } from '../scripts/url-state';
 import { registerMiniCalendar } from '../../components/DatePicker/dateLogic/mini-calendar';
-import { initPeopleCalendar } from '../scripts/people-calendar';
-import { initTransitsCalendar, ensureTransitsCalendar } from '../../components/DatePicker/dateLogic/transits-calendar';
 import '../styles/index.scss';
 
 // Only run in the browser (not on the server during SSR)

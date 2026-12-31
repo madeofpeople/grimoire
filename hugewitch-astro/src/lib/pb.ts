@@ -4,7 +4,7 @@
 
 import PocketBase from 'pocketbase';
 
-export const pb = new PocketBase(import.meta.env.PUBLIC_PB_URL || 'http://127.0.0.1:8091');
+export const pb = new PocketBase(import.meta.env.PB_INTERNAL_URL || 'http://astrologue_pb:8080');
 
 const COOKIE_OPTIONS = { httpOnly: false, secure: false, sameSite: 'Lax' as const, path: '/' };
 

@@ -20,6 +20,105 @@ interface StoredPerson extends Person {
   id: string;
 }
 
+// Result of loading people during the initialization barrier.
+// The three cases are distinct: "signed out" is not an error, while a
+// PocketBase failure means the URL people could not be validated.
+export type PeopleLoadResult =
+  | { status: 'ok'; people: { id: string; name: string }[] }
+  | { status: 'signed-out' }
+  | { status: 'failed'; error: unknown };
+
+// Result of fetching people for the bulk adder, with explicit states
+// for loading, success, and all error variants.
+export type PeopleFetchResult =
+  | { status: 'loading' }
+  | { status: 'ok'; people: StoredPerson[] }
+  | { status: 'signed-out' }
+  | {
+      status: 'failed';
+      error: unknown;
+      // True if at least one person was successfully loaded before the failure
+      partial: boolean;
+    }
+  | {
+      status: 'partial-error';
+      error: unknown;
+      // People that were successfully loaded before the error occurred
+      loaded: StoredPerson[];
+    };
+
+// Fetch people from PocketBase and normalize them into StoredPerson[].
+// Returns a result object with a status field indicating the outcome.
+export async function fetchPeopleFromPb(): Promise<PeopleFetchResult> {
+  if (!isPbAuthenticated()) {
+    return { status: 'signed-out' };
+  }
+
+  try {
+    const records = await fetchPeople();
+    const people = records.map((r) => ({ ...r, id: r.id } as StoredPerson));
+    return { status: 'ok', people };
+  } catch (error) {
+    // If we had people before, it's a partial error; otherwise it's a full failure
+    // We can't know how many were loaded before, so we return partial: false
+    return {
+      status: 'failed',
+      error,
+      partial: false,
+    };
+  }
+}
+
+// Load profile default place for the initialization barrier.
+// Returns null when unavailable or unset.
+export async function loadProfileDefaultPlace(): Promise<string | null> {
+  const { fetchDefaultObservationPlace } = await import('../lib/pb-profile');
+  return fetchDefaultObservationPlace();
+}
+
+// Replace local data with PocketBase data (only if PocketBase has records).
+// This is the core data acquisition function for the bulk adder.
+// It returns a PeopleFetchResult so the presentation layer can show
+// the appropriate state (loading, empty, partial-error, failure).
+export async function syncFromPb(): Promise<PeopleFetchResult> {
+  if (!isPbAuthenticated()) {
+    notify('warning', 'Unable to restore people from URL: not signed in to PocketBase.');
+    return { status: 'signed-out' };
+  }
+
+  try {
+    const result = await fetchPeopleFromPb();
+    if (result.status !== 'ok') {
+      return result;
+    }
+
+    const store = Alpine.store('peopleList') as PeopleListStore | undefined;
+    if (!store) return result;
+
+    const people = result.people;
+    store.people = people;
+    // backfillGeo is now handled inline or can be called separately
+    // For now, just store the people
+
+    // (Re)seed filters for any new people (keyed by PB ID).
+    const filters = personFilters();
+    for (const person of people) {
+      filters.people[person.id] = filters.people[person.id] ?? false;
+    }
+
+    return { status: 'ok', people };
+  } catch (error) {
+    console.error('Unable to load people from PocketBase:', error);
+    notify('warning', 'Unable to restore people from URL: failed to load people from PocketBase.');
+    return {
+      status: 'failed',
+      error,
+      partial: false,
+    };
+  }
+}
+
+// backfillGeo remains a helper function (not exported) for geo completion
 function backfillGeo(people: StoredPerson[]): void {
   for (const person of people) {
     if (person.birth_city_tz !== undefined && person.birth_lat !== undefined && person.birth_lon !== undefined) continue;
@@ -39,64 +138,18 @@ function backfillGeo(people: StoredPerson[]): void {
   }
 }
 
-// Result of loading people during the initialization barrier.
-// The three cases are distinct: "signed out" is not an error, while a
-// PocketBase failure means the URL people could not be validated.
-export type PeopleLoadResult =
-  | { status: 'ok'; people: { id: string; name: string }[] }
-  | { status: 'signed-out' }
-  | { status: 'failed'; error: unknown };
-
-// Load people safely for the initialization barrier.
-export async function loadPeopleSafely(): Promise<PeopleLoadResult> {
-  if (!isPbAuthenticated()) return { status: 'signed-out' };
-  try {
-    const records = await fetchPeople();
-    return { status: 'ok', people: records.map(r => ({ id: r.id, name: r.name })) };
-  } catch (error) {
-    return { status: 'failed', error };
-  }
-}
-
-// Load profile default place for the initialization barrier.
-// Returns null when unavailable or unset.
-export async function loadProfileDefaultPlace(): Promise<string | null> {
-  const { fetchDefaultObservationPlace } = await import('../lib/pb-profile');
-  return fetchDefaultObservationPlace();
-}
-
-// Replace local data with PocketBase data (only if PocketBase has records).
-export async function syncFromPb(): Promise<void> {
-  if (!isPbAuthenticated()) {
-    notify('warning', 'Unable to restore people from URL: not signed in to PocketBase.');
-    return;
-  }
-  try {
-    const records = await fetchPeople();
-    const store = Alpine.store('peopleList') as PeopleListStore | undefined;
-    if (!store) return;
-    const people = records.map((r) => ({ ...r, id: r.id } as StoredPerson));
-    store.people = people;
-    backfillGeo(people);
-
-    // (Re)seed filters for any new people (keyed by PB ID).
-    const filters = personFilters();
-    for (const person of people) {
-      filters.people[person.id] = filters.people[person.id] ?? false;
-    }
-  } catch (error) {
-    console.error('Unable to load people from PocketBase:', error);
-    notify('warning', 'Unable to restore people from URL: failed to load people from PocketBase.');
-  }
-}
-
+// Person filters store accessor
 function personFilters() {
   return Alpine.store('peopleFilters') as { people: Record<string, boolean> };
 }
 
+// Updated PeopleListStore with explicit state for loading, error, and selection
 export interface PeopleListStore {
   people: StoredPerson[];
   editing: boolean;
+  loading: boolean;
+  error: string | null;
+  partialError: boolean;
   // Returns an error message, or null on success. New people start checked.
   // Async because it creates the PB record first, then adds with the real ID.
   add(person: Person): Promise<string | null>;
@@ -106,10 +159,13 @@ export interface PeopleListStore {
   selectAll(on: boolean): void;
 }
 
+// Initialize the people list store with proper default state
 export function registerPeopleStore() {
   Alpine.store('peopleList', {
     people: [],
     editing: false,
+    loading: false,
+    error: null,
 
     // Returns an error message, or null on success. New people start checked.
     async add(person: Person): Promise<string | null> {

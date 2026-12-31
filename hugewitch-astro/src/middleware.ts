@@ -5,7 +5,7 @@
 import { defineMiddleware } from 'astro:middleware';
 import PocketBase from 'pocketbase';
 
-const PB_URL = process.env.PB_INTERNAL_URL || import.meta.env.PUBLIC_PB_URL || 'http://127.0.0.1:8091';
+const PB_URL = process.env.PB_INTERNAL_URL || 'http://astrologue_pb:8080';
 const VERIFY_TTL_MS = 5 * 60_000;
 
 const PUBLIC_PATHS = [

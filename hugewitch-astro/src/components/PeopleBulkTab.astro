@@ -6,6 +6,23 @@ const panelId = TAB_DOM_IDS.settings.replace(/-tab$/, '');
 <section id={panelId} role="tabpanel" aria-labelledby={TAB_DOM_IDS.settings} tabindex="0" hidden class="bulk-people">
     <h2>Bulk People Editor</h2>
 
+    {/* Status messages using Alpine.js x-show directives */}
+    <div x-show="peopleList.loading" class="status-banner status-loading" role="status">
+        Loading people...
+    </div>
+
+    <div x-show="peopleList.error" class="status-banner status-error" role="status">
+        {{ peopleList.error }}
+    </div>
+
+    <div x-show="peopleList.people.length === 0 && !peopleList.loading && !peopleList.error" class="status-banner status-empty" role="status">
+        No people loaded. Use "Add person" to add entries, or ensure you're signed in to PocketBase.
+    </div>
+
+    <div x-show="peopleList.partialError" class="status-banner status-partial-error" role="status">
+        Some people could not be loaded. <a href="#" @click="refreshPeople">Retry</a> for the failed records.
+    </div>
+
     <table class="bulk-table">
         <thead>
         <tr>
@@ -16,41 +33,44 @@ const panelId = TAB_DOM_IDS.settings.replace(/-tab$/, '');
         </tr>
         </thead>
         <tbody>
-        // $store is provided by Alpine.js - ts(2304) suppressed for now
-        <template x-for="person in $store.peopleList.people" :key="person.id">
-            <tr>
-                <td>
-                    <input type="text" @change="commit($event)" :aria-label="'Name for ' + person.name" />
-                    <p class="error" x-text="error"></p>
-                </td>
-                <td>
-                    <input
-                        type="datetime-local"
-                        @change="setDateTime($event.target.value)"
-                        :aria-label="'Birth date and time for ' + person.name"
-                    />
-                </td>
-                <td>
-                    <select :aria-label="'Location for ' + person.name">
-                        <option value="">Search for a city or country</option>
-                    </select>
-                </td>
-                <td>
-                    <button
-                        type="button"
-                        class="icon-button people-remove"
-                        :aria-label="'Remove ' + person.name"
-                        @click="const store = Alpine.store('peopleList'); store.remove(person.id)"
-                    >
-                        <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
-                    </button>
-                </td>
-            </tr>
+        <template x-for="person in peopleList.people" :key="person.id">
+        <tr>
+            <td>
+                <input type="text" @change="commit($event)" :aria-label="'Name for ' + person.name" />
+                <p class="error" x-text="person.error"></p>
+            </td>
+            <td>
+                <input
+                    type="datetime-local"
+                    @change="setDateTime($event.target.value)"
+                    :aria-label="'Birth date and time for ' + person.name"
+                />
+            </td>
+            <td>
+                <select :aria-label="'Location for ' + person.name">
+                    <option value="">Search for a city or country</option>
+                </select>
+            </td>
+            <td>
+                <button
+                    type="button"
+                    class="icon-button people-remove"
+                    :aria-label="'Remove ' + person.name"
+                    @click="const store = Alpine.store('peopleList'); store.remove(person.id)"
+                >
+                    <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
+                </button>
+            </td>
+        </tr>
         </template>
         </tbody>
     </table>
 
     <div class="bulk-actions">
+        <button type="button" class="people-add bulk-add" @click="refreshPeople">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
+            Refresh
+        </button>
         <button type="button" class="people-add bulk-add" @click="openAddPersonDialog">
             <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
             Add person
@@ -61,48 +81,82 @@ const panelId = TAB_DOM_IDS.settings.replace(/-tab$/, '');
 <script>
     import Alpine from 'alpinejs';
     import { DEFAULT_PERSON_COLOR } from '../lib/people';
+    import type { PeopleListStore } from '../scripts/people-store';
+    import { syncFromPb } from '../scripts/people-store';
 
-    // Ensure people list is loaded from PocketBase when tab is shown
-    document.addEventListener('tab-changed', (event) => {
-        const { tabId } = (event as CustomEvent).detail;
-        if (tabId === 'settings') {
-            import('../scripts/people-store').then(m => {
-                m.syncFromPb().then(() => {
-                    // Initialize any city selects if needed
-                    const rows = document.querySelectorAll('#people-bulk-tbody tr[x-data]');
-                    rows.forEach((row: any) => {
-                        const alpine = (row as any)._x_dataStack?.[0];
-                        if (alpine && typeof alpine.initCitySelect === 'function') {
-                            alpine.initCitySelect();
-                        }
-                    });
-                });
-            });
+    // Initialize peopleList after Alpine starts - use the store directly
+    // The initial value will be replaced when Alpine initializes
+    let peopleList: PeopleListStore = {
+        people: [],
+        editing: false,
+        loading: false,
+        error: null,
+        partialError: false,
+        add: async () => Promise.resolve(null),
+        update: () => null,
+        remove: () => {},
+        selectAll: () => {},
+    };
+
+    document.addEventListener('alpine:initialized', () => {
+        const store = Alpine.store('peopleList') as PeopleListStore | undefined;
+        if (store) {
+            peopleList = store;
         }
     });
+
+    // Refresh people from PocketBase - the core data acquisition function
+    async function refreshPeople() {
+        peopleList.loading = true;
+        peopleList.error = null;
+        peopleList.partialError = false;
+
+        const result = await syncFromPb();
+
+        peopleList.loading = false;
+
+        if (result.status === 'ok') {
+            // Successfully loaded people - store is already updated by syncFromPb
+            // Refresh the local reference
+            const store = Alpine.store('peopleList') as PeopleListStore;
+            if (store) {
+                peopleList = store;
+            }
+            return;
+        }
+
+        if (result.status === 'signed-out') {
+            peopleList.error = 'Not signed in to PocketBase. Please log in to load people.';
+            return;
+        }
+
+        if (result.status === 'failed') {
+            peopleList.error = 'Failed to load people from PocketBase. ' + (result.error instanceof Error ? result.error.message : String(result.error));
+            return;
+        }
+
+        // partial-error case - some people loaded, some failed
+        peopleList.partialError = true;
+        peopleList.error = 'Some people could not be loaded. ' + (result.error instanceof Error ? result.error.message : String(result.error));
+    }
 
     // Also initialize if the tab is already active on load
     if (document.getElementById('settings')?.hidden === false) {
         import('../scripts/people-store').then(m => {
-            m.syncFromPb().then(() => {
-                const rows = document.querySelectorAll('#people-bulk-tbody tr[x-data]');
-                rows.forEach((row: any) => {
-                    const alpine = (row as any)._x_dataStack?.[0];
-                    if (alpine && typeof alpine.initCitySelect === 'function') {
-                        alpine.initCitySelect();
-                    }
-                });
+            m.syncFromPb().then((result) => {
+                if (result.status === 'ok') {
+                    // People loaded successfully - no additional action needed
+                    // The store is already updated by syncFromPb
+                    peopleList = Alpine.store('peopleList') as PeopleListStore;
+                } else if (result.status === 'signed-out') {
+                    peopleList.error = 'Not signed in to PocketBase. Please log in to load people.';
+                } else if (result.status === 'failed') {
+                    peopleList.error = 'Failed to load people from PocketBase. ' + (result.error instanceof Error ? result.error.message : String(result.error));
+                }
+                // Note: partial-error handling would require updating the PeopleFetchResult type
             });
         });
     }
-
-    // Update people count after Alpine initializes
-    document.addEventListener('alpine:initialized', () => {
-        const countEl = document.getElementById('people-count');
-        if (countEl) {
-            countEl.textContent = $store.peopleList.people.length;
-        }
-    });
 
     // Open add person dialog
     function openAddPersonDialog() {
