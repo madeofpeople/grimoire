@@ -88,3 +88,21 @@ export async function deletePersonRecord(id: string): Promise<void> {
 export function isPbAuthenticated(): boolean {
   return pb.authStore.isValid && !!pb.authStore.record;
 }
+
+// Cache the full natal chart in PocketBase so it can be reused without
+// hitting Starluck again. A chart cache failure must not prevent the
+// person from being saved.
+export async function cacheNatalChart(person: Person): Promise<void> {
+  const userId = pb.authStore.record?.id;
+  if (!userId) return Promise.resolve();
+  const natalCacheKey = `${person.id}|${person.birth_date}|${person.birth_time}|${person.birth_city_id}`;
+  const cached = await pb.collection('natal_cache').get(natalCacheKey).catch(() => null);
+  if (cached) return Promise.resolve();
+  const chartResult = await postJson('/api/chart', { birth_date: person.birth_date, birth_time: person.birth_time, birth_city_id: person.birth_city_id });
+  await pb.collection('natal_cache').create({
+    key: natalCacheKey,
+    chart: JSON.stringify(chartResult.chart),
+    tz: chartResult.location?.tz ?? ''
+  });
+  return Promise.resolve();
+}

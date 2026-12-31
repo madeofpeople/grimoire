@@ -20,7 +20,11 @@ import { initPeopleCalendar } from './people-calendar';
 import { initTransitsCalendar, ensureTransitsCalendar } from './transits-calendar';
 import '../styles/index.scss';
 
-if (!pb.authStore.isValid) window.location.replace('/login');
+// Only run in the browser (not on the server during SSR)
+if (typeof window !== 'undefined') {
+  if (!pb.authStore.isValid) window.location.replace('/login');
+}
+
 const emailEl = document.querySelector('#user-email');
 if (emailEl) {
     emailEl.textContent = pb.authStore.record?.email ?? '';
@@ -111,8 +115,6 @@ Alpine.start();
 
 
 
-
-
 type NatalChart = {
   angles: Record<'ASC' | 'DS' | 'MC' | 'IC', number>;
   houses: number[];
@@ -196,10 +198,13 @@ function selectTab(selected: HTMLButtonElement) {
 }
 
 // Restore the tab that was open on the last visit.
-const urlTab = new URLSearchParams(window.location.search).get('tab');
-if (!urlTab) {
-  const savedTab = tabs.find((tab) => tab.id === localStorage.getItem(storageKey('tab')));
-  if (savedTab) selectTab(savedTab);
+// window is not available on the server (SSR)
+if (typeof window !== 'undefined') {
+  const urlTab = new URLSearchParams(window.location.search).get('tab');
+  if (!urlTab) {
+    const savedTab = tabs.find((tab) => tab.id === localStorage.getItem(storageKey('tab')));
+    if (savedTab) selectTab(savedTab);
+  }
 }
 
 tabs.forEach((tab) => {
@@ -238,7 +243,7 @@ function createCitySelect(selector: string | HTMLSelectElement, errorTarget: HTM
         .then(async (response) => {
           if (!response.ok) throw new Error('City search is unavailable. Check the server setup.');
           return response.json();
-        })
+        }
         .then((results) => {
           if (request !== currentRequest) return callback();
           errorTarget.textContent = '';

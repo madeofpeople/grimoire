@@ -6,6 +6,7 @@
 import Alpine from 'alpinejs';
 import { type Person } from '../lib/people';
 import {
+  cacheNatalChart,
   createPerson,
   deletePersonRecord,
   fetchPeople,
@@ -122,6 +123,12 @@ export function registerPeopleStore() {
       try {
         const record = await createPerson(person);
         const newPerson: StoredPerson = { ...record, id: record.id };
+        // Cache the full natal chart in PocketBase so it can be reused without
+        // hitting Starluck again. A chart cache failure must not prevent the
+        // person from being saved.
+        void cacheNatalChart(person).catch((error) => {
+          console.error('Unable to cache natal chart:', error);
+        });
         const updated = Alpine.store('peopleList') as PeopleListStore;
         const next = [...updated.people, newPerson];
         updated.people = next;
@@ -155,6 +162,13 @@ export function registerPeopleStore() {
         next[index] = { ...existing, ...person, id: existing.id }; // Preserve ID
         store.people = next;
 
+        // Only treat birth data as changed when the field is actually present
+        // in the update payload (updates can be partial, e.g. color-only).
+        const birthDataChanged =
+          (person.birth_date !== undefined && person.birth_date !== existing.birth_date) ||
+          (person.birth_time !== undefined && person.birth_time !== existing.birth_time) ||
+          (person.birth_city_id !== undefined && person.birth_city_id !== existing.birth_city_id);
+
         if (isPbAuthenticated()) {
           // Debounce PocketBase update to avoid auto-cancellation
           const existingTimeout = pending.get(id);
@@ -164,9 +178,17 @@ export function registerPeopleStore() {
             updatePersonRecord(id, person).catch((error) => {
               console.error('Unable to update person in PocketBase:', error);
             });
+            // Refresh the natal chart cache when birth data changes.
+            if (birthDataChanged) {
+              void cacheNatalChart(person).catch((error) => {
+                console.error('Unable to refresh natal chart cache:', error);
+              });
+            }
           }, 300));
         }
-
+        // Rename: filter key is by ID, so no change needed
+        // Chart person store holds ID, so no change needed for selection
+        return null;
         // Rename: filter key is by ID, so no change needed
         // Chart person store holds ID, so no change needed for selection
         return null;

@@ -30,7 +30,8 @@ let urlWriteSuppressed = true;
  * Builds the canonical URL from current live state and calls replaceState.
  */
 export function syncUrl(): void {
-  if (urlWriteSuppressed) return;
+  // window is not available on the server (SSR)
+  if (typeof window === 'undefined') return;
   if (syncUrlScheduled) return;
   syncUrlScheduled = true;
 
@@ -75,11 +76,32 @@ function currentCanonicalState(): CanonicalUrlInput {
 }
 
 /**
- * Apply a tab by clicking its button.
+ * Apply a tab by directly updating the DOM and dispatching tab-changed.
+ * This doesn't rely on the ResultTabs click handler being attached yet,
+ * so it works regardless of hydration order.
  */
 function applyTab(id: string): void {
-  const btn = document.getElementById(id) as HTMLButtonElement | null;
-  if (btn) btn.click();
+  const canonicalTab = id.replace(/-tab$/, '');
+  const tabsElement = document.querySelector('.result-tabs');
+  if (!tabsElement) return;
+
+  const buttons = tabsElement.querySelectorAll('.result-tab');
+  buttons.forEach(btn => {
+    const btnTab = btn.getAttribute('data-tab');
+    const isActive = btnTab === canonicalTab;
+    btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
+    btn.setAttribute('tabindex', isActive ? '0' : '-1');
+  });
+
+  const panelIds = Array.from(buttons)
+    .map(b => b.getAttribute('data-tab'))
+    .filter((id): id is string => Boolean(id));
+  panelIds.forEach(panelId => {
+    const el = document.getElementById(panelId);
+    if (el) el.hidden = panelId !== canonicalTab;
+  });
+
+  document.dispatchEvent(new CustomEvent('tab-changed', { detail: { tabId: canonicalTab } }));
 }
 
 /**
@@ -90,6 +112,19 @@ function applyTab(id: string): void {
  * stores that may not exist yet.
  */
 export async function initUrlState(): Promise<ResolvedState> {
+  // window is not available on the server (SSR)
+  if (typeof window === 'undefined') {
+    // Return a minimal resolved state for SSR
+    return {
+      tab: 'chart',
+      instantUtc: '',
+      placeId: FALLBACK_PLACE_ID,
+      chartPersonId: null,
+      peoplePersonIds: [],
+      warnings: [],
+    };
+  }
+
   // 1. Capture the initial URL without writing
   const capturedSearch = window.location.search;
 
@@ -159,6 +194,8 @@ export async function initUrlState(): Promise<ResolvedState> {
  * Write a canonical URL from an explicit, complete state.
  */
 function writeCanonicalUrl(state: CanonicalUrlInput): void {
+  // window is not available on the server (SSR)
+  if (typeof window === 'undefined') return;
   try {
     const currentUrl = new URL(window.location.href);
     const canonicalUrl = buildCanonicalUrl(currentUrl, state);
@@ -290,13 +327,15 @@ function setupTriggers(): void {
   // Tab changes. The tab bar dispatches "tab-changed"; tab-state.ts owns the
   // canonical value and notifies us.
   subscribeToTab(() => {
-    syncUrl();
+    // window is not available on the server (SSR)
+    if (typeof window !== 'undefined') syncUrl();
   });
 
   // Date changes. The shared observation store owns the instant; every date
   // control writes to it, and its subscription drives the canonical URL.
   observationStore().subscribe(() => {
-    syncUrl();
+    // window is not available on the server (SSR)
+    if (typeof window !== 'undefined') syncUrl();
   });
 
   // People selection changes
@@ -309,7 +348,8 @@ function setupTriggers(): void {
       const selected = Object.keys(filters.people).filter(id => filters.people[id]);
       setSession(SESSION_KEY_PEOPLE_PERSON_IDS, JSON.stringify(selected));
     }
-    syncUrl();
+    // window is not available on the server (SSR)
+    if (typeof window !== 'undefined') syncUrl();
   });
 }
 

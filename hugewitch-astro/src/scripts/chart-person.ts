@@ -10,6 +10,13 @@ import { syncUrl } from './url-state';
 import { SESSION_KEY_CHART_PERSON_ID } from '../types/app-state';
 
 const STORAGE_KEY = SESSION_KEY_CHART_PERSON_ID;
+const loader = document.querySelector<HTMLElement>('[data-chart-loader]');
+
+function setChartLoading(loading: boolean): void {
+  if (!loader) return;
+  loader.classList.toggle('is-loading', loading);
+  loader.setAttribute('aria-busy', loading ? 'true' : 'false');
+}
 
 export function registerChartPerson(
   onChart: (chartJson: string) => void,
@@ -50,6 +57,7 @@ export function registerChartPerson(
       } catch {}
       return;
     }
+    setChartLoading(true);
     request?.abort();
     const current = new AbortController();
     request = current;
@@ -75,8 +83,10 @@ export function registerChartPerson(
       store.asc_lon = ascLon;
       
       onChart(chartJson);
+      setChartLoading(false);
     } catch (error) {
-      if (current.signal.aborted) return;
+      if (current.signal.aborted) return; // a newer request owns the loader now
+      setChartLoading(false);
       onError(`${person.name}: ${error instanceof Error ? error.message : 'Unable to load the chart.'}`);
     }
   }

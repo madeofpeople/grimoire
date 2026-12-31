@@ -12,6 +12,7 @@ function fromConfig(items: { name: string; on: boolean }[]) {
 interface FilterStore {
   people?: Record<string, boolean>;
   transit?: Record<string, boolean>;
+  mundaneTransits?: boolean;
   natal: Record<string, boolean>;
   aspect: Record<string, boolean>;
   motion: Record<string, boolean>;
@@ -20,12 +21,15 @@ interface FilterStore {
   [key: string]: unknown;
 }
 
-function makeStore(groups: { people?: Record<string, boolean>; transit?: Record<string, boolean>; natal: Record<string, boolean>; aspect: Record<string, boolean>; motion: Record<string, boolean>; orbThreshold: number }): FilterStore {
+function makeStore(groups: { people?: Record<string, boolean>; transit?: Record<string, boolean>; mundaneTransits?: boolean; natal: Record<string, boolean>; aspect: Record<string, boolean>; motion: Record<string, boolean>; orbThreshold: number }): FilterStore {
   return {
     ...groups,
     setAll(group: string, names: string[], on: boolean) {
       const target = this[group] as Record<string, boolean>;
       for (const name of names) target[name] = on;
+    },
+    setAllMundane(on: boolean) {
+      this.mundaneTransits = on;
     },
   };
 }
@@ -41,6 +45,7 @@ export function registerFilterStores() {
   // The `people` entries are seeded by registerPeopleStore from storage.
   Alpine.store('peopleFilters', makeStore({
     people: {},
+    mundaneTransits: true,
     natal: fromConfig(natalPoints),
     aspect: fromConfig([...majorAspects, ...minorAspects]),
     motion: { Direct: true, Retrograde: true },

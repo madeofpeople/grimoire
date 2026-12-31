@@ -8,6 +8,7 @@
 import DateWheelBar from './date-wheel-bar/date-wheel-bar.astro';
 import PeopleFieldset from './people-fieldset/people-fieldset.astro';
 import FilterFieldset from './FilterFieldset.astro';
+import FieldsetHeader from './FieldsetHeader.astro';
 import { majorAspects, minorAspects, natalPoints } from '../lib/transit-config';
 import { TAB_DOM_IDS } from '../types/app-state';
 
@@ -55,20 +56,24 @@ const peopleRight = [
   <DateWheelBar label="Calendar date" cityId={cityId} cityErrorId={cityErrorId} showTime={false} />
   <div class="transits-layout people">
     <aside class="transit-filters sidebar-left" aria-label="People and natal points" x-data>
+      <fieldset aria-labelledby="mundane-transits-legend" class="mundane-transits-fieldset">
+        <FieldsetHeader legend="Mundane transits" legendId="mundane-transits-legend" />
+        <label class="mundane-transits-toggle">
+          <input type="checkbox" x-model="$store.peopleFilters.mundaneTransits" />
+          Mundane transits
+        </label>
+      </fieldset>
       <PeopleFieldset mode="checkbox" />
-      {peopleNatal.map((filterGroup) => <FilterFieldset {...filterGroup} />)}
-    </aside>
-    <main class="people-main main">
-      <div class="calendar-loader" data-calendar-loader aria-hidden="true" role="status">
-        <span class="calendar-loader-spinner" aria-hidden="true"></span>
-      </div>
-      <div class="transits-calendar">
-        <div id={errorsId}></div>
-        <div class="people-calendar-wrap">
-          <div id={calendarId}></div>
+      {peopleNatal.map((filterGroup) => <FilterFieldset {...filterGroup} />)}</aside>
+    <div class="transits-calendar">
+      <div id={errorsId}></div>
+      <div class="people-calendar-wrap">
+        <div id={calendarId}></div>
+        <div class="calendar-loader" data-calendar-loader aria-hidden="true" role="status">
+          <span class="calendar-loader-spinner" aria-hidden="true"></span>
         </div>
       </div>
-    </main>
+    </div>
     <aside class="transit-filters sidebar-right" aria-label="Aspects" x-data>
       {peopleRight.map((filterGroup) => <FilterFieldset {...filterGroup} />)}
     </aside>
@@ -176,6 +181,16 @@ const peopleRight = [
       const { tabId: activeTabId } = (event as CustomEvent).detail;
       if (activeTabId === tabKey) {
         initCalendar();
+        // Refresh people list from PocketBase
+        console.log('[PeopleView] About to call syncFromPb() for tabKey:', tabKey);
+        import('../scripts/people-store').then(m => {
+          console.log('[PeopleView] syncFromPb imported');
+          m.syncFromPb().then(() => {
+            // Use window.Alpine since Alpine global isn't in module scope
+            const alpine = (window as any).Alpine;
+            console.log('[PeopleView] syncFromPb completed, people count:', alpine?.store?.('peopleList')?.people?.length);
+          });
+        });
       }
     });
   }

@@ -1,5 +1,5 @@
 // Default on/off state for the calendars' checkboxes. A transit is shown when
-// its transiting planet, natal point, and aspect are all on. The People tab
+// its transiting planet, natal point, and aspect are all on. The Calendar tab
 // uses natal points and aspects only.
 
 export const transitingPlanets = [

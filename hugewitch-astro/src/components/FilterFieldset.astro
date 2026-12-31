@@ -95,7 +95,7 @@ const legendId = `legend-${store}-${group}-${(legend || '').toLowerCase().replac
   {names.map((name) => (
     <label>
       <input type="checkbox" x-model={`$store.${store}.${group}['${name}']`} />
-      {dots && <span class="transit-filters-dot" style=`background-color: var(--color-aspect-${name});` aria-hidden="true"></span>}
+      {dots && <span class="transit-filters-dot" style={`background-color: var(--color-aspect-${name});`} aria-hidden="true"></span>}
       <span class="aspect-name" style="flex: 0 0 auto; text-align: left; white-space: nowrap;">{name}</span>
       <span class="aspect-symbol" style={`--symbol-color: var(--color-aspect-${name}); margin-left: auto; font-size: 1em; flex-shrink: 0;`}>{(group === 'natal' ? natalSymbols : aspectSymbols)[name]}<span class="sr-only">{name}</span></span>
     </label>

@@ -1,0 +1,23 @@
+---
+// Transits view section: shows transits for the selected year with filtering
+// matching the People tab implementation.
+
+// Features:
+// - Top datewheel bar selecting the reference year (years only)
+// - Filter sidebar: "Mundane Transits" toggle + "People" list (matching People tab)
+// - Center column: transit list with expandable accordions per transit
+// - Accordion: collapsed shows transit name/type, expanded shows occurrences
+// - "look one year future" button at bottom of expanded list
+// - Throbber/spinner during loading when clicking "look one year future"
+//
+// Data range: January 1st of selected year to January 1st of (selected year + 1)
+import Alpine from 'alpinejs';
+import DateWheelBar from './date-wheel-bar/date-wheel-bar.astro';
+import PeopleFieldset from './people-fieldset/people-fieldset.astro';
+import FilterFieldset from './FilterFieldset.astro';
+import FieldsetHeader from './FieldsetHeader.astro';
+import { transitingPlanets, majorAspects, minorAspects, natalPoints } from '../lib/transit-config';
+import { observationStore } from '../scripts/observation-state';
+import { postJson } from './people-calendar';
+import { groupTransits } from '../lib/transits';
+---

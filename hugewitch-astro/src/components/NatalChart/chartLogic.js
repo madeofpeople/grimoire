@@ -9,7 +9,10 @@ export async function fetchChartData(personName) {
 
 export function renderChart(data) {
   // Logic to render chart using astrochart
-  const chart = window.astrochart.createChart();
-  chart.setData(data);
+  // astrochart is available on window in the browser, but not on the server
+  const chart = typeof window !== 'undefined' ? window.astrochart.createChart() : null;
+  if (chart) {
+    chart.setData(data);
+  }
   return chart;
 }
