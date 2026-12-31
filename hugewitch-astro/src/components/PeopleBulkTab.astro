@@ -6,21 +6,15 @@ const panelId = TAB_DOM_IDS.settings.replace(/-tab$/, '');
 <section id={panelId} role="tabpanel" aria-labelledby={TAB_DOM_IDS.settings} tabindex="0" hidden class="bulk-people">
     <h2>Bulk People Editor</h2>
 
-    {/* Status messages using Alpine.js x-show directives */}
-    <div x-show="peopleList.loading" class="status-banner status-loading" role="status">
-        Loading people...
-    </div>
+    {/* Status messages - no longer Alpine-driven; status managed server-side */}
+    <div class="status-banner status-loading" role="status">Loading people...</div>
+    <div class="status-banner status-error" role="status">Error loading people. Please try again.</div>
+    <div class="status-banner status-empty" role="status">No people loaded. Use "Add person" to add entries, or ensure you're signed in to PocketBase.</div>
+    <div class="status-banner status-partial-error" role="status">Some people could not be loaded. Retry for the failed records.</div>
 
-    <div x-show="peopleList.error" class="status-banner status-error" role="status">
-        {{ peopleList.error }}
-    </div>
-
-    <div x-show="peopleList.people.length === 0 && !peopleList.loading && !peopleList.error" class="status-banner status-empty" role="status">
-        No people loaded. Use "Add person" to add entries, or ensure you're signed in to PocketBase.
-    </div>
-
-    <div x-show="peopleList.partialError" class="status-banner status-partial-error" role="status">
-        Some people could not be loaded. <a href="#" @click="refreshPeople">Retry</a> for the failed records.
+    {/* HTMX container for people list - fetched from server */}
+    <div id="people-bulk-list" hx-get="/api/people?people=" hx-trigger="load" hx-swap="outerHTML">
+      <!-- People list will be populated by HTMX on load -->
     </div>
 
     <table class="bulk-table">
@@ -33,45 +27,16 @@ const panelId = TAB_DOM_IDS.settings.replace(/-tab$/, '');
         </tr>
         </thead>
         <tbody>
-        <template x-for="person in peopleList.people" :key="person.id">
-        <tr>
-            <td>
-                <input type="text" @change="commit($event)" :aria-label="'Name for ' + person.name" />
-                <p class="error" x-text="person.error"></p>
-            </td>
-            <td>
-                <input
-                    type="datetime-local"
-                    @change="setDateTime($event.target.value)"
-                    :aria-label="'Birth date and time for ' + person.name"
-                />
-            </td>
-            <td>
-                <select :aria-label="'Location for ' + person.name">
-                    <option value="">Search for a city or country</option>
-                </select>
-            </td>
-            <td>
-                <button
-                    type="button"
-                    class="icon-button people-remove"
-                    :aria-label="'Remove ' + person.name"
-                    @click="const store = Alpine.store('peopleList'); store.remove(person.id)"
-                >
-                    <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
-                </button>
-            </td>
-        </tr>
-        </template>
+        <!-- People rows will be populated by HTMX -->
         </tbody>
     </table>
 
     <div class="bulk-actions">
-        <button type="button" class="people-add bulk-add" @click="refreshPeople">
+        <button type="button" class="people-add bulk-add" @click="window.dispatchEvent(new Event('people:refresh'))">
             <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
             Refresh
         </button>
-        <button type="button" class="people-add bulk-add" @click="openAddPersonDialog">
+        <button type="button" class="people-add bulk-add" @click="window.dispatchEvent(new Event('open-person-editor', { detail: { id: null } }))">
             <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
             Add person
         </button>
@@ -79,90 +44,7 @@ const panelId = TAB_DOM_IDS.settings.replace(/-tab$/, '');
 </section>
 
 <script>
-    import Alpine from 'alpinejs';
-    import { DEFAULT_PERSON_COLOR } from '../lib/people';
-    import type { PeopleListStore } from '../scripts/people-store';
-    import { syncFromPb } from '../scripts/people-store';
-
-    // Initialize peopleList after Alpine starts - use the store directly
-    // The initial value will be replaced when Alpine initializes
-    let peopleList: PeopleListStore = {
-        people: [],
-        editing: false,
-        loading: false,
-        error: null,
-        partialError: false,
-        add: async () => Promise.resolve(null),
-        update: () => null,
-        remove: () => {},
-        selectAll: () => {},
-    };
-
-    document.addEventListener('alpine:initialized', () => {
-        const store = Alpine.store('peopleList') as PeopleListStore | undefined;
-        if (store) {
-            peopleList = store;
-        }
-    });
-
-    // Refresh people from PocketBase - the core data acquisition function
-    async function refreshPeople() {
-        peopleList.loading = true;
-        peopleList.error = null;
-        peopleList.partialError = false;
-
-        const result = await syncFromPb();
-
-        peopleList.loading = false;
-
-        if (result.status === 'ok') {
-            // Successfully loaded people - store is already updated by syncFromPb
-            // Refresh the local reference
-            const store = Alpine.store('peopleList') as PeopleListStore;
-            if (store) {
-                peopleList = store;
-            }
-            return;
-        }
-
-        if (result.status === 'signed-out') {
-            peopleList.error = 'Not signed in to PocketBase. Please log in to load people.';
-            return;
-        }
-
-        if (result.status === 'failed') {
-            peopleList.error = 'Failed to load people from PocketBase. ' + (result.error instanceof Error ? result.error.message : String(result.error));
-            return;
-        }
-
-        // partial-error case - some people loaded, some failed
-        peopleList.partialError = true;
-        peopleList.error = 'Some people could not be loaded. ' + (result.error instanceof Error ? result.error.message : String(result.error));
-    }
-
-    // Also initialize if the tab is already active on load
-    if (document.getElementById('settings')?.hidden === false) {
-        import('../scripts/people-store').then(m => {
-            m.syncFromPb().then((result) => {
-                if (result.status === 'ok') {
-                    // People loaded successfully - no additional action needed
-                    // The store is already updated by syncFromPb
-                    peopleList = Alpine.store('peopleList') as PeopleListStore;
-                } else if (result.status === 'signed-out') {
-                    peopleList.error = 'Not signed in to PocketBase. Please log in to load people.';
-                } else if (result.status === 'failed') {
-                    peopleList.error = 'Failed to load people from PocketBase. ' + (result.error instanceof Error ? result.error.message : String(result.error));
-                }
-                // Note: partial-error handling would require updating the PeopleFetchResult type
-            });
-        });
-    }
-
-    // Open add person dialog
-    function openAddPersonDialog() {
-        const event = new CustomEvent('open-person-editor', {
-            detail: { id: null, name: '', birth_date: '', birth_time: '', birth_city: '', birth_city_id: '', color: DEFAULT_PERSON_COLOR }
-        });
-        document.dispatchEvent(event);
-    }
+  // HTMX will handle people list fetching via /api/people endpoint
+  // No Alpine store needed - server owns the people list
+  // Bulk actions dispatch events for other components to handle
 </script>

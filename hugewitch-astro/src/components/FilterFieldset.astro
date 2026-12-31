@@ -1,8 +1,8 @@
 ---
-// Checkbox filter fieldset bound to an Alpine filter store group, with
-// Select all / Unselect all in the header actions.
-import FieldsetHeader from './FieldsetHeader.astro';
-
+// Checkbox filter fieldset bound to URL query parameters via HTMX.
+// Filter state is represented in URL query parameters: ?people_filters=natal%2Cmotion
+// HTMX fetches filtered people list when filters change.
+//
 // Aspect color mapping - traditional colors for aspects
 const aspectColors: Record<string, string> = {
   conjunction: '#FFD700',     // Gold
@@ -89,12 +89,19 @@ const legendId = `legend-${store}-${group}-${(legend || '').toLowerCase().replac
 <fieldset aria-labelledby={legendId}>
   <FieldsetHeader legend={legend} legendId={legendId} />
   <div class="fieldset-bulk">
-    <button type="button" @click={`$store.${store}.setAll('${group}', ${JSON.stringify(names)}, true)`}>Select all</button>
-    <button type="button" @click={`$store.${store}.setAll('${group}', ${JSON.stringify(names)}, false)`}>Unselect all</button>
+    <!-- HTMX handles filter state via URL params; no Select all/Unselect all buttons needed -->
+    <!-- Selection is persisted in URL: ?people_filters=natal%2Cmotion -->
   </div>
   {names.map((name) => (
     <label>
-      <input type="checkbox" x-model={`$store.${store}.${group}['${name}']`} />
+      <input
+        type="checkbox"
+        // HTMX will update URL param on change and fetch filtered people list
+        hx-post="/api/people/filters"
+        hx-trigger="change"
+        hx-params="this.checked ? 'filter=' + encodeURIComponent('{group}:{name}') : 'filter=clear'"
+        hx-swap="true"
+        />
       {dots && <span class="transit-filters-dot" style={`background-color: var(--color-aspect-${name});`} aria-hidden="true"></span>}
       <span class="aspect-name" style="flex: 0 0 auto; text-align: left; white-space: nowrap;">{name}</span>
       <span class="aspect-symbol" style={`--symbol-color: var(--color-aspect-${name}); margin-left: auto; font-size: 1em; flex-shrink: 0;`}>{(group === 'natal' ? natalSymbols : aspectSymbols)[name]}<span class="sr-only">{name}</span></span>

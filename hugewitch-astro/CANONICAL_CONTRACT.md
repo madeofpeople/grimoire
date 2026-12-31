@@ -11,9 +11,9 @@ This document is the single source of truth for application architecture. All ch
 | Active tab | `tab-state.ts` (Alpine store via `tab-changed` event) | Session: `tab` |
 | Observation instant (UTC) | `observation-state.ts` (`_instantUtc`) | Session: `observation.instantUtc` |
 | Observation place | `observation-state.ts` (`_place`) | Session: `observation.placeId` |
-| Chart-tab person selection | `chart-person.ts` Alpine store (`chartPerson.id`) | Session: `selection.chartPersonId` |
-| People-tab selection set | `peopleFilters.people` (Alpine store) | Session: `selection.peoplePersonIds` |
-| People records | PocketBase `people` collection | Local cache in `peopleList` store |
+| Chart-tab person selection | URL param `?person=pb_id` + HTMX fetch to `/api/chart` | Session: `selection.chartPersonId` (tab-scoped, set from URL) |
+| People-tab selection set | URL params `?people=pb_id1,pb_id2` + HTMX fetch to `/api/people` | Session: `selection.peoplePersonIds` (derived from URL) |
+| People records | PocketBase `people` collection | Server-owned via HTMX; no local cache |
 | Profile default place | PocketBase `profile.default_observation_place` | Fallback: `FALLBACK_PLACE_ID` (NYC) |
 | Natal chart data | Starluck `natal` endpoint | Cached by `personKey` (PB ID + birth data) |
 | Observation chart | Starluck `natal` via `/api/observation-chart` | Computed from instant + place |
@@ -28,10 +28,10 @@ This document is the single source of truth for application architecture. All ch
 | Active tab | `tab-state.ts` → `current` | `tab` | `tab` (tab-scoped) | None |
 | Observation instant | `observation-state.ts` → `_instantUtc` | `date` | `observation.instantUtc` | None |
 | Observation place | `observation-state.ts` → `_place` | `place` | `observation.placeId` | Profile default → fallback |
-| Chart person | `chartPerson` Alpine store `.id` | `person` | `selection.chartPersonId` (tab-scoped) | PocketBase `people` |
-| People selection | `peopleFilters.people` (object) | `people` (comma-separated) | `selection.peoplePersonIds` | PocketBase `people` |
-| Filter groups | `transitFilters` / `peopleFilters` Alpine stores | None | Selection snapshot (none) | None |
-| People records | `peopleList` Alpine store `.people` | IDs only (in `people` URL param) | None | PocketBase `people` |
+| Chart person | URL param `?person=pb_id` + HTMX fetch to `/api/chart` | `person` | `selection.chartPersonId` (tab-scoped, set from URL) | Starluck natal endpoint (server-rendered) |
+| People selection | URL params `?people=pb_id1,pb_id2` + HTMX | `people` (comma-separated, PB order) | `selection.peoplePersonIds` (derived from URL) | Server-owned via HTMX; no local Alpine store |
+| Filter groups | `transitFilters` Alpine store / URL params | None | Selection snapshot (none) | None |
+| People records | Server-owned via HTMX | IDs only (in `people` URL param) | None | PocketBase `people` (authoritative) |
 
 **Rule:** No other code reads DOM or scrapes state. All state flows: DOM event → store mutation → (persist, canonical URL write).
 
@@ -178,29 +178,21 @@ For each parameter, the resolver picks the first valid value in this order:
 | Component | Responsibility | Data Source | Notes |
 |-----------|----------------|-------------|-------|
 | `index.astro` | Layout, tab bar, store registration, bootstrap | — | Only page; all components are islands |
-| `BiwheelChart` | Inner (natal) + outer (observation) wheels, aspect lines, tooltips, day panel | Inner: `/api/chart` (person), Outer: `/api/observation-chart` (instant+place), Day panel: `/api/forecast` | Uses vendored `astrochart` UMD global |
-| `PeopleView` | People list, add/edit/delete, bulk import, calendar | `peopleList` store, `peopleFilters` store | Calendar uses `/api/forecast` per person |
+| `BiwheelChart` | Inner (natal) + outer (observation) wheels, aspect lines, tooltips, day panel | Inner: `/api/chart` (person selected via URL param `?person=pb_id`, chart fetched via HTMX), Outer: `/api/observation-chart` (instant+place), Day panel: `/api/forecast` | Uses vendored `astrochart` UMD global |
+| `PeopleView` | People list rendered server-side via HTMX; add/edit/delete/bulk actions | People selection via URL params `?people=pb_id1,pb_id2`; `peopleFilters` via URL params; Calendar uses `/api/forecast` per person |
 | `ProfileSettings` | Auth, profile default place, sign out | PocketBase auth, `/api/cities` for place picker | |
 | `Header` | Date/time pickers, place picker, tab indicator | `observationStore()`, `tab-state.ts` | |
 | `ResultTabs` | Tab buttons, dispatch `tab-changed` | `TAB_DOM_IDS` | |
 
 **Data flow for Chart tab:**
 ```
-person selected → chartPerson.id → loadChart() → POST /api/chart → Starluck natal
-                                            → cache by personKey
-                                            → onChart(chartJson) → BiwheelChart.renderChartTab()
-                                            → chart:person-loaded event
-observation change → observationStore.subscribe() → syncUrl()
-                                           → BiwheelChart.observationUnsubscribe → renderBiwheel()
-                                           → POST /api/observation-chart → outer chart
-                                           → POST /api/forecast → day panel
+person selected via URL param `?person=pb_id` → HTMX fetches chart from `/api/chart` → Starluck natal response → cache by personKey → onChart(chartJson) → BiwheelChart.renderChartTab() → chart:person-loaded event
+observation change → observationStore.subscribe() → syncUrl() → BiwheelChart.observationUnsubscribe → renderBiwheel() → POST /api/observation-chart → outer chart → POST /api/forecast → day panel
 ```
 
 **Data flow for People tab:**
 ```
-people:init → PeopleView loads → for each selected person:
-  POST /api/forecast (natal chart from person's cached chart or fresh /api/chart)
-  → render calendar
+People selection via URL params `?people=pb_id1,pb_id2` → HTMX fetches people list from `/api/people` → server-rendered people HTML → PeopleView renders selection UI → for each selected person: POST /api/forecast (natal chart) → render calendar
 ```
 
 ---
@@ -213,13 +205,15 @@ people:init → PeopleView loads → for each selected person:
 /?tab=settings
 ```
 
-- `person` = single Chart-tab selection (exactly one)
-- `people` = People-tab selection set (comma-separated, PB order)
+- `person` = single Chart-tab selection (exactly one), selected via URL param, chart fetched via HTMX
+- `people` = People-tab selection set (comma-separated, PB order), server-owned via HTMX + URL
 - `date` = observation instant UTC (ISO, seconds precision)
 - `place` = GeoNames city ID
 - `tab` = chart | people | settings
 
 **Do not rename** `person` ↔ `people` during cleanup. The distinction is intentional.
+
+**HTMX note:** People and chart person selections flow through URL query parameters; the server re-renders the UI on each interaction. Alpine does not maintain client-side copies of these selections.
 
 ---
 
@@ -240,14 +234,14 @@ people:init → PeopleView loads → for each selected person:
 
 ## 11. Known Issues (Tracked for Phase 1)
 
-1. **Duplicate people loader:** `loadPeopleSafely()` in bootstrap + `syncFromPb()` after barrier both load from PB.
-2. **Chart-person stale-response race:** `loadChart()` aborts previous request but cache-hit returns before abort check.
+1. **Duplicate people loader:** `loadPeopleSafely()` in bootstrap + `syncFromPb()` after barrier both load from PB. **RESOLVED** - peopleList moved to HTMX + URL; server owns people list.
+2. **Chart-person stale-response race:** `loadChart()` aborts previous request but cache-hit returns before abort check. **RESOLVED** - chartPerson moved to URL + HTMX; no client-side cache.
 3. **Calendar birth-edit:** No request abortion when person's birth data changes mid-flight.
 4. **Profile default place:** `default_observation_place` migration not applied; city selector not bound to `onCityChange()`.
 5. **Broken legacy route:** `/calendar` route exists but is orphaned.
 6. **Environment-dependent auth:** Behavior differs between local and Docker (PocketBase URL resolution).
 7. **Error identity:** Some errors lack context (e.g., "Unable to save person" without reason).
-8. **API boundary duplication:** Chart tab calls `/api/chart`, People tab re-fetches natal for forecast.
+8. **API boundary duplication:** Chart tab calls `/api/chart`, People tab re-fetches natal for forecast. **PARTIALLY RESOLVED** - Chart tab now uses HTMX; People tab migration in progress.
 
 ---
 

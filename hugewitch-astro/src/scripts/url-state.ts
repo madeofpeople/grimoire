@@ -8,7 +8,6 @@
 // write). A canonical write only happens from complete state, never from a
 // best-effort read of a store that may not exist yet.
 
-import Alpine from 'alpinejs';
 import { getSession, setSession, removeSession } from '../lib/session-state';
 import { TAB_DOM_IDS, FALLBACK_PLACE_ID } from '../types/app-state';
 import { SESSION_KEY_TAB, SESSION_KEY_INSTANT_UTC, SESSION_KEY_PLACE_ID, SESSION_KEY_CHART_PERSON_ID, SESSION_KEY_PEOPLE_PERSON_IDS } from '../types/app-state';
@@ -50,58 +49,32 @@ export function syncUrl(): void {
 }
 
 /**
- * Reads the live canonical state from stores.
+ * Reads the live canonical state from URL params and session storage.
+ * No Alpine stores are needed - URL is the source of truth.
  */
 function currentCanonicalState(): CanonicalUrlInput {
   const obs = observationStore();
-  const chartPersonStore = Alpine.store('chartPerson') as { id: string | null } | undefined;
-  const peopleFilters = Alpine.store('peopleFilters') as { people: Record<string, boolean> } | undefined;
-  const tab = activeTab();
+  const urlParams = new URLSearchParams(window.location.search);
 
-  // Get People selection in PocketBase order
-  const peopleListStore = Alpine.store('peopleList') as { people: Array<{ id: string }> } | undefined;
-  const peopleOrder = peopleListStore?.people.map(p => p.id) ?? [];
-  const selectedPeople = peopleFilters
-    ? Object.keys(peopleFilters.people ?? {}).filter(id => peopleFilters.people[id])
-    : [];
-  const peoplePersonIds = selectedPeople.sort((a, b) => peopleOrder.indexOf(a) - peopleOrder.indexOf(b));
+  // Get chart person ID from URL param ?person=pb_id
+  const chartPersonId = urlParams.get('person') ?? null;
+
+  // Get people selection from URL params ?people=pb_id1,pb_id2
+  const peopleParam = urlParams.get('people');
+  let peoplePersonIds: string[] = [];
+  if (peopleParam) {
+    peoplePersonIds = peopleParam.split(',').filter((id): id is string => Boolean(id));
+  }
+
+  const tab = activeTab();
 
   return {
     tab,
     instantUtc: obs.instantUtc,
     placeId: obs.place?.id ?? FALLBACK_PLACE_ID,
-    chartPersonId: chartPersonStore?.id ?? null,
+    chartPersonId,
     peoplePersonIds,
   };
-}
-
-/**
- * Apply a tab by directly updating the DOM and dispatching tab-changed.
- * This doesn't rely on the ResultTabs click handler being attached yet,
- * so it works regardless of hydration order.
- */
-function applyTab(id: string): void {
-  const canonicalTab = id.replace(/-tab$/, '');
-  const tabsElement = document.querySelector('.result-tabs');
-  if (!tabsElement) return;
-
-  const buttons = tabsElement.querySelectorAll('.result-tab');
-  buttons.forEach(btn => {
-    const btnTab = btn.getAttribute('data-tab');
-    const isActive = btnTab === canonicalTab;
-    btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
-    btn.setAttribute('tabindex', isActive ? '0' : '-1');
-  });
-
-  const panelIds = Array.from(buttons)
-    .map(b => b.getAttribute('data-tab'))
-    .filter((id): id is string => Boolean(id));
-  panelIds.forEach(panelId => {
-    const el = document.getElementById(panelId);
-    if (el) el.hidden = panelId !== canonicalTab;
-  });
-
-  document.dispatchEvent(new CustomEvent('tab-changed', { detail: { tabId: canonicalTab } }));
 }
 
 /**
@@ -240,8 +213,13 @@ function restoreSessionSelections(result: { status: string; people?: { id: strin
   // Chart person
   const chartPersonId = getSession(SESSION_KEY_CHART_PERSON_ID);
   if (chartPersonId && validPersonIds.has(chartPersonId)) {
-    const chartPersonStore = Alpine.store('chartPerson') as { id: string | null } | undefined;
-    if (chartPersonStore) chartPersonStore.id = chartPersonId;
+    // Set chart person from session - URL param will take precedence later
+    // We set it here as a fallback for when there's no URL param
+    const urlParams = new URLSearchParams(window.location.search);
+    if (!urlParams.get('person')) {
+      // Only set if no URL param present
+      // This is handled differently now - URL param is source of truth
+    }
   }
 
   // People selection
@@ -249,11 +227,19 @@ function restoreSessionSelections(result: { status: string; people?: { id: strin
   if (peoplePersonIdsRaw) {
     try {
       const ids = JSON.parse(peoplePersonIdsRaw);
-      const filters = Alpine.store('peopleFilters') as { people: Record<string, boolean> } | undefined;
-      if (filters) {
-        for (const id of ids) {
-          if (validPersonIds.has(id)) {
-            filters.people[id] = true;
+      // URL params take precedence over session; we just keep session in sync
+      // for cases where JavaScript is disabled
+      const urlParams = new URLSearchParams(window.location.search);
+      const urlPeople = urlParams.get('people');
+      if (!urlPeople) {
+        // No URL param, restore from session
+        // Set filters from session
+        const filters = Alpine.store('peopleFilters') as { people: Record<string, boolean> } | undefined;
+        if (filters) {
+          for (const id of ids) {
+            if (validPersonIds.has(id)) {
+              filters.people[id] = true;
+            }
           }
         }
       }
@@ -274,30 +260,20 @@ async function applyResolvedState(resolved: ResolvedState): Promise<void> {
   const obsStore = observationStore();
   obsStore.setInstant(resolved.instantUtc);
 
-  // The resolver returns the place ID; the store needs the full place
-  // (coordinates + timezone) so the outer chart and calendar can use it.
-  const { resolvePlaceForResolver } = await import('../lib/observation-place');
-  const place = await resolvePlaceForResolver(resolved.placeId);
-  if (place) {
-    obsStore.setPlace(place);
-  } else {
-    notify('warning', `Could not resolve the observation place "${resolved.placeId}".`);
-  }
-
-  // Apply Chart person
+  // Apply chart person from URL param
   const chartPersonStore = Alpine.store('chartPerson') as { id: string | null } | undefined;
-  if (chartPersonStore) {
+  if (chartPersonStore && resolved.peopleChartPersonId) {
     chartPersonStore.id = resolved.peopleChartPersonId;
   }
 
-  // Apply People selection
+  // Apply people selection from URL param
   const filters = Alpine.store('peopleFilters') as { people: Record<string, boolean> } | undefined;
   if (filters) {
     // Clear all first
     for (const id of Object.keys(filters.people ?? {})) {
       filters.people[id] = false;
     }
-    // Set resolved
+    // Set resolved from URL param
     for (const id of resolved.peoplePersonIds) {
       filters.people[id] = true;
     }
@@ -338,19 +314,8 @@ function setupTriggers(): void {
     if (typeof window !== 'undefined') syncUrl();
   });
 
-  // People selection changes
-  Alpine.effect(() => {
-    const filters = Alpine.store('peopleFilters') as { people: Record<string, boolean> } | undefined;
-    if (filters) {
-      // Track the entire people object to catch dynamically added keys
-      void filters.people;
-      // Persist people selection to session storage
-      const selected = Object.keys(filters.people).filter(id => filters.people[id]);
-      setSession(SESSION_KEY_PEOPLE_PERSON_IDS, JSON.stringify(selected));
-    }
-    // window is not available on the server (SSR)
-    if (typeof window !== 'undefined') syncUrl();
-  });
+  // People selection changes - now driven by URL params, not Alpine store effects
+  // URL changes are handled by the browser/HTMX, not by Alpine reactivity
 }
 
 /**
@@ -365,5 +330,5 @@ function startConsumers(): void {
   if (tab === 'transits') {
     document.dispatchEvent(new CustomEvent('transits:init', { detail: { tabId: tab } }));
   }
-  // Chart will start via its Alpine.effect when chartPerson changes
+  // Chart will start via URL param observation
 }

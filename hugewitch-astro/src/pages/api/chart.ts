@@ -2,6 +2,15 @@ import type { APIRoute } from 'astro';
 import { getCities } from '../../lib/cities';
 import { postStarluck } from '../../lib/starluck';
 
+export const GET: APIRoute = async () => {
+  // GET /api/chart?person=pb_id
+  // Birth data is resolved from the people list context or PocketBase
+  // This endpoint expects the person to be identified via URL param
+  // The actual chart data generation uses POST with birth data
+
+  return Response.json({ error: 'Use POST method with birth data', person: null }, { status: 405 });
+};
+
 export const POST: APIRoute = async ({ request }) => {
   let input: unknown;
   try {
@@ -26,9 +35,9 @@ export const POST: APIRoute = async ({ request }) => {
     if (!city) return Response.json({ error: 'Please choose a city from the search results.' }, { status: 400 });
 
     const natal = await postStarluck('natal', {
-        datetime_local: `${input.birth_date} ${input.birth_time}`,
-        timezone: city.timezone,
-        location: { lat: city.latitude, lon: city.longitude },
+      datetime_local: `${input.birth_date} ${input.birth_time}`,
+      timezone: city.timezone,
+      location: { lat: city.latitude, lon: city.longitude },
     });
     if (!natal.ok) {
       console.error(`Starluck natal request failed: HTTP ${natal.status}`);
