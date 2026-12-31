@@ -42,9 +42,12 @@ import Alpine from 'alpinejs';
       </label>
     </fieldset>
     <PeopleFieldset mode="checkbox" />
-    {natalPoints.map((filterGroup) => (
-      <FilterFieldset {...filterGroup} />
-    ))}
+    <FilterFieldset
+      store="transitFilters"
+      group="natal"
+      legend="Natal points"
+      names={natalPoints.map((item) => item.name)}
+    />
   </aside>
 
   <!-- Main content: Transit list -->
@@ -66,7 +69,7 @@ import Alpine from 'alpinejs';
 
   // Initialize when tab becomes active
   document.addEventListener('tab-changed', async (e) => {
-    if (e.detail?.tabId === 'transits' && !initialized) {
+    if ((e as CustomEvent<{ tabId?: string }>).detail?.tabId === 'transits' && !initialized) {
       initialized = true;
       await initTransitsView();
     }
@@ -76,7 +79,8 @@ import Alpine from 'alpinejs';
   const section = document.getElementById('transits');
   if (section) {
     section.addEventListener('change', (e) => {
-      if (e.target.matches('input[type="checkbox"]')) {
+      const target = e.target as HTMLElement | null;
+      if (target?.matches('input[type="checkbox"]')) {
         reapplyFilters();
       }
     });
