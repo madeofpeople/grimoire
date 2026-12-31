@@ -6,13 +6,19 @@ import { transitingPlanets, majorAspects, minorAspects } from '../lib/transit-co
 import { groupTransits } from '../lib/transits';
 import { openTooltip } from './tooltip';
 import { observationStore } from './observation-state';
+import Alpine from 'alpinejs';
 
 /** @type {import('../lib/transits').TransitHit[]} */
 let cachedHits: import('../lib/transits').TransitHit[] = [];
 
 function buildInclude(orbThreshold: number) {
   return (hit: import('../lib/transits').TransitHit) => {
-    const filters = window.Alpine?.store('transitFilters');
+    const filters = Alpine.store('transitFilters') as {
+      transit?: Record<string, boolean>;
+      natal?: Record<string, boolean>;
+      aspect?: Record<string, boolean>;
+      motion?: Record<string, boolean>;
+    } | undefined;
     if (!filters) return false;
     if (!(filters.transit?.[hit.transit] ?? true)) return false;
     if (!(filters.natal?.[hit.natal] ?? true)) return false;
@@ -29,7 +35,7 @@ function formatDateRange(firstDate: string, lastDate: string): string {
   return `${firstDate} – ${lastDate}`;
 }
 
-function renderTransits(spans: import('../lib/transits').TransitSpan[], obs: { place: { timezone: string } }) {
+function renderTransits(spans: import('../lib/transits').TransitSpan[], obs: { place: { timezone: string } | null }) {
   const transitDetails = document.getElementById('transit-results-list');
   if (!transitDetails) return;
 
@@ -81,7 +87,7 @@ function renderTransits(spans: import('../lib/transits').TransitSpan[], obs: { p
 
       pill.addEventListener('click', (e) => {
         e.stopPropagation();
-        openTooltip(span, pill, undefined, obs.place.timezone);
+        openTooltip(span, pill, undefined, obs.place?.timezone ?? 'UTC');
       });
 
       occurrenceList.appendChild(pill);
@@ -100,7 +106,7 @@ export async function initTransitsView() {
   if (!obs?.place || !obs?.instantUtc) return;
 
   // Get selected person from chartPerson Alpine store
-  const chartPersonStore = Alpine.store('chartPerson');
+  const chartPersonStore = Alpine.store('chartPerson') as { current?: { id: string } } | undefined;
   const person = chartPersonStore?.current;
   if (!person) {
     console.warn('No person selected for transits view');

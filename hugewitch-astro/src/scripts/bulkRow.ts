@@ -1,9 +1,7 @@
-import Alpine from 'alpinejs';
 import { createCitySelect } from '../lib/city-select';
-import { DEFAULT_PERSON_COLOR } from '../lib/people';
-import type { PeopleListStore } from './people-store';
 
-// Factory function for bulk editor rows
+// Factory function for bulk editor rows. Edits are committed through the
+// people API; the server re-renders the rows.
 export function bulkRow(person: any) {
     return {
         person,
@@ -12,37 +10,40 @@ export function bulkRow(person: any) {
         citySelect: null as any,
         initCitySelect() {
             if (this.citySelect) return;
-            const selectEl = this.$refs.city;
+            const selectEl = (this as any).$refs.city;
             if (selectEl) {
                 this.citySelect = createCitySelect(selectEl, null);
             }
         },
-        commit() {
+        async commit() {
             this.error = '';
             this.initCitySelect();
             const cityValue = this.citySelect?.getValue?.() || '';
-            const datetimeValue = this.$refs.datetime?.value || '';
+            const datetimeValue = (this as any).$refs.datetime?.value || '';
             if (this.draft.name.trim() === '' || cityValue === '') {
                 this.error = 'Name and city are required';
                 return;
             }
             if (cityValue && datetimeValue) {
-                const store = Alpine.store('peopleList') as PeopleListStore;
-                const index = store.people.findIndex((item: any) => item.id === this.person.id);
-                if (index !== -1) {
-                    store.people[index] = {
-                        ...store.people[index],
+                const [date, time] = datetimeValue.split('T');
+                const response = await fetch(`/api/people/${encodeURIComponent(this.person.id)}?view=table`, {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
                         name: this.draft.name,
-                        birth_date: this.draft.date,
-                        birth_time: this.draft.time || '00:00',
+                        birth_date: date,
+                        birth_time: time || '00:00',
                         birth_city_id: cityValue,
-                        birth_city_tz: undefined,
-                        birth_lat: undefined,
-                        birth_lon: undefined,
                         color: this.draft.color || 'var(--color-accent)',
-                    };
-                    this.error = '';
+                    }),
+                    credentials: 'include',
+                });
+                if (!response.ok) {
+                    this.error = 'Unable to save person';
+                    return;
                 }
+                this.error = '';
+                document.body.dispatchEvent(new Event('people:refresh'));
             } else {
                 this.error = 'All fields are required';
             }

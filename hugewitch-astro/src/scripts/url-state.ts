@@ -11,7 +11,7 @@
 import { getSession, setSession, removeSession } from '../lib/session-state';
 import { TAB_DOM_IDS, FALLBACK_PLACE_ID } from '../types/app-state';
 import { SESSION_KEY_TAB, SESSION_KEY_INSTANT_UTC, SESSION_KEY_PLACE_ID, SESSION_KEY_CHART_PERSON_ID, SESSION_KEY_PEOPLE_PERSON_IDS } from '../types/app-state';
-import { buildCanonicalUrl, resolveUrlState, type CanonicalUrlInput, type ResolvedState } from '../lib/url-resolver';
+import { buildCanonicalUrl, resolveUrlState, defaultPeopleFilters, parsePeopleFilters, type CanonicalUrlInput, type PeopleFilterState, type ResolvedState } from '../lib/url-resolver';
 import { observationStore } from './observation-state';
 import { activeTab, registerTabState, subscribeToTab } from './tab-state';
 import { notify } from './notifications';
@@ -31,6 +31,8 @@ let urlWriteSuppressed = true;
 export function syncUrl(): void {
   // window is not available on the server (SSR)
   if (typeof window === 'undefined') return;
+  // Initialization barrier: no URL write until the resolved state is applied.
+  if (urlWriteSuppressed) return;
   if (syncUrlScheduled) return;
   syncUrlScheduled = true;
 
@@ -46,6 +48,16 @@ export function syncUrl(): void {
       console.error('Unable to update URL:', error);
     }
   });
+}
+
+/**
+ * Reads the People-tab filter state from the URL (?people_filters).
+ * Falls back to the transit-config defaults when the param is absent.
+ */
+function currentPeopleFilters(): PeopleFilterState {
+  const urlParams = new URLSearchParams(window.location.search);
+  const raw = urlParams.get('people_filters');
+  return raw !== null ? parsePeopleFilters(raw) : defaultPeopleFilters();
 }
 
 /**
@@ -74,6 +86,7 @@ function currentCanonicalState(): CanonicalUrlInput {
     placeId: obs.place?.id ?? FALLBACK_PLACE_ID,
     chartPersonId,
     peoplePersonIds,
+    peopleFilters: currentPeopleFilters(),
   };
 }
 
@@ -92,8 +105,9 @@ export async function initUrlState(): Promise<ResolvedState> {
       tab: 'chart',
       instantUtc: '',
       placeId: FALLBACK_PLACE_ID,
-      chartPersonId: null,
+      peopleChartPersonId: null,
       peoplePersonIds: [],
+      peopleFilters: defaultPeopleFilters(),
       warnings: [],
     };
   }
@@ -158,6 +172,7 @@ export async function initUrlState(): Promise<ResolvedState> {
     placeId: resolved.placeId,
     chartPersonId: resolved.peopleChartPersonId,
     peoplePersonIds: resolved.peoplePersonIds,
+    peopleFilters: resolved.peopleFilters,
   });
 
   return resolved;
@@ -232,21 +247,35 @@ function restoreSessionSelections(result: { status: string; people?: { id: strin
       const urlParams = new URLSearchParams(window.location.search);
       const urlPeople = urlParams.get('people');
       if (!urlPeople) {
-        // No URL param, restore from session
-        // Set filters from session
-        const filters = Alpine.store('peopleFilters') as { people: Record<string, boolean> } | undefined;
-        if (filters) {
-          for (const id of ids) {
-            if (validPersonIds.has(id)) {
-              filters.people[id] = true;
-            }
-          }
-        }
+        // No URL param, restore from session. The URL resolver reads the
+        // session selection; no client-side store is involved.
       }
     } catch {
       // Ignore malformed session data
     }
   }
+}
+
+/**
+ * Apply a tab by directly updating the DOM and dispatching tab-changed.
+ * This doesn't rely on the ResultTabs click handler being attached yet.
+ */
+function applyTab(tabButtonId: string): void {
+  if (typeof document === 'undefined') return;
+  const tabKey = tabButtonId.replace(/-tab$/, '');
+
+  if (typeof document.querySelectorAll === 'function') {
+    document.querySelectorAll<HTMLElement>('[role="tabpanel"]').forEach((panel) => {
+      panel.hidden = panel.id !== tabKey;
+    });
+    document.querySelectorAll<HTMLElement>('.result-tabs .result-tab').forEach((button) => {
+      const isActive = button.getAttribute('data-tab') === tabKey;
+      button.setAttribute('aria-selected', isActive ? 'true' : 'false');
+      button.setAttribute('tabindex', isActive ? '0' : '-1');
+    });
+  }
+
+  document.dispatchEvent(new CustomEvent('tab-changed', { detail: { tabId: tabKey } }));
 }
 
 /**
@@ -260,24 +289,20 @@ async function applyResolvedState(resolved: ResolvedState): Promise<void> {
   const obsStore = observationStore();
   obsStore.setInstant(resolved.instantUtc);
 
-  // Apply chart person from URL param
-  const chartPersonStore = Alpine.store('chartPerson') as { id: string | null } | undefined;
-  if (chartPersonStore && resolved.peopleChartPersonId) {
-    chartPersonStore.id = resolved.peopleChartPersonId;
+  // Apply the resolved place so the observation store carries the full place
+  // (label, coordinates, timezone), not just the id.
+  const { resolvePlaceForResolver } = await import('../lib/observation-place');
+  const place = await resolvePlaceForResolver(resolved.placeId);
+  if (place) {
+    obsStore.setPlace(place);
   }
 
-  // Apply people selection from URL param
-  const filters = Alpine.store('peopleFilters') as { people: Record<string, boolean> } | undefined;
-  if (filters) {
-    // Clear all first
-    for (const id of Object.keys(filters.people ?? {})) {
-      filters.people[id] = false;
-    }
-    // Set resolved from URL param
-    for (const id of resolved.peoplePersonIds) {
-      filters.people[id] = true;
-    }
-  }
+  // Apply chart person from URL param
+  // The chart person is fetched by chart-person.ts from ?person=; the Alpine
+  // chartPerson store is a header projection populated after the fetch.
+
+  // People selection and calendar filters are URL-driven; nothing to apply
+  // to a client-side store.
 }
 
 /**

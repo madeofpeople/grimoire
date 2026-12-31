@@ -86,7 +86,6 @@ const tabs = CANONICAL_TABS.map((canonicalId) => ({
   import 'fullcalendar/themes/monarch/palettes/purple.css';
   import 'tom-select/dist/css/tom-select.css';
   import { registerFilterStores } from '../scripts/filter-stores';
-  import { registerPeopleStore, syncFromPb } from '../scripts/people-store';
   import { restoreSelections } from '../scripts/selection-persistence';
   import { initUrlState } from '../scripts/url-state';
   import { registerNotifications } from '../scripts/notifications';
@@ -103,7 +102,6 @@ let activeTab = (() => {
 /* ──► index.astro (keep) ── store registration ──────────────────────── */
   registerObservationStore();
   registerFilterStores();
-  registerPeopleStore();
   registerNotifications();
   restoreSelections();
 
@@ -128,11 +126,8 @@ let activeTab = (() => {
     /* ──► index.astro (keep) ── Alpine.start ──────────────────────────────── */
     Alpine.start();
 
-    /* ──► app-level people sync (loads once globally, not per tab) ── */
-    /* Must run AFTER Alpine.start() so store updates are reactive */
-    console.log('[index] About to call syncFromPb() - Alpine should be ready');
-    void syncFromPb();
-    console.log('[index] syncFromPb() completed');
+    /* ──► app-level people data (calendar records) ── */
+    void import('../scripts/people-data').then((m) => m.loadPeople());
 
     /* ──► index.astro (keep) ── htmx error handlers ─────────────────────── */
     document.body.addEventListener('htmx:responseError', (event) => {

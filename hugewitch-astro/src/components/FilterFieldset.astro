@@ -3,6 +3,7 @@
 // Filter state is represented in URL query parameters: ?people_filters=natal%2Cmotion
 // HTMX fetches filtered people list when filters change.
 //
+import FieldsetHeader from './FieldsetHeader.astro';
 // Aspect color mapping - traditional colors for aspects
 const aspectColors: Record<string, string> = {
   conjunction: '#FFD700',     // Gold
@@ -81,8 +82,10 @@ interface Props {
   legend: string;
   names: string[];
   dots?: boolean;
+  /** Current enabled state per filter name, from the URL (?people_filters). */
+  checked?: Record<string, boolean>;
 }
-const { store, group, legend, names, dots = false } = Astro.props;
+const { store, group, legend, names, dots = false, checked = {} } = Astro.props;
 const legendId = `legend-${store}-${group}-${(legend || '').toLowerCase().replace(/[^a-z]+/g, '-')}`;
 ---
 
@@ -96,11 +99,16 @@ const legendId = `legend-${store}-${group}-${(legend || '').toLowerCase().replac
     <label>
       <input
         type="checkbox"
-        // HTMX will update URL param on change and fetch filtered people list
+        checked={checked[name] ?? false}
+        name="checked"
+        value="true"
         hx-post="/api/people/filters"
         hx-trigger="change"
-        hx-params="this.checked ? 'filter=' + encodeURIComponent('{group}:{name}') : 'filter=clear'"
-        hx-swap="true"
+        hx-target="#people-list-htmx-checkbox"
+        hx-swap="outerHTML"
+        hx-include="this"
+        hx-vals={`{"filter":"${group}:${name}"}`}
+        hx-push-url="true"
         />
       {dots && <span class="transit-filters-dot" style={`background-color: var(--color-aspect-${name});`} aria-hidden="true"></span>}
       <span class="aspect-name" style="flex: 0 0 auto; text-align: left; white-space: nowrap;">{name}</span>

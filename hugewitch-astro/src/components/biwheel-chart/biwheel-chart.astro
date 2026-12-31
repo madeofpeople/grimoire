@@ -677,12 +677,13 @@ const isLoadingPeople = Astro.props.isLoadingPeople ?? false;
     inner: { planets: Record<string, { lon: number; retro?: boolean }>; angles: { ASC: number } },
     timezone: string,
     date: string,
-    preFetchedHits?: Array<{ transit: string; natal: string; aspect: string; orb_diff: number; is_retrograde: boolean }>
+    preFetchedHits?: TransitHit[]
   ) {
     const dayPanel = document.getElementById('day-panel');
     if (!dayPanel) return;
+    const panel = dayPanel;
 
-    let hits;
+    let hits: TransitHit[];
 
     if (preFetchedHits) {
       // Use pre-fetched hits (from biwheel render) to avoid duplicate API call
@@ -711,16 +712,8 @@ const isLoadingPeople = Astro.props.isLoadingPeople ?? false;
         });
         if (!forecastResp.ok) throw new Error(`Transit forecast failed (HTTP ${forecastResp.status}).`);
 
-        type Hit = {
-          transit: string;
-          natal: string;
-          aspect: string;
-          orb_diff: number;
-          is_retrograde: boolean;
-        };
-
         const forecastData = await forecastResp.json();
-        const sorted = [...(forecastData.transits as Hit[])].sort((a, b) => a.orb_diff - b.orb_diff);
+        const sorted = [...(forecastData.transits as TransitHit[])].sort((a, b) => a.orb_diff - b.orb_diff);
         const seen = new Set<string>();
         hits = sorted.filter((hit) => {
           const key = `${hit.transit}-${hit.aspect}-${hit.natal}`;
@@ -737,7 +730,7 @@ const isLoadingPeople = Astro.props.isLoadingPeople ?? false;
 
     function renderTransits(): void {
       // Get orb threshold from Alpine component on dayPanel
-      const orbThreshold = dayPanel.__x?.$data?.orbThreshold ?? 3;
+      const orbThreshold = (panel as unknown as { __x?: { $data?: { orbThreshold?: number } } }).__x?.$data?.orbThreshold ?? 3;
 
       const filteredHits = hits.filter((hit) => Math.abs(hit.orb_diff) <= orbThreshold);
 
@@ -750,7 +743,7 @@ const isLoadingPeople = Astro.props.isLoadingPeople ?? false;
         </tr>`
       ).join('');
 
-      dayPanel.innerHTML = `
+      panel.innerHTML = `
         ${filteredHits.length === 0 ? '<p>No transits within orb threshold.</p>' : ''}
         <table class="day-transits">
           <thead><tr><th>Transit</th><th>Aspect</th><th>Natal</th><th>Orb</th></tr></thead>

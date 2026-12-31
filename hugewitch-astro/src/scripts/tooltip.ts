@@ -3,6 +3,7 @@
 
 import { formatDegree } from '../lib/format';
 import type { TransitSpan } from '../lib/transits';
+import { getPeople } from './people-data';
 
 let tooltip: HTMLDivElement | null = null;
 let recentlyOpened = 0; // timestamp of last tooltip open via click
@@ -18,8 +19,7 @@ export function openTooltip(span: TransitSpan, anchor: HTMLElement, person?: str
   let birthday = '';
   let natalTz = '';
   try {
-    const store = (window as unknown as { Alpine?: { store: (name: string) => { people: Array<{ name: string; birth_date: string; birth_city_tz?: string }> } } }).Alpine?.store('peopleList');
-    const foundPerson = store?.people.find((item) => item.name === person);
+    const foundPerson = getPeople().find((item) => item.name === person);
     if (foundPerson) {
       birthday = foundPerson.birth_date;
       natalTz = foundPerson.birth_city_tz ?? '';

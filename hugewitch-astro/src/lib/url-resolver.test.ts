@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { resolveUrlState, buildCanonicalUrl, type ResolverInput, type CanonicalUrlInput } from './url-resolver';
-import { URL_PARAM_TAB, URL_PARAM_DATE, URL_PARAM_PLACE, URL_PARAM_PERSON, URL_PARAM_PEOPLE, URL_PEOPLE_SEPARATOR } from '../types/url';
+import { resolveUrlState, buildCanonicalUrl, parsePeopleFilters, serializePeopleFilters, defaultPeopleFilters, type ResolverInput, type CanonicalUrlInput } from './url-resolver';
+import { URL_PARAM_TAB, URL_PARAM_DATE, URL_PARAM_PLACE, URL_PARAM_PERSON, URL_PARAM_PEOPLE, URL_PARAM_PEOPLE_FILTERS, URL_PEOPLE_SEPARATOR } from '../types/url';
 import type { ObservationPlace } from '../types/app-state';
 
 const NOW = '2026-01-01T00:00:00Z';
@@ -499,5 +499,63 @@ describe('buildCanonicalUrl', () => {
     const result2 = await resolveUrlState(input2);
     
     expect(result1.peoplePersonIds).toEqual(result2.peoplePersonIds);
+  });
+});
+
+describe('people filters URL param', () => {
+  it('parses enabled filter tokens and ignores unknown ones', () => {
+    const state = parsePeopleFilters('natal:Sun,aspect:trine,motion:Direct,mundaneTransits,bogus:Nope');
+    expect(state.natal.Sun).toBe(true);
+    expect(state.natal.Moon).toBe(false);
+    expect(state.aspect.trine).toBe(true);
+    expect(state.aspect.conjunction).toBe(false);
+    expect(state.motion.Direct).toBe(true);
+    expect(state.motion.Retrograde).toBe(false);
+    expect(state.mundaneTransits).toBe(true);
+  });
+
+  it('round-trips through serialize/parse', () => {
+    const state = defaultPeopleFilters();
+    state.natal.Sun = true;
+    state.aspect.trine = false;
+    state.mundaneTransits = false;
+    const parsed = parsePeopleFilters(serializePeopleFilters(state));
+    expect(parsed).toEqual(state);
+  });
+
+  it('resolves people_filters from the URL', async () => {
+    const result = await resolveUrlState(makeInput({
+      search: `?${URL_PARAM_TAB}=people&${URL_PARAM_PEOPLE_FILTERS}=natal:Sun,aspect:trine`,
+      resolvePlace: makeResolvePlace('5128581'),
+      people,
+    }));
+    expect(result.peopleFilters?.natal.Sun).toBe(true);
+    expect(result.peopleFilters?.aspect.trine).toBe(true);
+    expect(result.peopleFilters?.natal.Moon).toBe(false);
+  });
+
+  it('writes people_filters on the People tab and removes it elsewhere', () => {
+    const state = defaultPeopleFilters();
+    state.natal.Sun = true;
+
+    const peopleUrl = buildCanonicalUrl(new URL('http://example.com/'), {
+      tab: 'people',
+      instantUtc: '2026-12-07T19:30:00Z',
+      placeId: '5128581',
+      chartPersonId: null,
+      peoplePersonIds: ['pb_a'],
+      peopleFilters: state,
+    });
+    expect(peopleUrl.searchParams.get(URL_PARAM_PEOPLE_FILTERS)).toContain('natal:Sun');
+
+    const chartUrl = buildCanonicalUrl(new URL('http://example.com/?people_filters=natal:Sun'), {
+      tab: 'chart',
+      instantUtc: '2026-12-07T19:30:00Z',
+      placeId: '5128581',
+      chartPersonId: 'pb_a',
+      peoplePersonIds: [],
+      peopleFilters: state,
+    });
+    expect(chartUrl.searchParams.has(URL_PARAM_PEOPLE_FILTERS)).toBe(false);
   });
 });

@@ -1,16 +1,18 @@
 // Alpine stores for the calendar checkbox filters. Groups are objects of
 // name -> boolean so checkboxes can bind with x-model.
+//
+// The People tab's filters are URL-driven (?people_filters=group:name,...)
+// and no longer use an Alpine store. Only the Transits tab still uses the
+// `transitFilters` store.
 
 import Alpine from 'alpinejs';
 import { majorAspects, minorAspects, natalPoints, transitingPlanets } from '../lib/transit-config';
-import { syncUrl } from './url-state';
 
 function fromConfig(items: { name: string; on: boolean }[]) {
   return Object.fromEntries(items.map((item) => [item.name, item.on]));
 }
 
 interface FilterStore {
-  people?: Record<string, boolean>;
   transit?: Record<string, boolean>;
   mundaneTransits?: boolean;
   natal: Record<string, boolean>;
@@ -21,7 +23,7 @@ interface FilterStore {
   [key: string]: unknown;
 }
 
-function makeStore(groups: { people?: Record<string, boolean>; transit?: Record<string, boolean>; mundaneTransits?: boolean; natal: Record<string, boolean>; aspect: Record<string, boolean>; motion: Record<string, boolean>; orbThreshold: number }): FilterStore {
+function makeStore(groups: { transit?: Record<string, boolean>; mundaneTransits?: boolean; natal: Record<string, boolean>; aspect: Record<string, boolean>; motion: Record<string, boolean>; orbThreshold: number }): FilterStore {
   return {
     ...groups,
     setAll(group: string, names: string[], on: boolean) {
@@ -42,23 +44,4 @@ export function registerFilterStores() {
     motion: { Direct: true, Retrograde: true },
     orbThreshold: 5,
   }));
-  // The `people` entries are seeded by registerPeopleStore from storage.
-  Alpine.store('peopleFilters', makeStore({
-    people: {},
-    mundaneTransits: true,
-    natal: fromConfig(natalPoints),
-    aspect: fromConfig([...majorAspects, ...minorAspects]),
-    motion: { Direct: true, Retrograde: true },
-    orbThreshold: 5,
-  }));
-
-  // Trigger syncUrl when people selection changes
-  Alpine.effect(() => {
-    const peopleFilters = Alpine.store('peopleFilters') as { people: Record<string, boolean> } | undefined;
-    if (peopleFilters) {
-      // Track the entire people object to catch dynamically added keys
-      void peopleFilters.people;
-    }
-    syncUrl();
-  });
 }

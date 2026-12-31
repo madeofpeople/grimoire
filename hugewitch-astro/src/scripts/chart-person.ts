@@ -1,9 +1,12 @@
 // The Chart tab's selected person. The choice persists in the URL param
-// ?person=pb_id and is fetched via HTMX. No Alpine store needed.
+// ?person=pb_id and the chart is fetched from /api/chart?person=pb_id.
 //
-// Session storage is kept for JavaScript-disabled fallback, but URL params
-// are the source of truth.
+// The Alpine `chartPerson` store is a projection of the fetched person + chart
+// used by the chart header (name, birth data, moon/ascendant longitudes). It
+// is not a cache or source of truth: the URL is the source of truth for the
+// selection, and the server owns the chart cache on the person record.
 
+import Alpine from 'alpinejs';
 import { getSession, setSession, removeSession } from '../lib/session-state';
 import type { Person } from '../lib/people';
 import { syncUrl } from './url-state';
@@ -11,6 +14,16 @@ import { SESSION_KEY_CHART_PERSON_ID } from '../types/app-state';
 
 const STORAGE_KEY = SESSION_KEY_CHART_PERSON_ID;
 const chartLoader = document.querySelector<HTMLElement>('[data-chart-loader]');
+
+interface ChartPersonState {
+  current: (Person & { id: string }) | null;
+  moon_lon: number | null;
+  asc_lon: number | null;
+}
+
+function chartPersonStore(): ChartPersonState {
+  return Alpine.store('chartPerson') as ChartPersonState;
+}
 
 function setChartLoading(loading: boolean): void {
   if (!chartLoader) return;
@@ -20,14 +33,13 @@ function setChartLoading(loading: boolean): void {
 
 /**
  * Get the chart person ID from URL param ?person=pb_id
- * Falls back to session storage for JS-disabled support.
+ * Falls back to session storage.
  */
 function getChartPersonIdFromUrl(): string | null {
   const urlParams = new URLSearchParams(window?.location?.search);
   const urlPersonId = urlParams.get('person');
   if (urlPersonId) return urlPersonId;
 
-  // Fall back to session for JS-disabled visitors
   return getSession(STORAGE_KEY) ?? null;
 }
 
@@ -36,7 +48,6 @@ function getChartPersonIdFromUrl(): string | null {
  * URL param takes precedence; session is kept for fallback.
  */
 export function setChartPersonId(personId: string | null): void {
-  // Update URL param - this is the source of truth
   if (typeof window !== 'undefined') {
     const url = new URL(window.location.href);
     if (personId) {
@@ -48,90 +59,104 @@ export function setChartPersonId(personId: string | null): void {
     }
   }
 
-  // Update session for JS-disabled fallback
   if (personId) {
     setSession(STORAGE_KEY, personId);
   } else {
     removeSession(STORAGE_KEY);
   }
 
-  // Sync URL
   syncUrl();
 }
 
 /**
  * Initialize chart person from URL param on page load.
- * Returns the person ID to use as the initial selection.
  */
 export function initChartPersonFromUrl(): string | null {
   const personId = getChartPersonIdFromUrl();
-
-  // If we have a person ID from URL, ensure it's set in session for fallback
   if (personId && typeof window !== 'undefined') {
     setSession(STORAGE_KEY, personId);
   }
-
   return personId;
 }
 
 /**
- * Load chart data for a person via HTMX.
- * Called when ?person=pb_id changes in the URL.
- */
-export function loadChartViaHtmx(personId: string): void {
-  // Use HTMX to fetch chart data
-  const htmxElement = document.querySelector('[hx-get*="/api/chart"]');
-  if (htmxElement) {
-    // Trigger HTMX to fetch the chart
-    const event = new CustomEvent('htmx:afterSwap', {
-      detail: { personId }
-    });
-    document.dispatchEvent(event);
-  } else {
-    // Fallback: directly trigger HTMX request
-    const xhr = new XMLHttpRequest();
-    xhr.open('GET', `/api/chart?person=${personId}`);
-    xhr.onreadystatechange = () => {
-      if (xhr.readyState === 4) {
-        if (xhr.status === 200) {
-          const result = JSON.parse(xhr.responseText);
-          // Update the chart with the new data
-          // This would be handled by the BiwheelChart component
-        }
-        setChartLoading(false);
-      }
-    };
-    xhr.send();
-  }
-}
-
-/**
  * Get chart person selection from URL param.
- * This is the source of truth; Alpine store is kept in sync for compatibility.
  */
 export function getChartPersonId(): string | null {
   return getChartPersonIdFromUrl();
 }
 
+let currentPersonId: string | null = null;
+let onChartCallback: ((chartJson: string) => void) | null = null;
+let onErrorCallback: ((message: string) => void) | null = null;
+
+function clearChartPerson(): void {
+  currentPersonId = null;
+  const store = chartPersonStore();
+  store.current = null;
+  store.moon_lon = null;
+  store.asc_lon = null;
+}
+
+async function loadChart(personId: string): Promise<void> {
+  if (personId === currentPersonId) return;
+  currentPersonId = personId;
+  setChartLoading(true);
+  try {
+    const response = await fetch(`/api/chart?person=${encodeURIComponent(personId)}`, { credentials: 'include' });
+    const result = await response.json();
+    if (!response.ok) {
+      throw new Error(result?.error || 'Unable to load the chart.');
+    }
+
+    const { person, chart } = result as {
+      person: Person & { id: string };
+      chart: { planets?: Record<string, { lon?: number }>; angles?: { ASC?: number } };
+    };
+
+    const store = chartPersonStore();
+    store.current = person;
+    store.moon_lon = chart?.planets?.Moon?.lon ?? null;
+    store.asc_lon = chart?.angles?.ASC ?? null;
+
+    onChartCallback?.(JSON.stringify(chart));
+  } catch (error) {
+    currentPersonId = null;
+    onErrorCallback?.(error instanceof Error ? error.message : 'Unable to load the chart.');
+  } finally {
+    setChartLoading(false);
+  }
+}
+
 /**
- * Register chart person handler - initialized from URL param ?person=pb_id
- * This is called before Alpine.start() to set the initial chart person selection.
- * The chart data will be fetched via HTMX when the URL param changes.
+ * Register the chart person handler. Called before Alpine.start().
+ * Fetches the chart for the resolved person and re-fetches when ?person=
+ * changes (HTMX history push or browser back/forward).
  */
 export function registerChartPerson(
   onChart: (chartJson: string) => void,
   onError: (message: string) => void,
   resolvedPersonId?: string | null,
 ) {
-  // Initialize from URL param - this is the source of truth
-  const personId = initChartPersonFromUrl();
+  Alpine.store('chartPerson', { current: null, moon_lon: null, asc_lon: null } satisfies ChartPersonState);
+  onChartCallback = onChart;
+  onErrorCallback = onError;
 
-  // If we have a person ID, load the chart data
+  const personId = resolvedPersonId ?? initChartPersonFromUrl();
   if (personId) {
-    // Use HTMX to fetch chart data
-    loadChartViaHtmx(personId);
+    void loadChart(personId);
   }
 
-  // Return the current person ID (for compatibility with index.astro caller)
+  const onUrlChange = () => {
+    const next = getChartPersonIdFromUrl();
+    if (next) {
+      void loadChart(next);
+    } else {
+      clearChartPerson();
+    }
+  };
+  document.body.addEventListener('htmx:pushedIntoHistory', onUrlChange);
+  window.addEventListener('popstate', onUrlChange);
+
   return personId;
 }

@@ -6,17 +6,6 @@ const panelId = TAB_DOM_IDS.settings.replace(/-tab$/, '');
 <section id={panelId} role="tabpanel" aria-labelledby={TAB_DOM_IDS.settings} tabindex="0" hidden class="bulk-people">
     <h2>Bulk People Editor</h2>
 
-    {/* Status messages - no longer Alpine-driven; status managed server-side */}
-    <div class="status-banner status-loading" role="status">Loading people...</div>
-    <div class="status-banner status-error" role="status">Error loading people. Please try again.</div>
-    <div class="status-banner status-empty" role="status">No people loaded. Use "Add person" to add entries, or ensure you're signed in to PocketBase.</div>
-    <div class="status-banner status-partial-error" role="status">Some people could not be loaded. Retry for the failed records.</div>
-
-    {/* HTMX container for people list - fetched from server */}
-    <div id="people-bulk-list" hx-get="/api/people?people=" hx-trigger="load" hx-swap="outerHTML">
-      <!-- People list will be populated by HTMX on load -->
-    </div>
-
     <table class="bulk-table">
         <thead>
         <tr>
@@ -26,13 +15,18 @@ const panelId = TAB_DOM_IDS.settings.replace(/-tab$/, '');
             <th scope="col"><span class="visually-hidden">Actions</span></th>
         </tr>
         </thead>
-        <tbody>
-        <!-- People rows will be populated by HTMX -->
+        <tbody
+            id="people-bulk-rows"
+            hx-get="/api/people?view=table"
+            hx-trigger="load, people:refresh from:body"
+            hx-swap="innerHTML"
+        >
+        <!-- Server-rendered people rows are swapped in by HTMX -->
         </tbody>
     </table>
 
     <div class="bulk-actions">
-        <button type="button" class="people-add bulk-add" @click="window.dispatchEvent(new Event('people:refresh'))">
+        <button type="button" class="people-add bulk-add" hx-get="/api/people?view=table" hx-target="#people-bulk-rows" hx-swap="innerHTML">
             <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
             Refresh
         </button>
@@ -42,9 +36,3 @@ const panelId = TAB_DOM_IDS.settings.replace(/-tab$/, '');
         </button>
     </div>
 </section>
-
-<script>
-  // HTMX will handle people list fetching via /api/people endpoint
-  // No Alpine store needed - server owns the people list
-  // Bulk actions dispatch events for other components to handle
-</script>
