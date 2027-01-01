@@ -33,10 +33,13 @@ export async function restoreSession(): Promise<void> {
   if (!pb.authStore.isValid) return;
   try {
     await pb.collection('users').authRefresh();
-  } catch {
-    // The stored token is expired or invalid. Clear it so the app shows the
-    // signed-out state instead of failing on every request.
-    pb.authStore.clear();
+  } catch (error) {
+    // Only clear on an auth rejection. A network blip (PocketBase restarting,
+    // offline) must not log the user out and leave every request 401ing.
+    const status = (error as { status?: number })?.status;
+    if (status === 401 || status === 403) {
+      pb.authStore.clear();
+    }
   }
 }
 
