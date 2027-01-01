@@ -58,3 +58,26 @@ export async function saveDefaultObservationPlace(cityId: string): Promise<void>
     throw new Error('Failed to save default observation place');
   }
 }
+
+/**
+ * Change the current user's password.
+ * PocketBase requires the current password to authorize the change.
+ */
+export async function changePassword(
+  oldPassword: string,
+  newPassword: string,
+): Promise<void> {
+  if (!pb.authStore.isValid || !pb.authStore.record) {
+    throw new Error('Not authenticated');
+  }
+  try {
+    await pb.collection('users').update(pb.authStore.record.id, {
+      oldPassword,
+      password: newPassword,
+      passwordConfirm: newPassword,
+    });
+  } catch (error) {
+    console.error('Unable to change password:', error);
+    throw new Error('Failed to change password');
+  }
+}

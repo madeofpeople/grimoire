@@ -25,7 +25,8 @@
     "pocketbase": "^0.29.0",
     "suncalc": "^2.1.4",
     "temporal-polyfill": "^1.0.9",
-    "tom-select": "^2.7.0"
+    "tom-select": "^2.7.0",
+    "zod": "^3.23.8"
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",

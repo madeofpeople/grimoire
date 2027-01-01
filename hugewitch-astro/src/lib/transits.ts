@@ -34,6 +34,14 @@ export interface TransitFilters {
 
 const DAY_MS = 86_400_000;
 
+/**
+ * A transiting body aspecting its own natal position (Sun trine Sun) is a
+ * calendar marker, not a transit. Every view drops these.
+ */
+export function isSameBody(hit: { transit: string; natal: string }): boolean {
+  return hit.transit === hit.natal;
+}
+
 export function addDays(date: string, days: number) {
   return new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
 }

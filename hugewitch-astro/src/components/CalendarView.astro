@@ -188,9 +188,9 @@ const calendarRight = [
 
     // Tab lifecycle: abort in-flight requests when leaving this tab
     document.addEventListener('tab-changing', (event) => {
-      const { fromTab, toTab } = (event as CustomEvent).detail;
+      const { fromTab } = (event as CustomEvent).detail;
       if (fromTab === tabKey) {
-        console.log('[CalendarView] tab-changing away from calendar:', toTab);
+        // Outgoing tab: abort in-flight requests here.
       }
     });
 

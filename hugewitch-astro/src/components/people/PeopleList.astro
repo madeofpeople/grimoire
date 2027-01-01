@@ -1,0 +1,39 @@
+---
+// The people list fragment root: the refreshable container and the selection
+// form. Rendered by /fragments/people-list.
+import PeopleRow from './PeopleRow.astro';
+import type { PeopleFragmentPerson, PeopleListOptions } from '../../types/people';
+
+interface Props extends PeopleListOptions {
+  people: PeopleFragmentPerson[];
+}
+
+const { people, mode, selectedIds, selectedPersonId, idPrefix = 'people-list-htmx' } = Astro.props;
+const targetId = `${idPrefix}-${mode}`;
+const query = `mode=${mode}&id=${encodeURIComponent(idPrefix)}`;
+---
+
+<div
+  id={targetId}
+  class="people-list"
+  hx-get={`/fragments/people-list?${query}`}
+  hx-trigger="people:refresh from:body"
+  hx-swap="outerHTML"
+>
+  <form
+    hx-get={`/fragments/people-list?${query}`}
+    hx-trigger="change"
+    hx-target={`#${targetId}`}
+    hx-swap="outerHTML"
+  >
+    <input type="hidden" name="from" value="form" />
+    {people.map((person) => (
+      <PeopleRow
+        person={person}
+        mode={mode}
+        selectedIds={selectedIds}
+        selectedPersonId={selectedPersonId}
+      />
+    ))}
+  </form>
+</div>

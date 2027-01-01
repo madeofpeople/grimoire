@@ -8,7 +8,6 @@ const NOW = '2026-01-01T00:00:00Z';
 function makeInput(overrides: Partial<ResolverInput> = {}): ResolverInput {
   return {
     search: '',
-    session: {},
     profileDefaultPlaceId: null,
     people: null,
     resolvePlace: vi.fn().mockResolvedValue(null),
@@ -76,7 +75,6 @@ describe('resolveUrlState', () => {
       search: `?${URL_PARAM_TAB}=calendar&${URL_PARAM_DATE}=2026-12-07T19:30:00Z&${URL_PARAM_PLACE}=5128581&${URL_PARAM_PEOPLE}=`,
       resolvePlace: makeResolvePlace('5128581'),
       people,
-      session: { peoplePersonIds: ['pb_a'] },
     });
     const result = await resolveUrlState(input);
     expect(result.tab).toBe('calendar');
@@ -97,13 +95,12 @@ describe('resolveUrlState', () => {
   });
 
   // Case 5: Unknown tab
-  it('warns on unknown tab and falls back to session then chart', async () => {
+  it('warns on unknown tab and falls back to chart', async () => {
     const input = makeInput({
       search: `?${URL_PARAM_TAB}=unknown`,
-      session: { tab: 'calendar' },
     });
     const result = await resolveUrlState(input);
-    expect(result.tab).toBe('calendar');
+    expect(result.tab).toBe('chart');
     expect(result.warnings.some(w => w.parameter === 'tab')).toBe(true);
   });
 
@@ -127,13 +124,12 @@ describe('resolveUrlState', () => {
   });
 
   // Case 6: Invalid date
-  it('warns on invalid date and falls back to session date', async () => {
+  it('warns on invalid date and falls back to now', async () => {
     const input = makeInput({
       search: `?${URL_PARAM_DATE}=invalid`,
-      session: { instantUtc: '2025-06-15T12:00:00Z' },
     });
     const result = await resolveUrlState(input);
-    expect(result.instantUtc).toBe('2025-06-15T12:00:00Z');
+    expect(result.instantUtc).toBe(NOW);
     expect(result.warnings.some(w => w.parameter === 'date')).toBe(true);
   });
 
@@ -146,36 +142,33 @@ describe('resolveUrlState', () => {
     expect(result.warnings.some(w => w.parameter === 'date')).toBe(true);
   });
 
-  // Case 7: Missing date with session date
-  it('uses session date when URL date missing', async () => {
+  // Case 7: Missing date
+  it('uses now when URL date missing', async () => {
     const input = makeInput({
       search: '',
-      session: { instantUtc: '2025-06-15T12:00:00Z' },
     });
     const result = await resolveUrlState(input);
-    expect(result.instantUtc).toBe('2025-06-15T12:00:00Z');
+    expect(result.instantUtc).toBe(NOW);
   });
 
   // Case 8: Missing date without session date
   it('uses now when URL date missing and no session date', async () => {
     const input = makeInput({
       search: '',
-      session: {},
     });
     const result = await resolveUrlState(input);
     expect(result.instantUtc).toBe(NOW);
   });
 
   // Case 9: Unknown place
-  it('warns on unknown place and falls back to session → profile → fallback', async () => {
+  it('warns on unknown place and falls back to profile → fallback', async () => {
     const input = makeInput({
       search: `?${URL_PARAM_PLACE}=unknown_place`,
-      session: { placeId: '5128581' },
       profileDefaultPlaceId: '123456',
       resolvePlace: makeResolvePlace(null),
     });
     const result = await resolveUrlState(input);
-    expect(result.placeId).toBe('5128581'); // session place
+    expect(result.placeId).toBe('123456'); // profile default
     expect(result.warnings.some(w => w.parameter === 'place')).toBe(true);
   });
 
@@ -200,11 +193,10 @@ describe('resolveUrlState', () => {
     expect(result.warnings.some(w => w.parameter === 'place')).toBe(true);
   });
 
-  // Case 10: Missing place with session place
-  it('uses session place when URL place missing', async () => {
+  // Case 10: Missing place
+  it('uses fallback when URL place missing', async () => {
     const input = makeInput({
       search: '',
-      session: { placeId: '5128581' },
     });
     const result = await resolveUrlState(input);
     expect(result.placeId).toBe('5128581');
@@ -278,11 +270,10 @@ describe('resolveUrlState', () => {
   it('warns and falls back when the Chart person is unknown', async () => {
     const input = makeInput({
       search: `?${URL_PARAM_TAB}=chart&${URL_PARAM_PERSON}=unknown_id`,
-      session: { chartPersonId: 'pb_b' },
       people,
     });
     const result = await resolveUrlState(input);
-    expect(result.peopleChartPersonId).toBe('pb_b');
+    expect(result.peopleChartPersonId).toBe('pb_a');
     expect(result.warnings.some(w => w.parameter === 'person')).toBe(true);
   });
 
@@ -344,13 +335,11 @@ describe('resolveUrlState', () => {
   it('uses destination tab selection; observation unchanged', async () => {
     const input = makeInput({
       search: `?${URL_PARAM_TAB}=chart&${URL_PARAM_PERSON}=pb_a`,
-      session: { tab: 'calendar', peoplePersonIds: ['pb_b'] },
       people,
     });
     const result = await resolveUrlState(input);
     expect(result.tab).toBe('chart');
     expect(result.peopleChartPersonId).toBe('pb_a');
-    // The session people selection is not used for chart tab
   });
 
   // Case 26: Canonical UTC date output

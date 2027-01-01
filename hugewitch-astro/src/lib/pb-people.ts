@@ -1,7 +1,7 @@
 // PocketBase service for the people list. Mirrors the Person shape and adds
 // the PocketBase record id so updates/deletes can target the right record.
 // Requires the "people" collection to exist in PocketBase (see setup notes
-// below). Falls back to localStorage when the user isn't authenticated.
+// below). Returns an empty list when the user isn't authenticated.
 // PocketBase field names: Name, birth_date, birth_time, birth_city,
 // birth_city_id, birth_city_tz, birth_lat, birth_lon, color, user.
 

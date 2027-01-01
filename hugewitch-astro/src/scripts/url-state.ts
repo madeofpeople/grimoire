@@ -1,16 +1,4 @@
-// The URL is a projection of application state.
-//
-// This module is the only place in the app that writes history and the only
-// caller that turns state into a canonical URL. Nothing else may call
-// history.replaceState or read the app's query parameters.
-//
-// State flows one way: DOM event -> store mutation -> (persist, canonical URL
-// write). A canonical write only happens from complete state, never from a
-// best-effort read of a store that may not exist yet.
-
-import { getSession, setSession, removeSession } from '../lib/session-state';
-import { TAB_DOM_IDS, FALLBACK_PLACE_ID } from '../types/app-state';
-import { SESSION_KEY_TAB, SESSION_KEY_INSTANT_UTC, SESSION_KEY_PLACE_ID, SESSION_KEY_CHART_PERSON_ID, SESSION_KEY_PEOPLE_PERSON_IDS } from '../types/app-state';
+import { TAB_DOM_IDS, FALLBACK_PLACE_ID, AppLifecycle } from '../types/app-state';
 import { buildCanonicalUrl, resolveUrlState, defaultPeopleFilters, parsePeopleFilters, type CanonicalUrlInput, type PeopleFilterState, type ResolvedState } from '../lib/url-resolver';
 import { observationStore } from './observation-state';
 import { activeTab, registerTabState, subscribeToTab } from './tab-state';
@@ -19,10 +7,8 @@ import { notify } from './notifications';
 // Debounce flag for coalescing syncUrl calls
 let syncUrlScheduled = false;
 
-// Initialization barrier: while true, no URL write happens. The first
-// canonical write occurs only after PocketBase and Profile state settle and
-// the resolved state has been applied in full.
-let urlWriteSuppressed = true;
+// The application lifecycle.
+let lifecycle = AppLifecycle.BOOTSTRAPPING;
 
 /**
  * The only function in the app that touches history for application state.
@@ -32,7 +18,7 @@ export function syncUrl(): void {
   // window is not available on the server (SSR)
   if (typeof window === 'undefined') return;
   // Initialization barrier: no URL write until the resolved state is applied.
-  if (urlWriteSuppressed) return;
+  if (lifecycle !== AppLifecycle.READY) return;
   if (syncUrlScheduled) return;
   syncUrlScheduled = true;
 
@@ -48,6 +34,24 @@ export function syncUrl(): void {
       console.error('Unable to update URL:', error);
     }
   });
+}
+
+/**
+ * Write a view-local query parameter (the transits window, orb, filters and
+ * open accordions). These are view state rather than canonical app state, so
+ * they are written directly instead of through buildCanonicalUrl. The write
+ * still lives here so the single-writer invariant holds.
+ */
+export function setViewParam(name: string, value: string | null): void {
+  // window is not available on the server (SSR)
+  if (typeof window === 'undefined') return;
+  const url = new URL(window.location.href);
+  if (value === null) {
+    url.searchParams.delete(name);
+  } else {
+    url.searchParams.set(name, value);
+  }
+  window.history.replaceState(history.state, '', url.toString());
 }
 
 /**
@@ -67,7 +71,7 @@ function currentPeopleFilters(): PeopleFilterState {
 function currentCanonicalState(): CanonicalUrlInput {
   const obs = observationStore();
   const urlParams = new URLSearchParams(window.location.search);
-
+  
   // Get chart person ID from URL param ?person=pb_id
   const chartPersonId = urlParams.get('person') ?? null;
 
@@ -130,7 +134,6 @@ export async function initUrlState(): Promise<ResolvedState> {
   const { resolvePlaceForResolver } = await import('../lib/observation-place');
   const resolved = await resolveUrlState({
     search: capturedSearch,
-    session: readSessionState(),
     profileDefaultPlaceId,
     people: peopleResult.status === 'ok' ? peopleResult.people : null,
     resolvePlace: resolvePlaceForResolver,
@@ -153,14 +156,11 @@ export async function initUrlState(): Promise<ResolvedState> {
   // 8. Start consumers (Chart requests, People calendar)
   startConsumers();
 
-  // 9. Persist resolved state to session, then write the URL once
-  writeSessionState(resolved);
+  // 9. Release the barrier: from here on, state changes write the URL again.
+  lifecycle = AppLifecycle.READY;
 
-  // Release the barrier: from here on, state changes write the URL again.
-  urlWriteSuppressed = false;
-
-  // 10. The first canonical write uses the resolved state, not a re-read of
-  // the stores. The stores may not exist yet (the chart person store is
+  // 10. The first canonical write uses the resolved state, not a re-read
+  // of the stores. The stores may not exist yet (the chart person store is
   // registered later), and reading them here would drop the person from the
   // URL on the first write.
   writeCanonicalUrl({
@@ -188,30 +188,6 @@ function writeCanonicalUrl(state: CanonicalUrlInput): void {
   } catch (error) {
     console.error('Unable to update URL:', error);
   }
-}
-
-/**
- * Reads session state for the resolver.
- */
-function readSessionState() {
-  let peoplePersonIds: string[] | null = null;
-  const rawPeopleIds = getSession(SESSION_KEY_PEOPLE_PERSON_IDS);
-  if (rawPeopleIds) {
-    try {
-      const parsed = JSON.parse(rawPeopleIds);
-      peoplePersonIds = Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : null;
-    } catch {
-      peoplePersonIds = null;
-    }
-  }
-
-  return {
-    tab: getSession(SESSION_KEY_TAB),
-    instantUtc: getSession(SESSION_KEY_INSTANT_UTC),
-    placeId: getSession(SESSION_KEY_PLACE_ID),
-    chartPersonId: getSession(SESSION_KEY_CHART_PERSON_ID),
-    peoplePersonIds,
-  };
 }
 
 /**
@@ -264,22 +240,6 @@ async function applyResolvedState(resolved: ResolvedState): Promise<void> {
 }
 
 /**
- * Write resolved state to session storage.
- */
-function writeSessionState(resolved: ResolvedState): void {
-  setSession(SESSION_KEY_TAB, resolved.tab);
-  setSession(SESSION_KEY_INSTANT_UTC, resolved.instantUtc);
-  setSession(SESSION_KEY_PLACE_ID, resolved.placeId);
-  if (resolved.peopleChartPersonId) {
-    setSession(SESSION_KEY_CHART_PERSON_ID, resolved.peopleChartPersonId);
-  } else {
-    // Empty Chart selection: drop the stored id so it is not restored later
-    removeSession(SESSION_KEY_CHART_PERSON_ID);
-  }
-  setSession(SESSION_KEY_PEOPLE_PERSON_IDS, JSON.stringify(resolved.peoplePersonIds));
-}
-
-/**
  * Set up triggers for future changes.
  */
 function setupTriggers(): void {
@@ -309,9 +269,6 @@ function startConsumers(): void {
   const tab = activeTab();
   if (tab === 'calendar') {
     document.dispatchEvent(new CustomEvent('people:init', { detail: { tabId: tab } }));
-  }
-  if (tab === 'transits') {
-    document.dispatchEvent(new CustomEvent('transits:init', { detail: { tabId: tab } }));
   }
   // Chart will start via URL param observation
 }

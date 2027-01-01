@@ -2,18 +2,16 @@ import type { APIRoute } from 'astro';
 import { requireUser } from '../../../lib/pb-server';
 import { cityLabel, resolveCity, type CityMatch } from '../../../lib/cities';
 import { parsePeopleCsv } from '../../../lib/people-csv';
-import { renderPeopleCsvEditor } from '../../../lib/people-fragment';
-import { loadPeople, peopleCsvText } from '../../../lib/people-api';
 
 // POST /api/people/import - apply the settings CSV text field.
 //
 // Upsert by name: an existing name updates the birth fields, a new name creates
 // a person. Nothing is ever deleted. Lines that cannot be parsed or whose place
-// does not resolve are reported and handed back in the textarea, so the user
-// can fix them and resubmit.
+// does not resolve are reported in the notification; the textarea keeps the
+// user's input so they can fix the failed lines and resubmit.
 //
-// The response is the CSV editor fragment (canonical export + failed lines) and
-// fires `people:refresh` after the swap so the bulk table and calendars reload.
+// The response is 204 and fires `people:refresh` (the bulk table and calendars
+// reload) plus a `notify` toast with the summary.
 
 const DEFAULT_COLOR = '#ff14af';
 const MAX_REPORTED_ISSUES = 4;
@@ -68,7 +66,6 @@ export const POST: APIRoute = async ({ request }) => {
 
   const parsed = parsePeopleCsv(text);
   const issues = parsed.errors.map((error) => `Line ${error.line}: ${error.error}`);
-  const failed = parsed.errors.map((error) => error.raw);
 
   let created = 0;
   let updated = 0;
@@ -90,7 +87,6 @@ export const POST: APIRoute = async ({ request }) => {
 
       if (!match) {
         issues.push(`Line ${row.line}: no city found for "${row.place}".`);
-        failed.push(row.raw);
         continue;
       }
 
@@ -127,14 +123,10 @@ export const POST: APIRoute = async ({ request }) => {
       }
     }
 
-    const people = await loadPeople(pb, user.id);
-    const canonical = await peopleCsvText(people);
-    const editorText = [canonical, ...failed].filter(Boolean).join('\n');
-
-    return new Response(renderPeopleCsvEditor(editorText), {
+    return new Response(null, {
+      status: 204,
       headers: {
-        'Content-Type': 'text/html; charset=utf-8',
-        'HX-Trigger-After-Swap': asciiJson({
+        'HX-Trigger': asciiJson({
           'people:refresh': true,
           notify: {
             type: issues.length ? 'warning' : 'success',

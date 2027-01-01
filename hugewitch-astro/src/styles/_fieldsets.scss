@@ -47,8 +47,7 @@ fieldset:has(> .fieldset-header) {
   margin: 0 0 1.25rem 0;
 }
 
-.fieldset-header .actions button,
-.fieldset-bulk button {
+.fieldset-header .actions button {
   padding: 0;
   border: 0;
   background: var(--color-transparent);
@@ -62,31 +61,3 @@ fieldset:has(> .fieldset-header) {
   text-decoration: none;
 }
 
-.orb-threshold {
-  margin-top: 1.25rem;
-
-  label {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    font-size: var(--font-size-sm);
-    color: var(--color-link);
-
-    span:first-child {
-      // min-width: 100px;
-      font-weight: 500;
-      color: var(--color-text);
-    }
-
-    input[type="range"] {
-      flex: 1;
-      accent-color: var(--color-primary);
-    }
-
-    output {
-      min-width: 36px;
-      text-align: right;
-      font-variant-numeric: tabular-nums;
-    }
-  }
-}

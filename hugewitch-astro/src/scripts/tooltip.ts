@@ -133,24 +133,20 @@ export function createTooltipOptions(timeZone: string) {
   return {
     eventClick(info: EventInfo) {
       info.jsEvent?.preventDefault();
-      console.log("Click");
       window.clearTimeout(hoverTimer);
       open(info);
       recentlyOpened = Date.now(); // prevent immediate close on mousedown
     },
     eventMouseEnter(info: EventInfo) {
       if (!canHover) return;
-      console.log("MouseEnter");
       window.clearTimeout(hoverTimer);
       hoverTimer = window.setTimeout(() => open(info), HOVER_DELAY_MS);
     },
     eventMouseLeave() {
       window.clearTimeout(hoverTimer);
-      console.log("MouseLEave");
       // Don't close tooltip if it was opened via click (user clicked a calendar entry)
       // Tooltip should stay open after click until user clicks outside or selects another entry
       if (recentlyOpened) {
-        console.log("»» Keep Tooltip (was clicked open)");
         return;
       }
       // Only close if tooltip was opened via hover (not click)

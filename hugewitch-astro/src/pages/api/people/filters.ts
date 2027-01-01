@@ -1,7 +1,6 @@
 import type { APIRoute } from 'astro';
 import { requireUser } from '../../../lib/pb-server';
-import { renderPeopleListFragment } from '../../../lib/people-fragment';
-import { loadPeople, parseSelection, currentPageUrl } from '../../../lib/people-api';
+import { currentPageUrl } from '../../../lib/htmx';
 import {
   serializePeopleFilters,
   togglePeopleFilter,
@@ -11,8 +10,9 @@ import {
 //
 // A filter checkbox changed. The filter state lives in the URL
 // (?people_filters=group:name,...); this endpoint toggles the filter in the
-// current URL, pushes it via HX-Push-Url, and re-renders the people list
-// fragment so HTMX can swap it.
+// current URL and pushes it via HX-Push-Url. The response has no body and
+// HX-Reswap: none, so HTMX updates history and fires htmx:pushedIntoHistory
+// (the calendar refreshes on that) without swapping anything.
 //
 // Form fields:
 //   filter  - the filter token, e.g. "natal:Sun", "aspect:trine",
@@ -22,7 +22,6 @@ import {
 export const POST: APIRoute = async ({ request }) => {
   const auth = requireUser(request);
   if (!auth.ok) return auth.response;
-  const { pb, user } = auth;
 
   try {
     const form = await request.formData();
@@ -36,12 +35,10 @@ export const POST: APIRoute = async ({ request }) => {
     current.searchParams.set('people_filters', serializePeopleFilters(next));
     const pushUrl = current.pathname + current.search;
 
-    const people = await loadPeople(pb, user.id);
-    const selected = parseSelection([current.searchParams.get('people') ?? '']);
-
-    return new Response(renderPeopleListFragment(people, { mode: 'checkbox', selectedIds: selected }), {
+    return new Response(null, {
+      status: 200,
       headers: {
-        'Content-Type': 'text/html; charset=utf-8',
+        'HX-Reswap': 'none',
         'HX-Push-Url': pushUrl,
       },
     });

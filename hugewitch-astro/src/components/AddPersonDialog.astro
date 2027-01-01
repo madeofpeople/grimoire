@@ -59,7 +59,11 @@
     personDialog.showModal();
   }
 
-  document.querySelectorAll('.people-add').forEach((button) => button.addEventListener('click', () => openPersonDialog()));
+  // Delegated so a `.people-add` button swapped in later by HTMX still opens
+  // the dialog.
+  document.body.addEventListener('click', (event) => {
+    if ((event.target as HTMLElement | null)?.closest('.people-add')) openPersonDialog();
+  });
   document.body.addEventListener('open-person-editor', (event) => {
     openPersonDialog((event as CustomEvent<{ id: string; name: string; birth_date: string; birth_time: string; birth_city: string; birth_city_id: string; color?: string }>).detail);
   });

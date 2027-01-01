@@ -89,6 +89,7 @@ const isLoadingPeople = Astro.props.isLoadingPeople ?? false;
     signOf,
   } from '../../utils/astrology';
   import { toTransitAspects, type TransitHit } from '../../scripts/astrochart-wheel';
+  import { isSameBody } from '../../lib/transits';
   // Register dile-switch web component
   import '@dile/ui/components/switch/switch.js';
   // Register Alpine.data controllers
@@ -165,6 +166,19 @@ const isLoadingPeople = Astro.props.isLoadingPeople ?? false;
     asc_lon?: number;
   };
 
+  interface AstrochartInstance {
+    paper: { root: SVGElement };
+    radix(data: unknown): {
+      addPointsOfInterest(points: Record<string, number[]>): void;
+      transit(data: unknown): { aspects(aspects: unknown): void };
+      aspects(aspects: unknown): void;
+    };
+  }
+
+  interface AstrochartGlobal {
+    Chart: new (id: string, width: number, height: number, config: Record<string, unknown>) => AstrochartInstance;
+  }
+
   function fillRows(tbodyId: string, rows: string[][]) {
     const tbody = document.getElementById(tbodyId);
     if (tbody) {
@@ -220,7 +234,6 @@ const isLoadingPeople = Astro.props.isLoadingPeople ?? false;
 
   /* ──► BiwheelChart.astro ── requestChartDay ────────────────────────────────── */
   async function requestChartDay() {
-    console.log('[BiwheelChart] requestChartDay', { hasChart: !!chartDayChart.value });
     if (!chartDayChart.value) return;
     try {
       const biwheelStore = Alpine.store('biwheelChart') as { chartMode: 'transit' | 'natal' };
@@ -248,8 +261,8 @@ const isLoadingPeople = Astro.props.isLoadingPeople ?? false;
     return { planets, cusps };
   }
 
-  function buildAspects(chart: any) {
-    return chart.aspects.map((a: any) => ({
+  function buildAspects(chart: NatalChart) {
+    return (chart.aspects ?? []).map((a) => ({
       point: { name: a.p1, position: chart.planets[a.p1].lon },
       toPoint: { name: a.p2, position: chart.planets[a.p2].lon },
       aspect: {
@@ -316,6 +329,7 @@ const isLoadingPeople = Astro.props.isLoadingPeople ?? false;
 
   /* ──► BiwheelChart.astro ── chart tooltips (hover + click to copy) ────────── */
   let tooltipTimer: number;
+  let orbObserver: MutationObserver | null = null;
   let copiedTimer: number;
   let copiedUntil = 0;
   const tooltip = document.createElement('div');
@@ -478,7 +492,7 @@ const isLoadingPeople = Astro.props.isLoadingPeople ?? false;
   }
 
   /* ──► BiwheelChart.astro ── client-side biwheel cache ───────────────────── */
-  const chartCache = new Map();
+  const chartCache = new Map<string, { data: { chart: NatalChart }; expiry: number }>();
   const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
 
   /* ──► BiwheelChart.astro ── renderBiwheel (astrochart + Starluck) ───────────── */
@@ -506,10 +520,10 @@ const isLoadingPeople = Astro.props.isLoadingPeople ?? false;
 
     // Compute cache key and check cache
     const key = `${instantUtc}:${place.id}`;
-    let outer;
-    let chartData: any = null;
-    if (chartCache.has(key) && chartCache.get(key).expiry > Date.now()) {
-      chartData = chartCache.get(key).data;
+    let chartData: { chart: NatalChart } | null = null;
+    const cached = chartCache.get(key);
+    if (cached && cached.expiry > Date.now()) {
+      chartData = cached.data;
     } else {
       // Build outer request from observation place.
       // The browser never calls Starluck directly: the Starluck base URL is a
@@ -522,13 +536,13 @@ const isLoadingPeople = Astro.props.isLoadingPeople ?? false;
         credentials: 'include',
       });
       if (!outerResp.ok) throw new Error(`Outer chart failed (HTTP ${outerResp.status}).`);
-      outer = await outerResp.json();
-      chartCache.set(key, { data: outer, expiry: Date.now() + CACHE_TTL_MS });
-      chartData = outer;
+      chartData = await outerResp.json();
+      chartCache.set(key, { data: chartData!, expiry: Date.now() + CACHE_TTL_MS });
     }
 
     // outer is the chart object (extracted from full API response)
-    outer = chartData?.chart;
+    const outer = chartData?.chart;
+    if (!outer) throw new Error('Outer chart not available.');
 
     // Fetch transit hits from Starluck forecast for both biwheel lines and day panel.
     // This replaces the old way where astrochart computed aspects internally (commit f0d84b4)
@@ -542,7 +556,7 @@ const isLoadingPeople = Astro.props.isLoadingPeople ?? false;
 
     container.innerHTML = '';
 
-    const astrochart = (window as unknown as { astrochart?: { Chart: any } }).astrochart;
+    const astrochart = (window as unknown as { astrochart?: AstrochartGlobal }).astrochart;
     if (!astrochart?.Chart) {
       container.innerHTML = '<div style="padding:2rem;color:#c00;text-align:center;">Astrochart library not loaded. Check the vendor script.</div>';
       return;
@@ -689,6 +703,9 @@ const isLoadingPeople = Astro.props.isLoadingPeople ?? false;
       }
     }
 
+    // Same-body aspects (Sun trine Sun) are calendar markers, not transits.
+    hits = hits.filter((hit) => !isSameBody(hit));
+
     function renderTransits(): void {
       // Get orb threshold from Alpine component on dayPanel
       const orbThreshold = (panel as unknown as { __x?: { $data?: { orbThreshold?: number } } }).__x?.$data?.orbThreshold ?? 3;
@@ -720,12 +737,11 @@ const isLoadingPeople = Astro.props.isLoadingPeople ?? false;
     // We use a MutationObserver on the orbThreshold display span to detect changes
     const orbDisplay = dayPanel.querySelector('[x-text]');
     if (orbDisplay) {
-      const observer = new MutationObserver(() => {
+      orbObserver?.disconnect();
+      orbObserver = new MutationObserver(() => {
         renderTransits();
       });
-      observer.observe(orbDisplay, { characterData: true, childList: true, subtree: true });
-      // Store observer for cleanup if needed
-      (dayPanel as any)._orbObserver = observer;
+      orbObserver.observe(orbDisplay, { characterData: true, childList: true, subtree: true });
     }
   }
 
@@ -741,7 +757,6 @@ const isLoadingPeople = Astro.props.isLoadingPeople ?? false;
   // the biwheel renders once the natal chart JSON is available, regardless of
   // whether init ran before the fetch completed.
   document.addEventListener('chart:person-loaded', () => {
-    console.log('[BiwheelChart] chart:person-loaded → requesting render');
     requestChartDay();
   });
 
@@ -793,9 +808,9 @@ const isLoadingPeople = Astro.props.isLoadingPeople ?? false;
   });
 
   /* ──► BiwheelChart.astro ── wheel listener (time scrubbing) ───────────────── */
-  const debounce = (fn: Function, wait: number) => {
+  const debounce = <A extends unknown[]>(fn: (...args: A) => void, wait: number) => {
     let t: number;
-    return (...args: any[]) => {
+    return (...args: A) => {
       clearTimeout(t);
       t = window.setTimeout(() => fn(...args), wait);
     };

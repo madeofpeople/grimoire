@@ -1,0 +1,48 @@
+---
+// Bulk-editor table rows. Each row is an Alpine `bulkRow` scope that commits
+// edits through the people API. Rendered by /fragments/people-table.
+import type { PeopleFragmentPerson } from '../../types/people';
+
+interface Props {
+  people: PeopleFragmentPerson[];
+}
+
+const { people } = Astro.props;
+---
+
+{people.map((person) => {
+  const color = person.color ?? '#ff14af';
+  const datetime = `${person.birth_date ?? ''}T${person.birth_time ?? ''}`;
+  const rowData = JSON.stringify({
+    id: person.id,
+    name: person.name,
+    birth_date: person.birth_date ?? '',
+    birth_time: person.birth_time ?? '',
+    birth_city: person.birth_city ?? '',
+    birth_city_id: person.birth_city_id ?? '',
+    birth_city_label: person.birth_city_label ?? '',
+    color,
+  });
+  return (
+    <tr x-data={`bulkRow(${rowData})`}>
+      <td>
+        <input type="text" x-model="draft.name" @change="commit()" aria-label={`Name for ${person.name}`} />
+        <p class="error" x-text="error"></p>
+      </td>
+      <td>
+        <input type="datetime-local" x-ref="datetime" value={datetime} @change="setDateTime($event.target.value)" aria-label={`Birth date and time for ${person.name}`} />
+      </td>
+      <td>
+        <select x-ref="city" aria-label={`Location for ${person.name}`}></select>
+      </td>
+      <td>
+        <dile-color-picker class="people-color-picker" value={color} @overlay-closed="setColor($event.target.value)"></dile-color-picker>
+      </td>
+      <td>
+        <button type="button" class="icon-button people-remove" aria-label={`Remove ${person.name}`} hx-delete={`/api/people/${person.id}`} hx-confirm={`Remove ${person.name}?`}>
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
+        </button>
+      </td>
+    </tr>
+  );
+})}

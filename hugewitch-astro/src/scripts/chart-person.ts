@@ -7,11 +7,8 @@
 // selection, and the server owns the chart cache on the person record.
 
 import Alpine from 'alpinejs';
-import { getSession, setSession } from '../lib/session-state';
 import type { Person } from '../lib/people';
-import { SESSION_KEY_CHART_PERSON_ID } from '../types/app-state';
 
-const STORAGE_KEY = SESSION_KEY_CHART_PERSON_ID;
 const chartLoader = document.querySelector<HTMLElement>('[data-chart-loader]');
 
 // A chart cached on the person record returns in a few milliseconds. Showing
@@ -37,25 +34,10 @@ function setChartLoading(loading: boolean): void {
 
 /**
  * Get the chart person ID from URL param ?person=pb_id
- * Falls back to session storage.
  */
 function getChartPersonIdFromUrl(): string | null {
   const urlParams = new URLSearchParams(window?.location?.search);
-  const urlPersonId = urlParams.get('person');
-  if (urlPersonId) return urlPersonId;
-
-  return getSession(STORAGE_KEY) ?? null;
-}
-
-/**
- * Initialize chart person from URL param on page load.
- */
-export function initChartPersonFromUrl(): string | null {
-  const personId = getChartPersonIdFromUrl();
-  if (personId && typeof window !== 'undefined') {
-    setSession(STORAGE_KEY, personId);
-  }
-  return personId;
+  return urlParams.get('person');
 }
 
 let currentPersonId: string | null = null;
@@ -117,7 +99,7 @@ export function registerChartPerson(
   onChartCallback = onChart;
   onErrorCallback = onError;
 
-  const personId = resolvedPersonId ?? initChartPersonFromUrl();
+  const personId = resolvedPersonId ?? getChartPersonIdFromUrl();
   if (personId) {
     void loadChart(personId);
   }

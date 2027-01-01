@@ -77,16 +77,19 @@ const tabs = CANONICAL_TABS.map((canonicalId) => ({
 
 <script>
   import { restoreSession } from '../lib/pb';
-  import { setSession } from '../lib/session-state';
-  import { SESSION_KEY_TAB } from '../types/app-state';
-  import 'htmx.org';
+  import htmx from 'htmx.org';
   import Alpine from 'alpinejs';
+
+  // The page DOM (calendar, transits list, people lists) is larger than the
+  // sessionStorage quota, so htmx's history snapshot cache fails with
+  // htmx:historyCacheError on every URL push. The app re-fetches fragments
+  // from the server on popstate, so snapshots are not needed.
+  htmx.config.historyCacheSize = 0;
   import 'fullcalendar/skeleton.css';
   import 'fullcalendar/themes/monarch/theme.css';
   import 'fullcalendar/themes/monarch/palettes/purple.css';
   import 'tom-select/dist/css/tom-select.css';
   import { registerFilterStores } from '../scripts/filter-stores';
-  import { restoreSelections } from '../scripts/selection-persistence';
   import { initUrlState } from '../scripts/url-state';
   import { registerNotifications } from '../scripts/notifications';
   import { registerChartPerson } from '../scripts/chart-person';
@@ -99,7 +102,6 @@ const message = document.querySelector<HTMLElement>('#form-message')!;
   registerObservationStore();
   registerFilterStores();
   registerNotifications();
-  restoreSelections();
 
   /* ──► Restore the PocketBase session before anything reads it ─────────── */
   /* The auth cookie holds a slim token; the user record only arrives after  */
@@ -135,17 +137,7 @@ const message = document.querySelector<HTMLElement>('#form-message')!;
   });
 
   /* ──► tab-changed listener ────────────────────────────────────────────── */
-  document.addEventListener('tab-changing', (event) => {
-    const { fromTab, toTab } = (event as CustomEvent).detail;
-    console.log('[index] tab-changing:', fromTab, '→', toTab);
+  document.addEventListener('tab-changing', () => {
     // Outgoing tabs abort in-flight requests here
-  });
-
-  document.addEventListener('tab-changed', (event) => {
-    const { tabId } = (event as CustomEvent).detail;
-    console.log('[index] tab-changed:', tabId);
-
-    // Save tab to session (using direct session key, not double-namespaced)
-    setSession(SESSION_KEY_TAB, tabId);
   });
 </script>

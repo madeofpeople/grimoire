@@ -27,6 +27,12 @@ export interface ObservationPlace {
   timezone: string;    // IANA, e.g. 'America/New_York'
 }
 
+// The application lifecycle.
+export enum AppLifecycle {
+  BOOTSTRAPPING = 'BOOTSTRAPPING',
+  READY = 'READY',
+}
+
 // One shared observation, stored and compared in UTC.
 export interface Observation {
   instantUtc: string;            // ISO instant, e.g. '2026-12-07T19:30:00Z'
@@ -40,29 +46,18 @@ export interface PersonId {
 
 export interface ChartSelection { personId: string | null; }
 export interface PeopleSelection { personIds: string[]; }  // canonical order = PocketBase order
-
 export interface SelectionState {
   chart: ChartSelection;
   people: PeopleSelection;
 }
 
 // DOM id mapping (canonical tab -> DOM button id)
-// The tab bar derives the panel id by stripping a trailing '-tab', so the
-// button id must be the canonical tab id plus '-tab'.
 export const TAB_DOM_IDS: Record<CanonicalTab, string> = {
   chart: 'chart-tab',
   calendar: 'calendar-tab',
   transits: 'transits-tab',
   settings: 'settings-tab',
 };
-
-// Session key constants (names passed to getSession/setSession; sessionKey() adds the user namespace)
-export const SESSION_KEY_TAB = 'tab';
-export const SESSION_KEY_INSTANT_UTC = 'observation.instantUtc';
-export const SESSION_KEY_PLACE_ID = 'observation.placeId';
-export const SESSION_KEY_CHART_PERSON_ID = 'selection.chartPersonId';
-export const SESSION_KEY_PEOPLE_PERSON_IDS = 'selection.peoplePersonIds';
-export const SESSION_KEY_SELECTIONS = 'selections';
 
 // Fallback place - hardcoded GeoNames ID for New York City
 export const FALLBACK_PLACE_ID = '5128581';

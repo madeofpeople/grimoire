@@ -54,16 +54,25 @@ const legendId = `legend-${store}-${group}-${(legend || '').toLowerCase().replac
         />
       )}
       {dots && <span class="transit-filters-dot" style={`background-color: var(--color-aspect-${name});`} aria-hidden="true"></span>}
-      <span class="aspect-name" style="flex: 0 0 auto; text-align: left; white-space: nowrap;">{name}</span>
-      <span class="aspect-symbol" style={`--symbol-color: var(--color-aspect-${name}); margin-left: auto; font-size: 1em; flex-shrink: 0;`}>{(group === 'natal' ? natalSymbols : aspectSymbols)[name]}<span class="sr-only">{name}</span></span>
+      <span class="aspect-name">{name}</span>
+      <span class="aspect-symbol" style={`--symbol-color: var(--color-aspect-${name});`}>{(group === 'natal' ? natalSymbols : aspectSymbols)[name]}<span class="sr-only">{name}</span></span>
     </label>
   ))}
 </fieldset>
 
 <style>
+  label .aspect-name {
+    flex: 0 0 auto;
+    text-align: left;
+    white-space: nowrap;
+  }
+
   label .aspect-symbol {
     display: inline-block;
     width: 2rem;
+    margin-left: auto;
+    flex-shrink: 0;
+    font-size: 1em;
     text-align: center;
     color: inherit;
     transition: color 120ms ease;

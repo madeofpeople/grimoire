@@ -1,15 +1,12 @@
 FROM python:3.11-slim
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends build-essential gcc g++ git && rm -rf /var/lib/apt/lists/*
-# Clone Starluck source (patched with forecast fix) from GitHub
-RUN git clone https://github.com/madeofpeople/starluck-epoch .
+# Starluck fork pinned to a commit that includes the forecast ephemeris-path fix.
+ARG STARLUCK_REF=96829b12e6e81ed03375f7b5596603e78fb06b95
+RUN git clone https://github.com/madeofpeople/starluck-epoch . \
+ && git checkout ${STARLUCK_REF}
 RUN mkdir -p /app/ephe
 RUN pip install --no-cache-dir -r requirements.txt
-
-# Swiss Ephemeris keeps the ephemeris path per thread, and FastAPI runs sync
-# endpoints in a threadpool. Without this, a forecast handled by a thread that
-# has not run a natal chart fails on Chiron with "seas_18.se1 not found".
-RUN python -c 'from pathlib import Path; p=Path("/app/app/services/forecast_service.py"); s=p.read_text(); n="    def generate_forecast(self, request: ForecastRequest) -> ForecastResponse:\n"; assert n in s, "generate_forecast signature not found"; p.write_text(s.replace(n, n + "        from app.core.config import settings\n        from app.services.astrology_core import swe, HAVE_SWE\n        if HAVE_SWE and settings.swe_path:\n            swe.set_ephe_path(settings.swe_path)\n", 1))'
 ENV STARLUCK_SWE_PATH=/app/ephe
 EXPOSE 8000
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

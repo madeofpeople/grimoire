@@ -52,6 +52,13 @@
   position: relative;
 }
 
+// The calendar loader is absolutely positioned, so the wrap must be its
+// containing block. Without this it resolves against the page and the
+// overlay escapes the calendar.
+.people-calendar-wrap {
+  position: relative;
+}
+
 .transits-list {
   position: relative;
   display: flex;
@@ -61,7 +68,6 @@
 
 .transit-detail {
     margin-bottom: 1rem;
-  border: 1px solid var(--color-border);
   border-radius: 3px;
   background: var(--color-surface);
 
@@ -111,7 +117,7 @@
   display: flex;
   flex-direction: column;
   gap: 1.5rem;
-  padding: 2rem;
+  padding: 0;
 }
 
 .transit-table {
@@ -121,18 +127,18 @@
 
   th,
   td {
-    padding: 4px 8px;
+    padding: 0.5rem 1rem;
     text-align: left;
-    border-bottom: 1px solid var(--color-border);
   }
 
   thead th {
     color: var(--color-section-text);
+    border-bottom: 1px solid var(--color-border);
     font-weight: 600;
   }
 
   .transit-aspect-row th {
-    padding-top: 14px;
+    padding: 2rem 1rem 0 1rem;
     color: var(--color-section-text);
     font-weight: 600;
     border-bottom: none;
@@ -143,7 +149,7 @@
 
     // Subtle zebra striping, per group.
     &.transit-row-alt {
-      background: rgba(255, 255, 255, 0.03);
+      background: rgba(255, 255, 255, 0.05);
     }
 
     &:hover {
@@ -176,40 +182,8 @@
   }
 }
 
-// "Look further" sits at the end of each accordion. While it extends, a
-// throbber covers that accordion's inner area only, not the whole list.
-.transit-detail {
-  position: relative;
-
-  .transit-detail-loader {
-    position: absolute;
-    inset: 0;
-    z-index: 5;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background-color: rgba(0, 0, 0, 0.85);
-    opacity: 0;
-    visibility: hidden;
-    transition: opacity 200ms ease, visibility 0s linear 200ms;
-
-    &::after {
-      display: block;
-      content: "🌑";
-      font-size: 32px;
-      line-height: 1;
-      color: var(--color-primary);
-      animation: calendar-loader-spin 1.2s steps(16, end) infinite;
-    }
-  }
-
-  &.is-loading .transit-detail-loader {
-    opacity: 1;
-    visibility: visible;
-    transition: opacity 200ms ease, visibility 0s linear 0s;
-  }
-}
-
+// "Look further" sits at the end of each accordion. The list-wide loader
+// covers the whole column while the window extends.
 .transit-look-further {
   display: flex;
   align-items: center;
@@ -272,23 +246,22 @@
 // smoothly once the request settles. `visibility` keeps it out of the way
 // (and out of the tab order) once it is transparent.
 .calendar-loader,
-  .chart-loader,
-  .transit-loader {
+.transit-loader {
   position: absolute;
   inset: 0;
   z-index: 5;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: flex-start;
+  justify-content: center;
   gap: 12px;
-  padding-top: 16rem;
   background-color: rgba(0, 0, 0, 0.95);
   opacity: 0;
   visibility: hidden;
   transition: opacity 200ms ease, visibility 0s linear 200ms;
 
-  &.is-loading {
+  &.is-loading,
+  &.htmx-request {
     opacity: 1;
     visibility: visible;
     transition: opacity 200ms ease, visibility 0s linear 0s;
@@ -296,6 +269,12 @@
 
   .calendar-loader-spinner,
   .transit-loader-spinner {
+    // Center in the overlay when it fits on screen. When the overlay is
+    // taller than the viewport, the sticky insets pin the spinner to the
+    // middle of the viewport instead of letting it scroll out of sight.
+    position: sticky;
+    top: calc(50vh - 0.5em);
+    bottom: calc(50vh - 0.5em);
     font-size: 24px;
     line-height: 1;
     color: var(--color-primary);
@@ -332,8 +311,7 @@
 @media (prefers-reduced-motion: reduce) {
   .calendar-loader .calendar-loader-spinner::after,
   .chart-loader .chart-loader-spinner::after,
-  .transit-loader .transit-loader-spinner::after,
-  .transit-detail-loader::after {
+  .transit-loader .transit-loader-spinner::after {
     animation: none;
   }
 
@@ -381,6 +359,21 @@
   background: var(--color-surface-dim);
   border-radius: 4px;
   animation: skeleton-fade 1.5s ease-in-out infinite;
+
+  &:nth-child(1) {
+    width: 100%;
+    margin: 16px 0;
+  }
+
+  &:nth-child(2) {
+    width: 80%;
+    margin: 8px 0;
+  }
+
+  &:nth-child(3) {
+    width: 60%;
+    margin: 8px 0;
+  }
 }
 
 @keyframes skeleton-fade {
@@ -423,7 +416,7 @@
   .transit-tooltip-action {
     margin-top: 12px;
     padding: 4px 10px;
-    border: 1px solid var(--color-border);
+    border: 1px solid var(--color-accent);
     border-radius: 3px;
     background: transparent;
     color: var(--color-text);
@@ -437,16 +430,6 @@
   }
 }
 
-.people-layout {
-  .people-option {
-    align-items: flex-start;
-
-    .transit-filters-dot {
-      margin-top: 6px;
-    }
-  }
-}
-
 .icon-button {
   display: inline-flex;
   align-items: center;
@@ -455,6 +438,45 @@
   background: var(--color-transparent);
   color: var(--color-link);
   cursor: pointer;
+}
+
+// The orb threshold slider in the chart's day panel.
+.orb-threshold-control {
+  margin-bottom: 1rem;
+
+  label {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: var(--font-size-description);
+  }
+
+  input[type='range'] {
+    flex: 1;
+    accent-color: var(--color-primary);
+  }
+}
+
+.orb-threshold-label {
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: .05em;
+  font-size: var(--font-size-sm);
+}
+
+.orb-threshold-value {
+  min-width: 2.5rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+// The color picker swatch in the people list and the bulk editor.
+.people-color-picker {
+  --dile-color-picker-swatch-size: 10px;
+  --dile-color-picker-swatch-border-radius: 50%;
+  --dile-color-picker-swatch-border-width: 0;
+  --dile-color-picker-swatch-border-color: transparent;
+  margin-bottom: 0;
 }
 
 .people-row {

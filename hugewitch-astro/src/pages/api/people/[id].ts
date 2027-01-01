@@ -1,17 +1,17 @@
 import type { APIRoute } from 'astro';
 import { requireUser } from '../../../lib/pb-server';
-import { loadPeople, fragmentResponse } from '../../../lib/people-api';
+import { refreshResponse } from '../../../lib/people-api';
 
 // PATCH /api/people/:id - update a person (color picker, edit dialog).
-// DELETE /api/people/:id - remove a person and return the updated fragment.
+// DELETE /api/people/:id - remove a person.
 //
-// Both accept `mode=checkbox|radio` (list fragment) or `view=table` (bulk
-// table rows) to choose the response shape.
+// Both return 204 and fire `people:refresh`; the lists re-fetch their
+// fragments from /fragments/people-list and /fragments/people-table.
 
-export const PATCH: APIRoute = async ({ request, params, url }) => {
+export const PATCH: APIRoute = async ({ request, params }) => {
   const auth = requireUser(request);
   if (!auth.ok) return auth.response;
-  const { pb, user } = auth;
+  const { pb } = auth;
 
   const id = params.id;
   if (!id) return Response.json({ error: 'A person id is required.' }, { status: 400 });
@@ -42,8 +42,7 @@ export const PATCH: APIRoute = async ({ request, params, url }) => {
     }
 
     await pb.collection('people').update(id, update);
-    const people = await loadPeople(pb, user.id);
-    return fragmentResponse(request, url, people);
+    return refreshResponse();
   } catch (error) {
     console.error('Unable to update person in PocketBase:', error);
     const detail = error instanceof Error ? error.message : String(error);
@@ -51,18 +50,17 @@ export const PATCH: APIRoute = async ({ request, params, url }) => {
   }
 };
 
-export const DELETE: APIRoute = async ({ request, params, url }) => {
+export const DELETE: APIRoute = async ({ request, params }) => {
   const auth = requireUser(request);
   if (!auth.ok) return auth.response;
-  const { pb, user } = auth;
+  const { pb } = auth;
 
   const id = params.id;
   if (!id) return Response.json({ error: 'A person id is required.' }, { status: 400 });
 
   try {
     await pb.collection('people').delete(id);
-    const people = await loadPeople(pb, user.id);
-    return fragmentResponse(request, url, people);
+    return refreshResponse();
   } catch (error) {
     console.error('Unable to delete person from PocketBase:', error);
     const detail = error instanceof Error ? error.message : String(error);

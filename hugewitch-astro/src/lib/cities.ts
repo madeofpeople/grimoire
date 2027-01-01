@@ -78,6 +78,21 @@ export function getCities(): Promise<City[]> {
   return citiesPromise;
 }
 
+let cityIndexPromise: Promise<Map<string, City>> | undefined;
+
+/** GeoNames id → city, built once from the same dataset as getCities(). */
+export function getCityIndex(): Promise<Map<string, City>> {
+  if (!cityIndexPromise) {
+    cityIndexPromise = getCities()
+      .then((cities) => new Map(cities.map((city) => [city.id, city])))
+      .catch((error: unknown) => {
+        cityIndexPromise = undefined;
+        throw error;
+      });
+  }
+  return cityIndexPromise;
+}
+
 export async function searchCities(query: string) {
   const words = normalize(query).trim().split(/\s+/);
   if (query.trim().length < 2) return [];

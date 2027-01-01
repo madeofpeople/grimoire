@@ -1,0 +1,42 @@
+import { describe, it, expect } from 'vitest';
+import { formatDateRange, formatDegree, formatDuration, formatPeak } from './format';
+
+describe('formatDegree', () => {
+  it('renders degrees and arcminutes', () => {
+    expect(formatDegree(0)).toBe('0°00′');
+    expect(formatDegree(0.5)).toBe('0°30′');
+    expect(formatDegree(1.25)).toBe('1°15′');
+  });
+});
+
+describe('formatDuration', () => {
+  it('counts both ends of the range', () => {
+    expect(formatDuration('2026-03-03', '2026-03-03')).toBe('1d');
+    expect(formatDuration('2026-03-03', '2026-03-05')).toBe('3d');
+  });
+});
+
+describe('formatDateRange', () => {
+  it('collapses a single day to one date', () => {
+    expect(formatDateRange('2026-03-03', '2026-03-03')).toBe('March 3, 2026');
+  });
+
+  it('collapses a same-month range', () => {
+    expect(formatDateRange('2026-03-03', '2026-03-05')).toBe('March 3-5, 2026');
+  });
+
+  it('keeps both months for a same-year range', () => {
+    expect(formatDateRange('2026-03-30', '2026-04-02')).toBe('March 30 – April 2, 2026');
+  });
+
+  it('keeps both years for a cross-year range', () => {
+    expect(formatDateRange('2026-12-30', '2027-01-02')).toBe('December 30, 2026 – January 2, 2027');
+  });
+});
+
+describe('formatPeak', () => {
+  it('renders the peak in the observation timezone', () => {
+    expect(formatPeak('2026-03-04T12:00:00Z', 'UTC')).toBe('Mar 4, 12:00 PM');
+    expect(formatPeak('2026-03-04T12:00:00Z', 'America/New_York')).toBe('Mar 4, 07:00 AM');
+  });
+});

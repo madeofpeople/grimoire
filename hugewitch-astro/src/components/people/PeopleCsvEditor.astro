@@ -1,0 +1,19 @@
+---
+// The settings CSV field: a textarea over the people list, used for import and
+// export. Rendered by /fragments/people-csv.
+interface Props {
+  text: string;
+}
+const { text } = Astro.props;
+---
+
+<form class="bulk-csv-form" hx-post="/api/people/import" hx-target="#people-csv" hx-swap="innerHTML">
+  <label for="people-csv-text">People list</label>
+  <p class="bulk-csv-hint">One person per line: <code>Name, MM/DD/YYYY HH:MM, City, Region, Country</code>. Import updates people by name and never deletes.</p>
+  <textarea id="people-csv-text" name="people_csv" rows="8" spellcheck="false">{text}</textarea>
+  <div class="bulk-actions">
+    <button type="submit" class="bulk-add">Import</button>
+    <button type="button" class="bulk-add" x-data @click="navigator.clipboard.writeText($el.closest('form').querySelector('textarea').value).then(() => $store.notifications.add('success', 'People list copied.'), () => $store.notifications.add('error', 'Unable to copy.'))">Copy</button>
+    <button type="button" class="bulk-add" hx-get="/fragments/people-csv" hx-target="#people-csv" hx-swap="innerHTML">Reload</button>
+  </div>
+</form>

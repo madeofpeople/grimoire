@@ -1,30 +1,14 @@
 import type { APIRoute } from 'astro';
 import { requireUser } from '../../../lib/pb-server';
-import { renderPeopleCsvEditor, renderPeopleListFragment, renderPeopleTableRows } from '../../../lib/people-fragment';
-import {
-  loadPeople,
-  parseSelection,
-  currentPageUrl,
-  peopleCsvText,
-  withPeopleParam,
-  withPersonParam,
-} from '../../../lib/people-api';
+import { loadPeople } from '../../../lib/people-api';
 
 // GET /api/people
 //
 // Query parameters:
-//   format=json        - return the people records as JSON (calendar data)
-//   mode=checkbox|radio - render the list fragment (default: checkbox)
-//   view=table         - render bulk-editor table rows
-//   view=csv           - render the settings CSV import/export field
-//   people=id1,id2     - selection set (also accepted as repeated `people=`)
-//   person=id          - Chart-tab selection (radio mode)
-//   select=all|none    - select all / none (checkbox mode)
-//   from=form          - the request came from a selection change; the server
-//                        sets HX-Push-Url so the browser URL tracks the selection
+//   format=json - return the people records as JSON (calendar data)
 //
-// When no selection parameter is present, the selection is read from the
-// HX-Current-URL header (the page URL HTMX sends with every request).
+// The HTML fragments live in /fragments/people-list, /fragments/people-table
+// and /fragments/people-csv.
 
 export const GET: APIRoute = async ({ request, url }) => {
   const auth = requireUser(request);
@@ -38,57 +22,7 @@ export const GET: APIRoute = async ({ request, url }) => {
       return Response.json({ people });
     }
 
-    const current = currentPageUrl(request);
-
-    if (url.searchParams.get('view') === 'table') {
-      return new Response(renderPeopleTableRows(people), {
-        headers: { 'Content-Type': 'text/html; charset=utf-8' },
-      });
-    }
-
-    if (url.searchParams.get('view') === 'csv') {
-      return new Response(renderPeopleCsvEditor(await peopleCsvText(people)), {
-        headers: { 'Content-Type': 'text/html; charset=utf-8' },
-      });
-    }
-
-    const mode = url.searchParams.get('mode') === 'radio' ? 'radio' : 'checkbox';
-    let selectedIds: string[] = [];
-    let selectedPersonId: string | null = null;
-    let pushUrl: string | null = null;
-
-    if (mode === 'checkbox') {
-      const select = url.searchParams.get('select');
-      if (select === 'all') {
-        selectedIds = people.map((person) => person.id);
-        pushUrl = withPeopleParam(current, selectedIds);
-      } else if (select === 'none') {
-        selectedIds = [];
-        pushUrl = withPeopleParam(current, selectedIds);
-      } else if (url.searchParams.get('from') === 'form') {
-        selectedIds = parseSelection(url.searchParams.getAll('people'));
-        pushUrl = withPeopleParam(current, selectedIds);
-      } else {
-        selectedIds = parseSelection([current.searchParams.get('people') ?? '']);
-      }
-    } else {
-      if (url.searchParams.get('from') === 'form') {
-        selectedPersonId = url.searchParams.get('person') || null;
-        pushUrl = withPersonParam(current, selectedPersonId);
-      } else {
-        selectedPersonId = current.searchParams.get('person') || null;
-      }
-    }
-
-    const html = renderPeopleListFragment(people, {
-      mode,
-      selectedIds,
-      selectedPersonId,
-      idPrefix: url.searchParams.get('id') ?? undefined,
-    });
-    const headers: Record<string, string> = { 'Content-Type': 'text/html; charset=utf-8' };
-    if (pushUrl) headers['HX-Push-Url'] = pushUrl;
-    return new Response(html, { headers });
+    return Response.json({ error: 'Unsupported request.' }, { status: 400 });
   } catch (error) {
     console.error('Unable to load people:', error);
     return Response.json({ error: 'Unable to load people.' }, { status: 500 });

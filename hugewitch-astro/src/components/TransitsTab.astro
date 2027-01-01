@@ -7,12 +7,13 @@
 // keeps the person.
 //
 // Layout mirrors the People tab: people and natal points on the left, the
-// list in the middle, motion and aspects on the right.
+// list in the middle, motion and aspects on the right. The list itself is
+// rendered by /api/transits and swapped in by HTMX.
 import DateWheelBar from './date-wheel-bar/date-wheel-bar.astro';
 import PeopleFieldset from './people-fieldset/people-fieldset.astro';
 import FilterFieldset from './FilterFieldset.astro';
 import FieldsetHeader from './FieldsetHeader.astro';
-import { majorAspects, minorAspects, natalPoints } from '../lib/transit-config';
+import { majorAspects, minorAspects, natalPoints, MAX_ORB } from '../lib/transit-config';
 import { parsePeopleFilters, defaultPeopleFilters } from '../lib/url-resolver';
 
 // Filters persist in the URL as ?transit_filters=group:name,... — the same
@@ -22,11 +23,11 @@ const filters = rawFilters !== null ? parsePeopleFilters(rawFilters) : defaultPe
 
 // The orb limit persists in the URL as ?transit_orb=0.8. Starluck caps hits at
 // 0.8° (1.6° for the Moon), so that is the widest useful value.
-const MAX_ORB = 1.6;
 const rawOrb = Astro.url.searchParams.get('transit_orb');
 const parsedOrb = rawOrb !== null ? Number(rawOrb) : MAX_ORB;
 const orbLimit = Number.isFinite(parsedOrb) ? Math.min(Math.max(parsedOrb, 0), MAX_ORB) : MAX_ORB;
 ---
+
 <section
   id="transits"
   class="transits-view result-tabs__panel"
@@ -62,19 +63,26 @@ const orbLimit = Number.isFinite(parsedOrb) ? Math.min(Math.max(parsedOrb, 0), M
     </aside>
 
     <div class="transits-list">
-      <div id="transit-data-loader" class="transit-loader is-loading" role="status">
+      <div id="transit-data-loader" class="transit-loader" role="status">
         <span class="transit-loader-spinner"></span>
       </div>
-      <div id="transit-results-list" class="transits-list-wrap">
-        <!-- Transit list will be populated here -->
+      <div
+        id="transit-results-list"
+        class="transits-list-wrap"
+        hx-get="/fragments/transits"
+        hx-trigger="transits:refresh from:body"
+        hx-swap="innerHTML"
+        hx-indicator="#transit-data-loader"
+      >
+        <!-- Rendered by /fragments/transits -->
       </div>
     </div>
 
     <aside class="transit-filters sidebar-right" aria-label="Orb, motion and aspects">
       <fieldset class="transit-orb-fieldset" aria-labelledby="transit-orb-legend">
         <FieldsetHeader legend="Orb" legendId="transit-orb-legend" />
-        <label class="transit-orb-label">
-          <span>Within <output id="transit-orb-value">{orbLimit.toFixed(1)}</output>° of exact</span>
+        <label class="transit-orb-label" x-data={`{ orb: ${orbLimit} }`}>
+          <span>Within <output id="transit-orb-value" x-text="orb.toFixed(1)">{orbLimit.toFixed(1)}</output>° of exact</span>
           <input
             type="range"
             id="transit-orb"
@@ -82,6 +90,7 @@ const orbLimit = Number.isFinite(parsedOrb) ? Math.min(Math.max(parsedOrb, 0), M
             max={MAX_ORB}
             step="0.1"
             value={orbLimit}
+            x-model.number="orb"
           />
         </label>
       </fieldset>
@@ -114,100 +123,8 @@ const orbLimit = Number.isFinite(parsedOrb) ? Math.min(Math.max(parsedOrb, 0), M
 </section>
 
 <script>
-  import { initTransitsView, reapplyFilters, initSpanWheel } from '../scripts/transits-view';
-  import { observationStore } from '../scripts/observation-state';
-  import { activeTab } from '../scripts/tab-state';
-  import { createCitySelect } from '../lib/city-select';
-  import { resolvePlaceForResolver } from '../lib/observation-place';
-  import { togglePeopleFilter, serializePeopleFilters } from '../lib/url-resolver';
-
-  let initialized = false;
-
-  // Initialize when the tab becomes active.
-  document.addEventListener('tab-changed', async (e) => {
-    if ((e as CustomEvent<{ tabId?: string }>).detail?.tabId === 'transits' && !initialized) {
-      initialized = true;
-      await initSpanWheel();
-      await initTransitsView();
-    }
-  });
-
-  // The orb slider updates its readout live and re-renders on release, so
-  // dragging does not rebuild the table on every step.
-  const orbInput = document.getElementById('transit-orb') as HTMLInputElement | null;
-  const orbValue = document.getElementById('transit-orb-value');
-  if (orbInput) {
-    orbInput.addEventListener('input', () => {
-      if (orbValue) orbValue.textContent = Number(orbInput.value).toFixed(1);
-    });
-    orbInput.addEventListener('change', () => {
-      const value = Number(orbInput.value);
-      const url = new URL(window.location.href);
-      url.searchParams.set('transit_orb', value.toFixed(1));
-      window.history.replaceState({}, '', url.toString());
-      reapplyFilters();
-    });
-  }
-
-  // Toggle a filter in the URL, then re-render the list. The URL is the
-  // source of truth, so a reload restores the selection.
-  const section = document.getElementById('transits');
-  if (section) {
-    section.addEventListener('change', (e) => {
-      const input = e.target as HTMLInputElement | null;
-      if (!input?.matches('input[type="checkbox"][data-filter]')) return;
-      const token = input.dataset.filter ?? '';
-      const url = new URL(window.location.href);
-      const state = togglePeopleFilter(url.searchParams.get('transit_filters'), token, input.checked);
-      url.searchParams.set('transit_filters', serializePeopleFilters(state));
-      window.history.pushState({}, '', url.toString());
-      reapplyFilters();
-    });
-  }
-
-  // The location select edits the shared observation place, so the window's
-  // timezone and day grouping follow it.
-  const cityError = document.getElementById('transits-error');
-  const citySelectEl = document.getElementById('transits-city');
-  if (cityError && citySelectEl instanceof HTMLSelectElement) {
-    const city = createCitySelect(citySelectEl, cityError);
-    const currentCityId = () => {
-      const raw = city.getValue();
-      return String(Array.isArray(raw) ? raw[0] ?? '' : raw ?? '');
-    };
-    const syncCitySelect = (place: { id: string; label: string } | null) => {
-      if (!place) return;
-      if (currentCityId() === place.id) return;
-      city.addOption({ id: place.id, label: place.label }, true);
-      city.setValue(place.id, true);
-    };
-    syncCitySelect(observationStore().place);
-    observationStore().subscribe((obs) => syncCitySelect(obs.place));
-    city.on('change', async () => {
-      const cityId = currentCityId();
-      if (!cityId) return;
-      const place = await resolvePlaceForResolver(cityId);
-      if (!place) return;
-      const result = observationStore().changePlace(place);
-      if (!result.ok) syncCitySelect(observationStore().place);
-    });
-  }
-
-  // Refetch when the observation changes, but only while this tab is visible.
-  // A click-through sets the instant after switching tabs, so this must not
-  // refetch a window the user is leaving.
-  observationStore().subscribe((obs) => {
-    if (initialized && activeTab() === 'transits' && obs?.place && obs?.instantUtc) {
-      void initTransitsView();
-    }
-  });
-
-  // Refetch when the selected person changes (the radio list pushes ?person=).
-  const onPersonChange = () => {
-    if (initialized && activeTab() === 'transits') void initTransitsView();
-  };
-  document.body.addEventListener('htmx:pushedIntoHistory', onPersonChange);
-  window.addEventListener('popstate', onPersonChange);
+  import { initTransitsTab } from '../scripts/transits-view';
+  initTransitsTab();
 </script>
 
 <style>

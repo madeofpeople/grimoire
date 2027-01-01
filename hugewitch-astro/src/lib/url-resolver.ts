@@ -112,14 +112,6 @@ export interface ResolverWarning {
 export interface ResolverInput {
   /** Raw query string, e.g. '?tab=people&date=...'. */
   search: string;
-  /** Session values, already read through sessionKey(). */
-  session: {
-    tab?: string | null;
-    instantUtc?: string | null;
-    placeId?: string | null;
-    chartPersonId?: string | null;
-    peoplePersonIds?: string[] | null;
-  };
   /** Profile / Settings default place ID, or null when unavailable. */
   profileDefaultPlaceId?: string | null;
   /** Known PB people for the current user, in PocketBase order. Null when PB failed to load. */
@@ -184,10 +176,7 @@ export async function resolveUrlState(input: ResolverInput): Promise<ResolvedSta
           message: `Unknown tab "${urlTab}" in the URL. Showing chart.`,
         });
       }
-      const sessionTab = input.session.tab;
-      tab = (sessionTab && isCanonicalTab(sessionTab))
-        ? sessionTab
-        : (sessionTab ? resolveLegacyTab(sessionTab) : null) ?? 'chart';
+      tab = 'chart';
     }
   }
 
@@ -203,12 +192,10 @@ export async function resolveUrlState(input: ResolverInput): Promise<ResolvedSta
         parameter: 'date',
         message: `Invalid date "${urlDate}" in the URL. Using the saved date.`,
       });
-      const sessionDate = input.session.instantUtc;
-      instantUtc = sessionDate && parseInstantToUtc(sessionDate) ? sessionDate : input.now;
+      instantUtc = input.now;
     }
   } else {
-    const sessionDate = input.session.instantUtc;
-    instantUtc = sessionDate && parseInstantToUtc(sessionDate) ? sessionDate : input.now;
+    instantUtc = input.now;
   }
 
   // 3. Place resolution
@@ -219,29 +206,26 @@ export async function resolveUrlState(input: ResolverInput): Promise<ResolvedSta
     const lookup = await input.resolvePlace(urlPlace);
     if (lookup === undefined) {
       // Lookup unavailable - the place cannot be verified right now. Fall back
-      // to the session/profile/fallback chain instead of keeping an unverified
+      // to the profile/fallback chain instead of keeping an unverified
       // URL value, which would otherwise be canonicalized and persisted as if
       // it had been confirmed.
       warnings.push({
         parameter: URL_PARAM_PLACE,
-        message: `Could not verify place "${urlPlace}" in the URL. Using the saved place instead.`,
+        message: `Could not verify place "${urlPlace}" in the URL. Using the default place instead.`,
       });
-      const sessionPlace = input.session.placeId;
-      placeId = sessionPlace ?? input.profileDefaultPlaceId ?? FALLBACK_PLACE_ID;
+      placeId = input.profileDefaultPlaceId ?? FALLBACK_PLACE_ID;
     } else if (lookup === null) {
       // Definitively unknown
       warnings.push({
         parameter: URL_PARAM_PLACE,
         message: `Unknown place "${urlPlace}" in the URL. Using the default place.`,
       });
-      const sessionPlace = input.session.placeId;
-      placeId = sessionPlace ?? input.profileDefaultPlaceId ?? FALLBACK_PLACE_ID;
+      placeId = input.profileDefaultPlaceId ?? FALLBACK_PLACE_ID;
     } else {
       placeId = lookup.id;
     }
   } else {
-    const sessionPlace = input.session.placeId;
-    placeId = sessionPlace ?? input.profileDefaultPlaceId ?? FALLBACK_PLACE_ID;
+    placeId = input.profileDefaultPlaceId ?? FALLBACK_PLACE_ID;
   }
 
   // 4. People resolution.
@@ -296,15 +280,11 @@ export async function resolveUrlState(input: ResolverInput): Promise<ResolvedSta
           // PB unavailable but URL has people - use URL IDs directly (can't validate)
           peoplePersonIds = urlIds;
         } else {
-          // PB records empty, but fall back to session selection if available
-          // This ensures people selections persist even when no people are loaded
-          // (e.g., user was previously authenticated and selected people)
-          peoplePersonIds = input.session.peoplePersonIds ?? [];
+          peoplePersonIds = [];
         }
       }
     } else {
-      // No people param - use session selection
-      peoplePersonIds = input.session.peoplePersonIds ?? [];
+      peoplePersonIds = [];
     }
   } else if (tab === 'chart') {
     // Chart tab: the "person" parameter names exactly one person.
@@ -322,11 +302,10 @@ export async function resolveUrlState(input: ResolverInput): Promise<ResolvedSta
           parameter: URL_PARAM_PERSON,
           message: `${urlPerson} was not found in your people. Using the saved selection.`,
         });
-        peopleChartPersonId = input.session.chartPersonId ?? people[0]?.id ?? null;
+        peopleChartPersonId = people[0]?.id ?? null;
       }
     } else {
-      // No person param - use session selection or first person
-      peopleChartPersonId = input.session.chartPersonId ?? people[0]?.id ?? null;
+      peopleChartPersonId = people[0]?.id ?? null;
     }
   }
   // Settings tab: ignore people

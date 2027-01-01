@@ -2,6 +2,16 @@
 // its transiting planet, natal point, and aspect are all on. The Calendar tab
 // uses natal points and aspects only.
 
+// Transits view window and orb limits. Shared by the route that renders the
+// list and the controls that write them to the URL.
+export const DEFAULT_SPAN_MONTHS = 3;
+export const MAX_SPAN_MONTHS = 12;
+// Starluck caps forecast hits at 0.8° (1.6° for the Moon), so this is the
+// widest orb the slider can meaningfully offer.
+export const MAX_ORB = 1.6;
+// Hits further than this from exact are dropped before spans are grouped.
+export const ORB_THRESHOLD = 5;
+
 export const transitingPlanets = [
   { name: 'Sun', on: false },
   { name: 'Moon', on: false },
