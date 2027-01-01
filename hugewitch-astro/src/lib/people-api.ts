@@ -1,6 +1,8 @@
 // Shared helpers for the /api/people routes.
 
 import type { serverPb } from './pb-server';
+import { cityLabel, getCities } from './cities';
+import { formatPeopleCsv } from './people-csv';
 import {
   renderPeopleListFragment,
   renderPeopleTableRows,
@@ -23,6 +25,25 @@ export async function loadPeople(
     birth_time: (record.birth_time as string) || undefined,
     birth_city: (record.birth_city as string) || undefined,
     birth_city_id: (record.birth_city_id as string) || undefined,
+  }));
+}
+
+/**
+ * Render the people list as the settings CSV text field. The place label is
+ * rebuilt from GeoNames so an export can be pasted straight back in.
+ */
+export async function peopleCsvText(people: PeopleFragmentPerson[]): Promise<string> {
+  const cities = await getCities();
+  const byId = new Map(cities.map((city) => [city.id, city]));
+
+  return formatPeopleCsv(people.map((person) => {
+    const city = person.birth_city_id ? byId.get(person.birth_city_id) : undefined;
+    return {
+      name: person.name,
+      birth_date: person.birth_date ?? '',
+      birth_time: person.birth_time ?? '',
+      birth_city: city ? cityLabel(city) : (person.birth_city ?? ''),
+    };
   }));
 }
 
@@ -70,10 +91,12 @@ export function fragmentResponse(
   url: URL,
   people: PeopleFragmentPerson[],
 ): Response {
+  // Mutations re-render a fragment; tell the client cache (which feeds the
+  // calendars) to reload. HTMX dispatches this on the body after the swap.
+  const headers = { 'Content-Type': 'text/html; charset=utf-8', 'HX-Trigger': 'people:changed' };
+
   if (url.searchParams.get('view') === 'table') {
-    return new Response(renderPeopleTableRows(people), {
-      headers: { 'Content-Type': 'text/html; charset=utf-8' },
-    });
+    return new Response(renderPeopleTableRows(people), { headers });
   }
 
   const mode = url.searchParams.get('mode') === 'radio' ? 'radio' : 'checkbox';
@@ -81,7 +104,10 @@ export function fragmentResponse(
   const selectedIds = parseSelection([current.searchParams.get('people') ?? '']);
   const selectedPersonId = current.searchParams.get('person') || null;
 
-  return new Response(renderPeopleListFragment(people, { mode, selectedIds, selectedPersonId }), {
-    headers: { 'Content-Type': 'text/html; charset=utf-8' },
-  });
+  return new Response(renderPeopleListFragment(people, {
+    mode,
+    selectedIds,
+    selectedPersonId,
+    idPrefix: url.searchParams.get('id') ?? undefined,
+  }), { headers });
 }

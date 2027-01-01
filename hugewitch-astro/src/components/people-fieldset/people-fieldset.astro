@@ -7,9 +7,13 @@ import FieldsetHeader from '../FieldsetHeader.astro';
 interface Props {
   mode: 'radio' | 'checkbox';
   isLoading?: boolean;
+  /** DOM id prefix, so several lists can coexist (Chart tab, Transits tab). */
+  idPrefix?: string;
 }
-const { mode, isLoading = false } = Astro.props;
+const { mode, isLoading = false, idPrefix = 'people-list-htmx' } = Astro.props;
 const legendId = `legend-people-${mode}`;
+const listId = `${idPrefix}-${mode}`;
+const query = `mode=${mode}&id=${encodeURIComponent(idPrefix)}`;
 ---
 <script type="module"> import '@dile/ui/components/color-picker/color-picker.js';</script>
 
@@ -41,15 +45,15 @@ const legendId = `legend-people-${mode}`;
       {mode === 'checkbox' && (
         <div>
           <div class="fieldset-bulk">
-            <button type="button" hx-get={`/api/people?mode=${mode}&select=all`} hx-target={`#people-list-htmx-${mode}`} hx-swap="outerHTML" hx-push-url="true">Select all</button>
-            <button type="button" hx-get={`/api/people?mode=${mode}&select=none`} hx-target={`#people-list-htmx-${mode}`} hx-swap="outerHTML" hx-push-url="true">Unselect all</button>
+            <button type="button" hx-get={`/api/people?${query}&select=all`} hx-target={`#${listId}`} hx-swap="outerHTML" hx-push-url="true">Select all</button>
+            <button type="button" hx-get={`/api/people?${query}&select=none`} hx-target={`#${listId}`} hx-swap="outerHTML" hx-push-url="true">Unselect all</button>
           </div>
         </div>
       )}
       <div
-        id={`people-list-htmx-${mode}`}
+        id={listId}
         class="people-list"
-        hx-get={`/api/people?mode=${mode}`}
+        hx-get={`/api/people?${query}`}
         hx-trigger="load, people:refresh from:body"
         hx-swap="outerHTML"
       >

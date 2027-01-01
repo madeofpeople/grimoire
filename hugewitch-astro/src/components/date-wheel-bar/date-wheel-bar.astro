@@ -12,6 +12,8 @@ interface Props {
   idPrefix?: string;
   /** Render the year wheel. */
   showYear?: boolean;
+  /** Render the "months ahead" wheel: a duration, not a date part. */
+  showSpan?: boolean;
   /** Render the month wheel. */
   showMonth?: boolean;
   /** Render the day wheel. */
@@ -33,6 +35,7 @@ const {
   label,
   idPrefix = 'date-wheel-bar',
   showYear = true,
+  showSpan = false,
   showMonth = true,
   showDay = true,
   showHours = true,
@@ -52,6 +55,7 @@ const effectiveShowMinutes = showTime ? showMinutes : false;
   role="group"
   aria-label={label}
   data-show-year={showYear}
+  data-show-span={showSpan}
   data-show-month={showMonth}
   data-show-day={showDay}
   data-show-hours={effectiveShowHours}
@@ -61,6 +65,9 @@ const effectiveShowMinutes = showTime ? showMinutes : false;
   <div class="date-wheel-bar-wheels">
     {showYear && (
       <dile-wheel-picker data-wheel="year" visibleitems="3" label="Year"></dile-wheel-picker>
+    )}
+    {showSpan && (
+      <dile-wheel-picker data-wheel="span" visibleitems="3" label="Months ahead"></dile-wheel-picker>
     )}
     {showMonth && (
       <dile-wheel-picker data-wheel="month" visibleitems="3" label="Month"></dile-wheel-picker>

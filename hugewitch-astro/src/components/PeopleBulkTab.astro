@@ -3,6 +3,8 @@ import { TAB_DOM_IDS } from '../types/app-state';
 const panelId = TAB_DOM_IDS.settings.replace(/-tab$/, '');
 ---
 
+<script type="module"> import '@dile/ui/components/color-picker/color-picker.js';</script>
+
 <section id={panelId} role="tabpanel" aria-labelledby={TAB_DOM_IDS.settings} tabindex="0" hidden class="bulk-people">
     <h2>Bulk People Editor</h2>
 
@@ -12,6 +14,7 @@ const panelId = TAB_DOM_IDS.settings.replace(/-tab$/, '');
             <th scope="col">Name</th>
             <th scope="col">Birth date and time</th>
             <th scope="col">Location</th>
+            <th scope="col">Color</th>
             <th scope="col"><span class="visually-hidden">Actions</span></th>
         </tr>
         </thead>
@@ -34,5 +37,15 @@ const panelId = TAB_DOM_IDS.settings.replace(/-tab$/, '');
             <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
             Add person
         </button>
+    </div>
+
+    <div
+        id="people-csv"
+        class="bulk-csv"
+        hx-get="/api/people?view=csv"
+        hx-trigger="load"
+        hx-swap="innerHTML"
+    >
+    <!-- Server-rendered CSV import/export field is swapped in by HTMX -->
     </div>
 </section>

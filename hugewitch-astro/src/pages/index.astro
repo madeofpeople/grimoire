@@ -119,7 +119,10 @@ const message = document.querySelector<HTMLElement>('#form-message')!;
     Alpine.start();
 
     /* ──► app-level people data (calendar records) ── */
-    void import('../scripts/people-data').then((m) => m.loadPeople());
+    void import('../scripts/people-data').then((m) => {
+      m.initPeopleData();
+      return m.loadPeople();
+    });
 
     /* ──► index.astro (keep) ── htmx error handlers ─────────────────────── */
     document.body.addEventListener('htmx:responseError', (event) => {

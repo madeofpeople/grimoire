@@ -48,8 +48,15 @@ interface Props {
   dots?: boolean;
   /** Current enabled state per filter name, from the URL (?people_filters). */
   checked?: Record<string, boolean>;
+  /**
+   * 'htmx' binds to the URL via /api/people/filters (People tab).
+   * 'alpine' binds to an Alpine store with x-model.
+   * 'url' renders plain checkboxes tagged with data-filter; the view owns the
+   * URL update (Transits tab).
+   */
+  mode?: 'htmx' | 'alpine' | 'url';
 }
-const { store, group, legend, names, dots = false, checked = {} } = Astro.props;
+const { store, group, legend, names, dots = false, checked = {}, mode = 'htmx' } = Astro.props;
 const legendId = `legend-${store}-${group}-${(legend || '').toLowerCase().replace(/[^a-z]+/g, '-')}`;
 ---
 
@@ -61,19 +68,25 @@ const legendId = `legend-${store}-${group}-${(legend || '').toLowerCase().replac
   </div>
   {names.map((name) => (
     <label>
-      <input
-        type="checkbox"
-        checked={checked[name] ?? false}
-        name="checked"
-        value="true"
-        hx-post="/api/people/filters"
-        hx-trigger="change"
-        hx-target="#people-list-htmx-checkbox"
-        hx-swap="outerHTML"
-        hx-include="this"
-        hx-vals={`{"filter":"${group}:${name}"}`}
-        hx-push-url="true"
+      {mode === 'url' ? (
+        <input type="checkbox" checked={checked[name] ?? false} data-filter={`${group}:${name}`} />
+      ) : mode === 'alpine' ? (
+        <input type="checkbox" x-model={`$store.${store}.${group}.${name}`} />
+      ) : (
+        <input
+          type="checkbox"
+          checked={checked[name] ?? false}
+          name="checked"
+          value="true"
+          hx-post="/api/people/filters"
+          hx-trigger="change"
+          hx-target="#people-list-htmx-checkbox"
+          hx-swap="outerHTML"
+          hx-include="this"
+          hx-vals={`{"filter":"${group}:${name}"}`}
+          hx-push-url="true"
         />
+      )}
       {dots && <span class="transit-filters-dot" style={`background-color: var(--color-aspect-${name});`} aria-hidden="true"></span>}
       <span class="aspect-name" style="flex: 0 0 auto; text-align: left; white-space: nowrap;">{name}</span>
       <span class="aspect-symbol" style={`--symbol-color: var(--color-aspect-${name}); margin-left: auto; font-size: 1em; flex-shrink: 0;`}>{(group === 'natal' ? natalSymbols : aspectSymbols)[name]}<span class="sr-only">{name}</span></span>

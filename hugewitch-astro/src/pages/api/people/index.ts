@@ -1,10 +1,11 @@
 import type { APIRoute } from 'astro';
 import { requireUser } from '../../../lib/pb-server';
-import { renderPeopleListFragment, renderPeopleTableRows } from '../../../lib/people-fragment';
+import { renderPeopleCsvEditor, renderPeopleListFragment, renderPeopleTableRows } from '../../../lib/people-fragment';
 import {
   loadPeople,
   parseSelection,
   currentPageUrl,
+  peopleCsvText,
   withPeopleParam,
   withPersonParam,
 } from '../../../lib/people-api';
@@ -15,6 +16,7 @@ import {
 //   format=json        - return the people records as JSON (calendar data)
 //   mode=checkbox|radio - render the list fragment (default: checkbox)
 //   view=table         - render bulk-editor table rows
+//   view=csv           - render the settings CSV import/export field
 //   people=id1,id2     - selection set (also accepted as repeated `people=`)
 //   person=id          - Chart-tab selection (radio mode)
 //   select=all|none    - select all / none (checkbox mode)
@@ -40,6 +42,12 @@ export const GET: APIRoute = async ({ request, url }) => {
 
     if (url.searchParams.get('view') === 'table') {
       return new Response(renderPeopleTableRows(people), {
+        headers: { 'Content-Type': 'text/html; charset=utf-8' },
+      });
+    }
+
+    if (url.searchParams.get('view') === 'csv') {
+      return new Response(renderPeopleCsvEditor(await peopleCsvText(people)), {
         headers: { 'Content-Type': 'text/html; charset=utf-8' },
       });
     }
@@ -72,7 +80,12 @@ export const GET: APIRoute = async ({ request, url }) => {
       }
     }
 
-    const html = renderPeopleListFragment(people, { mode, selectedIds, selectedPersonId });
+    const html = renderPeopleListFragment(people, {
+      mode,
+      selectedIds,
+      selectedPersonId,
+      idPrefix: url.searchParams.get('id') ?? undefined,
+    });
     const headers: Record<string, string> = { 'Content-Type': 'text/html; charset=utf-8' };
     if (pushUrl) headers['HX-Push-Url'] = pushUrl;
     return new Response(html, { headers });

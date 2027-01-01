@@ -10,8 +10,10 @@ describe('renderPeopleListFragment', () => {
   it('renders checkbox rows with the selection checked', () => {
     const html = renderPeopleListFragment(people, { mode: 'checkbox', selectedIds: ['pb_a'] });
     expect(html).toContain('id="people-list-htmx-checkbox"');
-    expect(html).toContain('hx-get="/api/people?mode=checkbox"');
-    expect(html).toContain('hx-push-url="true"');
+    expect(html).toContain('hx-get="/api/people?mode=checkbox&id=people-list-htmx"');
+    // The selection push is server-owned (HX-Push-Url). An inherited hx-push-url
+    // would make the color picker and remove button push their own API URL.
+    expect(html).not.toContain('hx-push-url');
     expect(html).toContain('name="people" value="pb_a" checked');
     expect(html).toContain('name="people" value="pb_b" />');
     expect(html).toContain('hx-target="#people-list-htmx-checkbox"');
@@ -34,6 +36,26 @@ describe('renderPeopleListFragment', () => {
     const html = renderPeopleListFragment(people, { mode: 'checkbox', selectedIds: [] });
     expect(html).toContain('hx-trigger="people:refresh from:body"');
   });
+
+  it('commits a color change when the picker closes, not on every change', () => {
+    const html = renderPeopleListFragment(people, { mode: 'checkbox', selectedIds: [] });
+    expect(html).toContain('hx-trigger="overlay-closed"');
+    expect(html).toContain('hx-vals="js:{color: this.value}"');
+    expect(html).not.toContain('hx-trigger="element-changed"');
+  });
+
+  it('uses a custom id prefix so several lists can coexist', () => {
+    const html = renderPeopleListFragment(people, {
+      mode: 'radio',
+      selectedIds: [],
+      selectedPersonId: 'pb_a',
+      idPrefix: 'transits-people-list',
+    });
+    expect(html).toContain('id="transits-people-list-radio"');
+    expect(html).toContain('hx-get="/api/people?mode=radio&id=transits-people-list"');
+    expect(html).toContain('hx-target="#transits-people-list-radio"');
+    expect(html).toContain('name="person" value="pb_a" checked');
+  });
 });
 
 describe('renderPeopleTableRows', () => {
@@ -43,5 +65,12 @@ describe('renderPeopleTableRows', () => {
     expect(html).toContain('&quot;id&quot;:&quot;pb_a&quot;');
     expect(html).toContain('hx-delete="/api/people/pb_a?view=table"');
     expect(html).toContain('hx-target="#people-bulk-rows"');
+  });
+
+  it('renders a color picker per row that commits the new color on close', () => {
+    const html = renderPeopleTableRows(people);
+    expect(html).toContain('<dile-color-picker');
+    expect(html).toContain('value="#ff0000"');
+    expect(html).toContain('@overlay-closed="setColor($event.target.value)"');
   });
 });

@@ -169,9 +169,17 @@ For each parameter, the resolver picks the first valid value in this order:
 **Response:** `{ "cities": [{ id, label, latitude, longitude, timezone }] }`
 
 ### `GET /api/people` — People list fragment / JSON
-**Query:** `mode=checkbox|radio` (fragment), `view=table` (bulk rows), `format=json` (records for the calendar), `people=id1,id2` (selection), `person=id` (Chart tab), `select=all|none`, `from=form` (selection change → sets `HX-Push-Url`)
+**Query:** `mode=checkbox|radio` (fragment), `view=table` (bulk rows), `view=csv` (settings CSV field), `format=json` (records for the calendar), `people=id1,id2` (selection), `person=id` (Chart tab), `select=all|none`, `from=form` (selection change → sets `HX-Push-Url`)
 **Response:** HTML fragment (default) or `{ "people": [...] }` for `format=json`
 **Auth:** Cookie-based; 401 when unauthenticated
+
+### `POST /api/people/import` — Apply the settings CSV field
+**Request:** form-encoded `people_csv`, or JSON `{ "text": "..." }`
+**Response (200):** the CSV editor fragment — the canonical export of `people` plus any lines that failed
+**Semantics:** upsert by name (existing name → update birth fields, new name → create); never deletes; a place that does not resolve is reported and the line is handed back, not written
+**Events:** `HX-Trigger-After-Swap` fires `people:refresh` and `notify` (success/warning toast)
+**Errors:** 400 (invalid request), 500
+**Auth:** Cookie-based
 
 ### `POST /api/people` — Create a person
 **Request:** `{ name, birth_date, birth_time, birth_city, birth_city_id, birth_city_tz?, birth_lat?, birth_lon?, color? }`
@@ -210,6 +218,7 @@ For each parameter, the resolver picks the first valid value in this order:
 | `BiwheelChart` | Inner (natal) + outer (observation) wheels, aspect lines, tooltips, day panel | Inner: `/api/chart?person=pb_id` (JSON; person selected via URL param `?person=pb_id`), Outer: `/api/observation-chart` (instant+place), Day panel: `/api/forecast` | Uses vendored `astrochart` UMD global |
 | `PeopleView` | People list rendered server-side via HTMX; add/edit/delete/bulk actions | People selection via URL params `?people=pb_id1,pb_id2`; calendar filters via URL param `?people_filters=` (no Alpine store); Calendar uses `/api/forecast` per person |
 | `ProfileSettings` | Auth, profile default place, sign out | PocketBase auth, `/api/cities` for place picker | |
+| `PeopleBulkTab` | Bulk people table + CSV import/export field | `/api/people?view=table`, `/api/people?view=csv`, `/api/people/import` | The CSV field is a **projection** of `people`, not a store: the server renders it from PocketBase and the import route writes back through the people API |
 | `Header` | Date/time pickers, place picker, tab indicator | `observationStore()`, `tab-state.ts` | |
 | `ResultTabs` | Tab buttons, dispatch `tab-changed` | `TAB_DOM_IDS` | |
 

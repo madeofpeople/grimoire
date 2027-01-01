@@ -21,6 +21,14 @@ interface NotificationsStore {
 }
 
 export function registerNotifications(): void {
+  // Server responses raise toasts through the `notify` event (HTMX
+  // `HX-Trigger`), so routes do not need to know about the Alpine store.
+  document.addEventListener('notify', (event) => {
+    const detail = (event as CustomEvent<{ type?: NotificationType; message?: string }>).detail ?? {};
+    if (!detail.message) return;
+    notify(detail.type ?? 'info', detail.message);
+  });
+
   Alpine.store('notifications', {
     items: [] as Notification[],
     add(type: NotificationType, message: string): number {

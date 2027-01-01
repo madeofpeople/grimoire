@@ -73,6 +73,13 @@ export function bulkRow(person: any) {
             this.draft.date = date;
             this.draft.time = time || '00:00';
             this.commit();
+        },
+        setColor(value: string) {
+            // The picker fires `element-changed` on its first render too; only
+            // commit when the color actually changed.
+            if (!value || value === this.draft.color) return;
+            this.draft.color = value;
+            this.commit();
         }
     };
 }

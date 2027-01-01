@@ -1,15 +1,14 @@
 import type { APIRoute } from 'astro';
+import type PocketBase from 'pocketbase';
 import { postStarluck } from '../../lib/starluck';
 import { requireUser } from '../../lib/pb-server';
 import { isValidTimezone } from '../../lib/timezone';
-import {
-  buildCacheKey,
-  clearInflight,
-  getInflight,
-  lookupCache,
-  setCacheEntry,
-  setInflight,
-} from '../../lib/forecast-cache';
+import { buildCacheKey, hashChart } from '../../lib/forecast-key';
+
+// Forecasts are cached in PocketBase, scoped to the owner. A forecast is fully
+// determined by its inputs, so the key is a hash of those inputs and the
+// payload is the transit list, stored verbatim.
+const CACHE_COLLECTION = 'transit_cache';
 
 // Starluck responded with a non-2xx status: a 502-worthy upstream failure,
 // distinct from network/other errors which map to 500.
@@ -19,10 +18,66 @@ class StarluckHttpError extends Error {
   }
 }
 
-function withCacheHeaders(res: Response, status: 'HIT' | 'MISS' | 'STALE', key: string): Response {
+function withCacheHeaders(res: Response, status: 'HIT' | 'MISS', key: string): Response {
   res.headers.set('X-Cache', status);
   res.headers.set('X-Cache-Key', key);
   return res;
+}
+
+// Starluck's forecast endpoint returns 500 when two calls overlap, so calls
+// are serialized here. This is a single-process queue: it protects one app
+// instance, which is the deployment shape.
+let forecastQueue: Promise<unknown> = Promise.resolve();
+
+function serializeForecast<T>(task: () => Promise<T>): Promise<T> {
+  const run = forecastQueue.then(task, task);
+  forecastQueue = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  return run;
+}
+
+// A cache read must never fail the request: no row and an unavailable
+// PocketBase both mean "compute it".
+async function readCache(pb: PocketBase, userId: string, key: string): Promise<unknown[] | null> {
+  try {
+    const row = await pb
+      .collection(CACHE_COLLECTION)
+      .getFirstListItem(pb.filter('user = {:user} && key = {:key}', { user: userId, key }));
+    return Array.isArray(row.hits) ? row.hits : null;
+  } catch {
+    return null;
+  }
+}
+
+// Best-effort write. A unique-index violation on a concurrent miss is
+// expected, and the response has already been computed.
+async function writeCache(
+  pb: PocketBase,
+  userId: string,
+  key: string,
+  chart: Record<string, unknown>,
+  start: string,
+  days: number,
+  stepHours: number,
+  timezone: string,
+  transits: unknown[]
+): Promise<void> {
+  try {
+    await pb.collection(CACHE_COLLECTION).create({
+      user: userId,
+      key,
+      natal_hash: hashChart(chart),
+      window_start: start,
+      timezone,
+      days,
+      step_hours: stepHours,
+      hits: transits,
+    });
+  } catch {
+    // Ignored: the caller already has the forecast.
+  }
 }
 
 // Ensure all planets in the natal chart have a house field.
@@ -60,6 +115,7 @@ function calculateHouseFromCusps(lon: number, cusps: number[]): number {
 export const POST: APIRoute = async ({ request }) => {
   const auth = requireUser(request);
   if (!auth.ok) return auth.response;
+  const { pb, user } = auth;
 
   let input: unknown;
   try {
@@ -99,99 +155,38 @@ export const POST: APIRoute = async ({ request }) => {
   }
 
   try {
-    // Ensure all planets have house field before sending to Starluck
-    // Starluck's forecast service requires natal_house for each transit hit
-    ensurePlanetHouses(input.chart as Record<string, unknown>);
+    const chart = input.chart as Record<string, unknown>;
 
-    const cacheKey = buildCacheKey(
-      input.chart as Record<string, unknown>,
-      input.start,
-      input.days,
-      stepHours,
-      timezone
+    // Hash before ensurePlanetHouses mutates the chart, so the key depends on
+    // the inputs Starluck is given rather than on derived house numbers.
+    const cacheKey = buildCacheKey(chart, input.start, input.days, stepHours, timezone);
+
+    const cached = await readCache(pb, user.id, cacheKey);
+    if (cached) {
+      return withCacheHeaders(Response.json({ transits: cached }), 'HIT', cacheKey);
+    }
+
+    ensurePlanetHouses(chart);
+
+    const response = await serializeForecast(() =>
+      postStarluck('forecast', {
+        natal_chart: chart,
+        timezone,
+        start_date: input.start,
+        days: input.days,
+        step_hours: stepHours,
+      }),
     );
-
-    // 1. Check cache for a valid (non-expired) entry.
-    const lookup = lookupCache(cacheKey);
-    if (lookup && !lookup.expired) {
-      return withCacheHeaders(Response.json(lookup.entry.data), 'HIT', cacheKey);
+    if (!response.ok) {
+      throw new StarluckHttpError(response.status);
     }
 
-    // 2. Expired entry exists: serve stale while revalidating in the background.
-    if (lookup) {
-      if (!getInflight(cacheKey)) {
-        // Fire-and-forget revalidation; if it succeeds, cache will be updated.
-        const revalidate = (async () => {
-          try {
-            const response = await postStarluck('forecast', {
-              natal_chart: input.chart,
-              timezone,
-              start_date: input.start,
-              days: input.days,
-              step_hours: stepHours,
-            });
-            if (!response.ok) {
-              throw new StarluckHttpError(response.status);
-            }
-            const data = await response.json();
-            setCacheEntry(cacheKey, data);
-          } catch {
-            // background revalidation failure — stale data already served.
-          } finally {
-            clearInflight(cacheKey);
-          }
-        })();
-        setInflight(cacheKey, revalidate);
-        revalidate.catch(() => {});
-      }
-      return withCacheHeaders(Response.json(lookup.entry.data), 'STALE', cacheKey);
-    }
+    const data = await response.json();
+    const transits = Array.isArray(data?.transits) ? data.transits : [];
 
-    // 3. No cache entry: dedupe concurrent requests via inflight map.
-    const existing = getInflight(cacheKey);
-    if (existing) {
-      try {
-        const data = await existing;
-        return withCacheHeaders(Response.json(data), 'MISS', cacheKey);
-      } catch {
-        // inflight shared fetch failed → fall through to a fresh fetch.
-      }
-    }
+    await writeCache(pb, user.id, cacheKey, chart, input.start, input.days, stepHours, timezone, transits);
 
-    // 4. Kick off a fresh fetch, caching the result on success.
-    const promise = (async () => {
-      try {
-        const response = await postStarluck('forecast', {
-          natal_chart: input.chart,
-          timezone,
-          start_date: input.start,
-          days: input.days,
-          step_hours: stepHours,
-        });
-        if (!response.ok) {
-          throw new StarluckHttpError(response.status);
-        }
-        const data = await response.json();
-        setCacheEntry(cacheKey, data);
-        return data;
-      } catch (error) {
-        // surface Starluck HTTP errors as 502; other errors become 500.
-        if (error instanceof StarluckHttpError) {
-          console.error(`Starluck forecast request failed: HTTP ${error.status}`);
-          throw error;
-        }
-        console.error('Unable to fetch transit forecast:', error);
-        throw new Error('Unable to load transits.');
-      } finally {
-        clearInflight(cacheKey);
-      }
-    })();
-
-    setInflight(cacheKey, promise);
-
-    // Await the promise — if there was an existing inflight, it's the same promise.
-    const data = await promise;
-    return withCacheHeaders(Response.json(data), 'MISS', cacheKey);
+    return withCacheHeaders(Response.json({ transits }), 'MISS', cacheKey);
   } catch (error) {
     if (error instanceof StarluckHttpError) {
       console.error(`Starluck forecast request failed: HTTP ${error.status}`);

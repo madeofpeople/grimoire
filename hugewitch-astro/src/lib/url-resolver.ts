@@ -74,6 +74,31 @@ export function serializePeopleFilters(state: PeopleFilterState): string {
 }
 
 /**
+ * Toggle one filter token, starting from the defaults when the raw value is
+ * absent. Starting from an empty parse would turn off motion and every aspect
+ * on the first toggle, which filters out every hit.
+ */
+export function togglePeopleFilter(
+  raw: string | null,
+  token: string,
+  checked: boolean,
+): PeopleFilterState {
+  const state = raw !== null ? parsePeopleFilters(raw) : defaultPeopleFilters();
+
+  if (token === 'mundaneTransits') {
+    state.mundaneTransits = checked;
+    return state;
+  }
+
+  const [group, ...rest] = token.split(':');
+  const name = rest.join(':');
+  if ((group === 'natal' || group === 'aspect' || group === 'motion') && name in state[group]) {
+    state[group][name] = checked;
+  }
+  return state;
+}
+
+/**
  * Structured warning from the resolver.
  */
 export interface ResolverWarning {

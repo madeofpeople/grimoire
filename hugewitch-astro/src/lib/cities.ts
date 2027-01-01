@@ -89,3 +89,38 @@ export async function searchCities(query: string) {
       label: [name, region, country].filter(Boolean).join(', '),
     }));
 }
+
+/** `Jundiaí, São Paulo, Brasil` — the label the people CSV round-trips. */
+export function cityLabel(city: Pick<City, 'name' | 'region' | 'country'>): string {
+  return [city.name, city.region, city.country].filter(Boolean).join(', ');
+}
+
+export interface CityMatch {
+  city: City;
+  /** The query that produced the match; shorter than the input when words were dropped. */
+  query: string;
+}
+
+function findCity(cities: City[], words: string[]): City | null {
+  return cities.find((city) => words.every((word) => city.search.includes(word))) ?? null;
+}
+
+/**
+ * Resolve a free-text place label to a city. Tries the whole label first, then
+ * drops trailing words until something matches, so extra qualifiers
+ * ("Jundiaí São Paulo Brasil") do not defeat the lookup. The result is sorted
+ * by population, so the first match is the most populous candidate.
+ */
+export async function resolveCity(label: string): Promise<CityMatch | null> {
+  const words = normalize(label.replace(/[,;]/g, ' ')).trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return null;
+
+  const cities = await getCities();
+  for (let count = words.length; count >= 1; count--) {
+    const query = words.slice(0, count).join(' ');
+    if (query.length < 2) continue;
+    const city = findCity(cities, words.slice(0, count));
+    if (city) return { city, query };
+  }
+  return null;
+}

@@ -218,7 +218,7 @@ function readSessionState() {
  * Apply a tab by directly updating the DOM and dispatching tab-changed.
  * This doesn't rely on the ResultTabs click handler being attached yet.
  */
-function applyTab(tabButtonId: string): void {
+export function applyTab(tabButtonId: string): void {
   if (typeof document === 'undefined') return;
   const tabKey = tabButtonId.replace(/-tab$/, '');
 

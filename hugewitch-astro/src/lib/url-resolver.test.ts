@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { resolveUrlState, buildCanonicalUrl, parsePeopleFilters, serializePeopleFilters, defaultPeopleFilters, type ResolverInput, type CanonicalUrlInput } from './url-resolver';
+import { resolveUrlState, buildCanonicalUrl, parsePeopleFilters, serializePeopleFilters, defaultPeopleFilters, togglePeopleFilter, type ResolverInput, type CanonicalUrlInput } from './url-resolver';
 import { URL_PARAM_TAB, URL_PARAM_DATE, URL_PARAM_PLACE, URL_PARAM_PERSON, URL_PARAM_PEOPLE, URL_PARAM_PEOPLE_FILTERS } from '../types/url';
 import type { ObservationPlace } from '../types/app-state';
 
@@ -519,6 +519,36 @@ describe('people filters URL param', () => {
     state.mundaneTransits = false;
     const parsed = parsePeopleFilters(serializePeopleFilters(state));
     expect(parsed).toEqual(state);
+  });
+
+  describe('togglePeopleFilter', () => {
+    it('starts from the defaults when the raw value is absent', () => {
+      const state = togglePeopleFilter(null, 'natal:Sun', true);
+      expect(state.natal.Sun).toBe(true);
+      // The defaults must survive the first toggle, or every hit is filtered out.
+      expect(state.motion.Direct).toBe(true);
+      expect(state.motion.Retrograde).toBe(true);
+      expect(state.aspect.conjunction).toBe(true);
+    });
+
+    it('turns off a default filter', () => {
+      const state = togglePeopleFilter(null, 'motion:Retrograde', false);
+      expect(state.motion.Retrograde).toBe(false);
+      expect(state.motion.Direct).toBe(true);
+    });
+
+    it('preserves the tokens already in the URL', () => {
+      const state = togglePeopleFilter('natal:Sun,aspect:trine', 'natal:Moon', true);
+      expect(state.natal.Sun).toBe(true);
+      expect(state.natal.Moon).toBe(true);
+      expect(state.aspect.trine).toBe(true);
+      expect(state.motion.Direct).toBe(false);
+    });
+
+    it('ignores an unknown token', () => {
+      const state = togglePeopleFilter(null, 'bogus:Nope', true);
+      expect(state).toEqual(defaultPeopleFilters());
+    });
   });
 
   it('resolves people_filters from the URL', async () => {

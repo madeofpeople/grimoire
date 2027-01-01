@@ -46,14 +46,16 @@
 }
 
 .transits-list {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
 
 .transit-detail {
+    margin-bottom: 1rem;
   border: 1px solid var(--color-border);
-  border-radius: 9px;
+  border-radius: 3px;
   background: var(--color-surface);
 
   summary {
@@ -98,11 +100,31 @@
   font-size: var(--font-size-description);
 }
 
+.transit-detail-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  padding: 2rem;
+}
+
+.transit-aspect-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.transit-aspect-title {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  color: var(--color-section-text);
+}
+
 .transit-occurrences {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  margin: 6px 0 0;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
@@ -110,13 +132,74 @@
 .transit-occurrence {
   padding: 2px 8px;
   border: 1px solid var(--color-border);
-  border-radius: 999px;
+  border-radius: 3px;
   color: var(--color-section-text);
   font-size: var(--font-size-sm);
+  cursor: pointer;
 }
 
 .transit-occurrence-retro {
   color: var(--color-primary);
+}
+
+.transit-occurrence-retro-symbol {
+  margin-right: 4px;
+  font-weight: 700;
+}
+
+// "Look further" sits at the end of each accordion. While it extends, a
+// throbber covers that accordion's inner area only, not the whole list.
+.transit-detail {
+  position: relative;
+
+  .transit-detail-loader {
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background-color: rgba(0, 0, 0, 0.85);
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 200ms ease, visibility 0s linear 200ms;
+
+    &::after {
+      display: block;
+      content: "🌑";
+      font-size: 32px;
+      line-height: 1;
+      color: var(--color-primary);
+      animation: calendar-loader-spin 1.2s steps(16, end) infinite;
+    }
+  }
+
+  &.is-loading .transit-detail-loader {
+    opacity: 1;
+    visibility: visible;
+    transition: opacity 200ms ease, visibility 0s linear 0s;
+  }
+}
+
+.transit-look-further {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+
+  button {
+    padding: 2px 8px;
+    border: 1px solid var(--color-border);
+    border-radius: 2px;
+    background: transparent;
+    color: var(--color-section-text);
+    font-size: var(--font-size-sm);
+    cursor: pointer;
+
+    &:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+  }
 }
 
 .transits-empty {
@@ -160,7 +243,8 @@
 // smoothly once the request settles. `visibility` keeps it out of the way
 // (and out of the tab order) once it is transparent.
 .calendar-loader,
-  .chart-loader {
+  .chart-loader,
+  .transit-loader {
   position: absolute;
   inset: 0;
   z-index: 5;
@@ -181,15 +265,16 @@
     transition: opacity 200ms ease, visibility 0s linear 0s;
   }
 
-  .calendar-loader-spinner {
-    font-size: 64px;
+  .calendar-loader-spinner,
+  .transit-loader-spinner {
+    font-size: 24px;
     line-height: 1;
     color: var(--color-primary);
 
     &::after {
       display: block;
       content: "🌑";
-      animation: calendar-loader-spin 1.6s steps(16, end) infinite;
+      animation: calendar-loader-spin 1.2s steps(16, end) infinite;
     }
   }
 }
@@ -217,13 +302,16 @@
 
 @media (prefers-reduced-motion: reduce) {
   .calendar-loader .calendar-loader-spinner::after,
-  .chart-loader .chart-loader-spinner::after {
+  .chart-loader .chart-loader-spinner::after,
+  .transit-loader .transit-loader-spinner::after,
+  .transit-detail-loader::after {
     animation: none;
   }
 
   // No fade: the overlay appears and disappears at once.
   .calendar-loader,
-  .chart-loader {
+  .chart-loader,
+  .transit-loader {
     transition: none;
   }
 }
@@ -301,6 +389,22 @@
 
   dd {
     margin: 0;
+  }
+
+  .transit-tooltip-action {
+    margin-top: 12px;
+    padding: 4px 10px;
+    border: 1px solid var(--color-border);
+    border-radius: 3px;
+    background: transparent;
+    color: var(--color-text);
+    font-size: var(--font-size-sm);
+    cursor: pointer;
+
+    &:hover {
+      border-color: var(--color-primary);
+      color: var(--color-primary);
+    }
   }
 }
 
@@ -420,7 +524,7 @@
     &::after {
       display: block;
       content: "🌑";
-      animation: calendar-loader-spin 1.6s steps(16, end) infinite;
+      animation: calendar-loader-spin 1.2s steps(16, end) infinite;
     }
   }
 }

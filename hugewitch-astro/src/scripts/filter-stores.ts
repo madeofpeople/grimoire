@@ -15,8 +15,9 @@ function fromConfig(items: { name: string; on: boolean }[]) {
 export function registerFilterStores() {
   Alpine.store('transitFilters', {
     transit: fromConfig(transitingPlanets),
-    natal: fromConfig(natalPoints),
-    aspect: fromConfig([...majorAspects, ...minorAspects]),
+    // The transits view starts showing everything; the user narrows it down.
+    natal: Object.fromEntries(natalPoints.map((item) => [item.name, true])),
+    aspect: Object.fromEntries([...majorAspects, ...minorAspects].map((item) => [item.name, true])),
     motion: { Direct: true, Retrograde: true },
     orbThreshold: 5,
   });

@@ -1,11 +1,23 @@
 ---
-// Transits tab: shows transits for a selected year with filtering options
-// matching the People tab implementation.
+// Transits tab: transits to the selected person over a window of months.
+//
+// The window starts at the observation instant and runs for the number of
+// months on the "months ahead" wheel. People are picked with radios: the
+// selection is the same ?person= the Chart tab uses, so hopping to the chart
+// keeps the person.
+//
+// Layout mirrors the People tab: people and natal points on the left, the
+// list in the middle, motion and aspects on the right.
 import DateWheelBar from './date-wheel-bar/date-wheel-bar.astro';
 import PeopleFieldset from './people-fieldset/people-fieldset.astro';
 import FilterFieldset from './FilterFieldset.astro';
-import FieldsetHeader from './FieldsetHeader.astro';
-import { natalPoints } from '../lib/transit-config';
+import { majorAspects, minorAspects, natalPoints } from '../lib/transit-config';
+import { parsePeopleFilters, defaultPeopleFilters } from '../lib/url-resolver';
+
+// Filters persist in the URL as ?transit_filters=group:name,... — the same
+// mechanism the People tab uses for ?people_filters.
+const rawFilters = Astro.url.searchParams.get('transit_filters');
+const filters = rawFilters !== null ? parsePeopleFilters(rawFilters) : defaultPeopleFilters();
 ---
 <section
   id="transits"
@@ -15,79 +27,148 @@ import { natalPoints } from '../lib/transit-config';
   tabindex="0"
   hidden
 >
-  <h2>Transits</h2>
-
-  <!-- Top Datewheel Bar: year selector only -->
   <DateWheelBar
-    label="Transit year"
+    label="Transit window"
     showYear={true}
+    showSpan={true}
     showMonth={false}
     showDay={false}
     showHours={false}
     showMinutes={false}
-    showLocation={false}
+    showLocation={true}
+    cityId="transits-city"
+    cityErrorId="transits-error"
   />
 
-  <!-- Filter Sidebar: matching People tab implementation -->
-  <aside class="transit-filters sidebar-left" aria-label="Transit filters" x-data>
-    <fieldset aria-labelledby="mundane-transits-legend" class="mundane-transits-fieldset">
-      <FieldsetHeader legend="Mundane transits" legendId="mundane-transits-legend" />
-      <label class="mundane-transits-toggle">
-        <input type="checkbox" x-model="$store.transitFilters.mundaneTransits" />
-        Mundane transits
-      </label>
-    </fieldset>
-    <PeopleFieldset mode="checkbox" />
-    <FilterFieldset
-      store="transitFilters"
-      group="natal"
-      legend="Natal points"
-      names={natalPoints.map((item) => item.name)}
-    />
-  </aside>
+  <div class="transits-layout">
+    <aside class="transit-filters sidebar-left" aria-label="People and natal points">
+      <PeopleFieldset mode="radio" idPrefix="transits-people-list" />
+      <FilterFieldset
+        mode="url"
+        store="transitFilters"
+        group="natal"
+        legend="Natal points"
+        names={natalPoints.map((item) => item.name)}
+        checked={filters.natal}
+      />
+    </aside>
 
-  <!-- Main content: Transit list -->
-  <div class="transits-list">
-    <div id="transit-data-loader" class="transit-loader is-loading" role="status">
-      <span class="transit-loader-spinner"></span>
+    <div class="transits-list">
+      <div id="transit-data-loader" class="transit-loader is-loading" role="status">
+        <span class="transit-loader-spinner"></span>
+      </div>
+      <div id="transit-results-list" class="transits-list-wrap">
+        <!-- Transit list will be populated here -->
+      </div>
     </div>
-    <div id="transit-results-list" class="transits-list-wrap">
-      <!-- Transit list will be populated here -->
-    </div>
+
+    <aside class="transit-filters sidebar-right" aria-label="Motion and aspects">
+      <FilterFieldset
+        mode="url"
+        store="transitFilters"
+        group="motion"
+        legend="Motion"
+        names={['Direct', 'Retrograde']}
+        checked={filters.motion}
+      />
+      <FilterFieldset
+        mode="url"
+        store="transitFilters"
+        group="aspect"
+        legend="Major aspects"
+        names={majorAspects.map((item) => item.name)}
+        checked={filters.aspect}
+      />
+      <FilterFieldset
+        mode="url"
+        store="transitFilters"
+        group="aspect"
+        legend="Minor aspects"
+        names={minorAspects.map((item) => item.name)}
+        checked={filters.aspect}
+      />
+    </aside>
   </div>
 </section>
 
 <script>
-  import { initTransitsView, reapplyFilters } from '../scripts/transits-view';
+  import { initTransitsView, reapplyFilters, initSpanWheel } from '../scripts/transits-view';
   import { observationStore } from '../scripts/observation-state';
+  import { activeTab } from '../scripts/tab-state';
+  import { createCitySelect } from '../lib/city-select';
+  import { resolvePlaceForResolver } from '../lib/observation-place';
+  import { togglePeopleFilter, serializePeopleFilters } from '../lib/url-resolver';
 
   let initialized = false;
 
-  // Initialize when tab becomes active
+  // Initialize when the tab becomes active.
   document.addEventListener('tab-changed', async (e) => {
     if ((e as CustomEvent<{ tabId?: string }>).detail?.tabId === 'transits' && !initialized) {
       initialized = true;
+      await initSpanWheel();
       await initTransitsView();
     }
   });
 
-  // Reapply filters when store changes (event delegation on section)
+  // Toggle a filter in the URL, then re-render the list. The URL is the
+  // source of truth, so a reload restores the selection.
   const section = document.getElementById('transits');
   if (section) {
     section.addEventListener('change', (e) => {
-      const target = e.target as HTMLElement | null;
-      if (target?.matches('input[type="checkbox"]')) {
-        reapplyFilters();
-      }
+      const input = e.target as HTMLInputElement | null;
+      if (!input?.matches('input[type="checkbox"][data-filter]')) return;
+      const token = input.dataset.filter ?? '';
+      const url = new URL(window.location.href);
+      const state = togglePeopleFilter(url.searchParams.get('transit_filters'), token, input.checked);
+      url.searchParams.set('transit_filters', serializePeopleFilters(state));
+      window.history.pushState({}, '', url.toString());
+      reapplyFilters();
     });
   }
 
-  // Subscribe to observation changes while tab is active
+  // The location select edits the shared observation place, so the window's
+  // timezone and day grouping follow it.
+  const cityError = document.getElementById('transits-error');
+  const citySelectEl = document.getElementById('transits-city');
+  if (cityError && citySelectEl instanceof HTMLSelectElement) {
+    const city = createCitySelect(citySelectEl, cityError);
+    const currentCityId = () => {
+      const raw = city.getValue();
+      return String(Array.isArray(raw) ? raw[0] ?? '' : raw ?? '');
+    };
+    const syncCitySelect = (place: { id: string; label: string } | null) => {
+      if (!place) return;
+      if (currentCityId() === place.id) return;
+      city.addOption({ id: place.id, label: place.label }, true);
+      city.setValue(place.id, true);
+    };
+    syncCitySelect(observationStore().place);
+    observationStore().subscribe((obs) => syncCitySelect(obs.place));
+    city.on('change', async () => {
+      const cityId = currentCityId();
+      if (!cityId) return;
+      const place = await resolvePlaceForResolver(cityId);
+      if (!place) return;
+      const result = observationStore().changePlace(place);
+      if (!result.ok) syncCitySelect(observationStore().place);
+    });
+  }
+
+  // Refetch when the observation changes, but only while this tab is visible.
+  // A click-through sets the instant after switching tabs, so this must not
+  // refetch a window the user is leaving.
   observationStore().subscribe((obs) => {
-    if (initialized && obs?.place && obs?.instantUtc) {
-      initTransitsView();
+    if (initialized && activeTab() === 'transits' && obs?.place && obs?.instantUtc) {
+      void initTransitsView();
     }
   });
+
+  // Refetch when the selected person changes (the radio list pushes ?person=).
+  const onPersonChange = () => {
+    if (initialized && activeTab() === 'transits') void initTransitsView();
+  };
+  document.body.addEventListener('htmx:pushedIntoHistory', onPersonChange);
+  window.addEventListener('popstate', onPersonChange);
 </script>
 
 <style>

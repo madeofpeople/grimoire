@@ -13,7 +13,18 @@ export function closeTooltip() {
   tooltip = null;
 }
 
-export function openTooltip(span: TransitSpan, anchor: HTMLElement, person?: string, timeZone: string = 'UTC') {
+export interface TooltipAction {
+  label: string;
+  onClick: () => void;
+}
+
+export function openTooltip(
+  span: TransitSpan,
+  anchor: HTMLElement,
+  person?: string,
+  timeZone: string = 'UTC',
+  action?: TooltipAction,
+) {
   closeTooltip();
   const title = `${span.transit} ${span.aspect} natal ${span.natal}`;
   let birthday = '';
@@ -78,6 +89,19 @@ export function openTooltip(span: TransitSpan, anchor: HTMLElement, person?: str
     list.append(dt, dd);
   }
   tooltip.append(list);
+
+  if (action) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'transit-tooltip-action';
+    button.textContent = action.label;
+    button.addEventListener('click', () => {
+      closeTooltip();
+      action.onClick();
+    });
+    tooltip.append(button);
+  }
+
   document.body.append(tooltip);
 }
 
