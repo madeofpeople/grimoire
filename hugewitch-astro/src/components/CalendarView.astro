@@ -1,6 +1,6 @@
 ---
-// People section: date wheel bar, people fieldset, natal filter groups,
-// and people calendar.
+// Calendar section: date wheel bar, people fieldset, natal filter groups,
+// and the people calendar.
 //
 // The date wheel bar is the app's only date picker. This tab uses it in
 // date-only mode: the calendar date is picked, the wall-clock time of the
@@ -22,9 +22,9 @@ interface Props {
   tabKey?: string;
 }
 const {
-  idPrefix = 'people',
-  tabId = TAB_DOM_IDS.people,
-  tabKey = 'people',
+  idPrefix = 'calendar',
+  tabId = TAB_DOM_IDS.calendar,
+  tabKey = 'calendar',
 } = Astro.props;
 
 // The panel id matches the tab bar convention: the button id without '-tab'.
@@ -32,17 +32,17 @@ const panelId = tabId.replace(/-tab$/, '');
 const cityId = `${idPrefix}-city`;
 const cityErrorId = `${idPrefix}-error`;
 const errorsId = `${idPrefix}-errors`;
-const calendarId = `${idPrefix}-calendar`;
+const calendarId = `${idPrefix}-grid`;
 
 // Filter state is carried in the URL (?people_filters=group:name,...). The
 // checkboxes are rendered from it so a reload restores the selection.
 const rawFilters = Astro.url.searchParams.get('people_filters');
 const filters = rawFilters !== null ? parsePeopleFilters(rawFilters) : defaultPeopleFilters();
 
-const peopleNatal = [
+const calendarNatal = [
   { store: 'peopleFilters', group: 'natal', legend: 'Natal points', names: natalPoints.map((item) => item.name), dots: false, checked: filters.natal },
 ];
-const peopleRight = [
+const calendarRight = [
   { store: 'peopleFilters', group: 'motion', legend: 'Motion', names: ['Direct', 'Retrograde'], dots: false, checked: filters.motion },
   { store: 'peopleFilters', group: 'aspect', legend: 'Major aspects', names: majorAspects.map((item) => item.name), dots: false, checked: filters.aspect },
   { store: 'peopleFilters', group: 'aspect', legend: 'Minor aspects', names: minorAspects.map((item) => item.name), dots: false, checked: filters.aspect },
@@ -51,16 +51,16 @@ const peopleRight = [
 
 <section
   id={panelId}
-  class="people-view"
+  class="calendar-view"
   role="tabpanel"
   aria-labelledby={tabId}
   tabindex="0"
   hidden
-  data-people-view={idPrefix}
-  data-people-tab={tabKey}
+  data-calendar-view={idPrefix}
+  data-calendar-tab={tabKey}
 >
   <DateWheelBar label="Calendar date" cityId={cityId} cityErrorId={cityErrorId} showTime={false} />
-  <div class="transits-layout people">
+  <div class="transits-layout calendar">
     <aside class="transit-filters sidebar-left" aria-label="People and natal points">
       <fieldset aria-labelledby="mundane-transits-legend" class="mundane-transits-fieldset">
         <FieldsetHeader legend="Mundane transits" legendId="mundane-transits-legend" />
@@ -82,7 +82,7 @@ const peopleRight = [
         </label>
       </fieldset>
       <PeopleFieldset mode="checkbox" />
-      {peopleNatal.map((filterGroup) => <FilterFieldset {...filterGroup} />)}</aside>
+      {calendarNatal.map((filterGroup) => <FilterFieldset {...filterGroup} />)}</aside>
     <div class="transits-calendar">
       <div id={errorsId}></div>
       <div class="people-calendar-wrap">
@@ -93,7 +93,7 @@ const peopleRight = [
       </div>
     </div>
     <aside class="transit-filters sidebar-right" aria-label="Aspects">
-      {peopleRight.map((filterGroup) => <FilterFieldset {...filterGroup} />)}
+      {calendarRight.map((filterGroup) => <FilterFieldset {...filterGroup} />)}
     </aside>
   </div>
 </section>
@@ -112,10 +112,10 @@ const peopleRight = [
   // from the DOM: each section carries its own id prefix.
   const store = observationStore();
 
-  for (const view of document.querySelectorAll<HTMLElement>('[data-people-view]')) {
-    const prefix = view.dataset.peopleView ?? 'people';
+  for (const view of document.querySelectorAll<HTMLElement>('[data-calendar-view]')) {
+    const prefix = view.dataset.calendarView ?? 'calendar';
     // The canonical tab key, used to match the tab-changed events.
-    const tabKey = view.dataset.peopleTab ?? 'people';
+    const tabKey = view.dataset.calendarTab ?? 'calendar';
     const cityError = view.querySelector<HTMLElement>(`#${prefix}-error`);
     const citySelectEl = view.querySelector<HTMLSelectElement>(`#${prefix}-city`);
     if (!cityError || !citySelectEl) continue;
@@ -190,7 +190,7 @@ const peopleRight = [
     document.addEventListener('tab-changing', (event) => {
       const { fromTab, toTab } = (event as CustomEvent).detail;
       if (fromTab === tabKey) {
-        console.log('[PeopleView] tab-changing away from people:', toTab);
+        console.log('[CalendarView] tab-changing away from calendar:', toTab);
       }
     });
 

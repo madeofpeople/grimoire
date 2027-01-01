@@ -302,12 +302,12 @@ function setupTriggers(): void {
 }
 
 /**
- * Start Chart requests and People calendar setup.
+ * Start Chart requests and Calendar setup.
  */
 function startConsumers(): void {
   // Dispatch events to start the consumers
   const tab = activeTab();
-  if (tab === 'people') {
+  if (tab === 'calendar') {
     document.dispatchEvent(new CustomEvent('people:init', { detail: { tabId: tab } }));
   }
   if (tab === 'transits') {

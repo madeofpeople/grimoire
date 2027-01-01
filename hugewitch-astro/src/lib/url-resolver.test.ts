@@ -58,12 +58,12 @@ describe('resolveUrlState', () => {
   // Case 2: Valid People URL
   it('resolves valid People URL with both people selected in PB order', async () => {
     const input = makeInput({
-      search: `?${URL_PARAM_TAB}=people&${URL_PARAM_DATE}=2026-12-07T19:30:00Z&${URL_PARAM_PLACE}=5128581&${URL_PARAM_PEOPLE}=pb_b,pb_a`,
+      search: `?${URL_PARAM_TAB}=calendar&${URL_PARAM_DATE}=2026-12-07T19:30:00Z&${URL_PARAM_PLACE}=5128581&${URL_PARAM_PEOPLE}=pb_b,pb_a`,
       resolvePlace: makeResolvePlace('5128581'),
       people,
     });
     const result = await resolveUrlState(input);
-    expect(result.tab).toBe('people');
+    expect(result.tab).toBe('calendar');
     expect(result.instantUtc).toBe('2026-12-07T19:30:00Z');
     expect(result.placeId).toBe('5128581');
     expect(result.peoplePersonIds).toEqual(['pb_a', 'pb_b']); // PB order
@@ -73,13 +73,13 @@ describe('resolveUrlState', () => {
   // Case 3: Explicit empty People selection (people=)
   it('resolves explicit empty People selection', async () => {
     const input = makeInput({
-      search: `?${URL_PARAM_TAB}=people&${URL_PARAM_DATE}=2026-12-07T19:30:00Z&${URL_PARAM_PLACE}=5128581&${URL_PARAM_PEOPLE}=`,
+      search: `?${URL_PARAM_TAB}=calendar&${URL_PARAM_DATE}=2026-12-07T19:30:00Z&${URL_PARAM_PLACE}=5128581&${URL_PARAM_PEOPLE}=`,
       resolvePlace: makeResolvePlace('5128581'),
       people,
       session: { peoplePersonIds: ['pb_a'] },
     });
     const result = await resolveUrlState(input);
-    expect(result.tab).toBe('people');
+    expect(result.tab).toBe('calendar');
     expect(result.peoplePersonIds).toEqual([]);
     expect(result.warnings).toHaveLength(0);
   });
@@ -100,10 +100,10 @@ describe('resolveUrlState', () => {
   it('warns on unknown tab and falls back to session then chart', async () => {
     const input = makeInput({
       search: `?${URL_PARAM_TAB}=unknown`,
-      session: { tab: 'people' },
+      session: { tab: 'calendar' },
     });
     const result = await resolveUrlState(input);
-    expect(result.tab).toBe('people');
+    expect(result.tab).toBe('calendar');
     expect(result.warnings.some(w => w.parameter === 'tab')).toBe(true);
   });
 
@@ -116,23 +116,14 @@ describe('resolveUrlState', () => {
     expect(result.warnings.some(w => w.parameter === 'tab')).toBe(true);
   });
 
-  // The duplicate People tab was removed: its old URLs resolve to People.
-  it('resolves the removed peopleAlt tab to People', async () => {
+  // The old People tab was renamed: its old URLs resolve to Calendar.
+  it('resolves the legacy people tab to Calendar', async () => {
     const input = makeInput({
-      search: `?${URL_PARAM_TAB}=peopleAlt`,
+      search: `?${URL_PARAM_TAB}=people`,
     });
     const result = await resolveUrlState(input);
-    expect(result.tab).toBe('people');
+    expect(result.tab).toBe('calendar');
     expect(result.warnings.some(w => w.parameter === 'tab')).toBe(true);
-  });
-
-  it('resolves a session tab of peopleAlt to People', async () => {
-    const input = makeInput({
-      search: '',
-      session: { tab: 'peopleAlt' },
-    });
-    const result = await resolveUrlState(input);
-    expect(result.tab).toBe('people');
   });
 
   // Case 6: Invalid date
@@ -241,7 +232,7 @@ describe('resolveUrlState', () => {
   // Case 13: Unknown PB person ID
   it('warns and drops unknown PB person ID', async () => {
     const input = makeInput({
-      search: `?${URL_PARAM_TAB}=people&${URL_PARAM_PEOPLE}=unknown_id`,
+      search: `?${URL_PARAM_TAB}=calendar&${URL_PARAM_PEOPLE}=unknown_id`,
       people,
     });
     const result = await resolveUrlState(input);
@@ -252,7 +243,7 @@ describe('resolveUrlState', () => {
   // Case 14: Mixed valid and unknown IDs
   it('keeps valid IDs, drops unknown with warning', async () => {
     const input = makeInput({
-      search: `?${URL_PARAM_TAB}=people&${URL_PARAM_PEOPLE}=pb_a,unknown_id`,
+      search: `?${URL_PARAM_TAB}=calendar&${URL_PARAM_PEOPLE}=pb_a,unknown_id`,
       people,
     });
     const result = await resolveUrlState(input);
@@ -298,7 +289,7 @@ describe('resolveUrlState', () => {
   // Case 16: Duplicate PB person IDs
   it('collapses duplicate IDs to one entry', async () => {
     const input = makeInput({
-      search: `?${URL_PARAM_TAB}=people&${URL_PARAM_PEOPLE}=pb_a,pb_a,pb_b`,
+      search: `?${URL_PARAM_TAB}=calendar&${URL_PARAM_PEOPLE}=pb_a,pb_a,pb_b`,
       people,
     });
     const result = await resolveUrlState(input);
@@ -308,7 +299,7 @@ describe('resolveUrlState', () => {
   // Case 17: Missing PB records
   it('warns and empty selection when PB records missing', async () => {
     const input = makeInput({
-      search: `?${URL_PARAM_TAB}=people&${URL_PARAM_PEOPLE}=pb_a`,
+      search: `?${URL_PARAM_TAB}=calendar&${URL_PARAM_PEOPLE}=pb_a`,
       people: [],
     });
     const result = await resolveUrlState(input);
@@ -319,7 +310,7 @@ describe('resolveUrlState', () => {
   // Case 18: PB request failure
   it('preserves raw URL people value and warns on PB failure', async () => {
     const input = makeInput({
-      search: `?${URL_PARAM_TAB}=people&${URL_PARAM_PEOPLE}=pb_a,pb_b`,
+      search: `?${URL_PARAM_TAB}=calendar&${URL_PARAM_PEOPLE}=pb_a,pb_b`,
       people: null, // PB failed
     });
     const result = await resolveUrlState(input);
@@ -330,11 +321,11 @@ describe('resolveUrlState', () => {
   // Case 19: Unknown query-parameter preservation
   it('preserves unknown query parameters', async () => {
     const input = makeInput({
-      search: `?${URL_PARAM_TAB}=people&utm_source=email`,
+      search: `?${URL_PARAM_TAB}=calendar&utm_source=email`,
     });
     const result = await resolveUrlState(input);
     // The resolver doesn't strip unknown params - they're preserved by URLSearchParams
-    expect(result.tab).toBe('people');
+    expect(result.tab).toBe('calendar');
   });
 
   // Case 20: Hash preservation is tested in buildCanonicalUrl (see below)
@@ -342,7 +333,7 @@ describe('resolveUrlState', () => {
   // Case 21: Canonical ordering of People IDs
   it('orders People IDs by PocketBase order, not URL order', async () => {
     const input = makeInput({
-      search: `?${URL_PARAM_TAB}=people&${URL_PARAM_PEOPLE}=pb_c,pb_a,pb_b`,
+      search: `?${URL_PARAM_TAB}=calendar&${URL_PARAM_PEOPLE}=pb_c,pb_a,pb_b`,
       people, // PB order: pb_a, pb_b, pb_c
     });
     const result = await resolveUrlState(input);
@@ -353,7 +344,7 @@ describe('resolveUrlState', () => {
   it('uses destination tab selection; observation unchanged', async () => {
     const input = makeInput({
       search: `?${URL_PARAM_TAB}=chart&${URL_PARAM_PERSON}=pb_a`,
-      session: { tab: 'people', peoplePersonIds: ['pb_b'] },
+      session: { tab: 'calendar', peoplePersonIds: ['pb_b'] },
       people,
     });
     const result = await resolveUrlState(input);
@@ -377,7 +368,7 @@ describe('buildCanonicalUrl', () => {
   it('preserves unknown query parameters', () => {
     const url = new URL('http://example.com/?utm_source=email');
     const state: CanonicalUrlInput = {
-      tab: 'people',
+      tab: 'calendar',
       instantUtc: '2026-12-07T19:30:00Z',
       placeId: '5128581',
       chartPersonId: null,
@@ -391,7 +382,7 @@ describe('buildCanonicalUrl', () => {
   it('preserves hash', () => {
     const url = new URL('http://example.com/#section');
     const state: CanonicalUrlInput = {
-      tab: 'people',
+      tab: 'calendar',
       instantUtc: '2026-12-07T19:30:00Z',
       placeId: '5128581',
       chartPersonId: null,
@@ -405,7 +396,7 @@ describe('buildCanonicalUrl', () => {
   it('writes people= for explicit empty People selection', () => {
     const url = new URL('http://example.com/');
     const state: CanonicalUrlInput = {
-      tab: 'people',
+      tab: 'calendar',
       instantUtc: '2026-12-07T19:30:00Z',
       placeId: '5128581',
       chartPersonId: null,
@@ -449,7 +440,7 @@ describe('buildCanonicalUrl', () => {
   it('drops person= on the People tab', () => {
     const url = new URL('http://example.com/?person=pb_a');
     const state: CanonicalUrlInput = {
-      tab: 'people',
+      tab: 'calendar',
       instantUtc: '2026-12-07T19:30:00Z',
       placeId: '5128581',
       chartPersonId: 'pb_a',
@@ -483,12 +474,12 @@ describe('buildCanonicalUrl', () => {
     const { resolveUrlState } = await import('./url-resolver');
     
     const input1 = makeInput({
-      search: `?${URL_PARAM_TAB}=people&${URL_PARAM_PEOPLE}=pb_a%2Cpb_b`,
+      search: `?${URL_PARAM_TAB}=calendar&${URL_PARAM_PEOPLE}=pb_a%2Cpb_b`,
       resolvePlace: makeResolvePlace('5128581'),
       people,
     });
     const input2 = makeInput({
-      search: `?${URL_PARAM_TAB}=people&${URL_PARAM_PEOPLE}=pb_a,pb_b`,
+      search: `?${URL_PARAM_TAB}=calendar&${URL_PARAM_PEOPLE}=pb_a,pb_b`,
       resolvePlace: makeResolvePlace('5128581'),
       people,
     });
@@ -553,7 +544,7 @@ describe('people filters URL param', () => {
 
   it('resolves people_filters from the URL', async () => {
     const result = await resolveUrlState(makeInput({
-      search: `?${URL_PARAM_TAB}=people&${URL_PARAM_PEOPLE_FILTERS}=natal:Sun,aspect:trine`,
+      search: `?${URL_PARAM_TAB}=calendar&${URL_PARAM_PEOPLE_FILTERS}=natal:Sun,aspect:trine`,
       resolvePlace: makeResolvePlace('5128581'),
       people,
     }));
@@ -567,7 +558,7 @@ describe('people filters URL param', () => {
     state.natal.Sun = true;
 
     const peopleUrl = buildCanonicalUrl(new URL('http://example.com/'), {
-      tab: 'people',
+      tab: 'calendar',
       instantUtc: '2026-12-07T19:30:00Z',
       placeId: '5128581',
       chartPersonId: null,

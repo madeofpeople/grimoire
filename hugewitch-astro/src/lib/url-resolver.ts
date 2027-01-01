@@ -175,7 +175,7 @@ export async function resolveUrlState(input: ResolverInput): Promise<ResolvedSta
       tab = legacyTab;
       warnings.push({
         parameter: 'tab',
-        message: `The "${urlTab}" tab was removed. Showing ${legacyTab === 'people' ? 'People' : legacyTab}.`,
+        message: `The "${urlTab}" tab was removed. Showing ${legacyTab === 'calendar' ? 'Calendar' : legacyTab}.`,
       });
     } else {
       if (urlTab) {
@@ -258,8 +258,8 @@ export async function resolveUrlState(input: ResolverInput): Promise<ResolvedSta
   let peopleChartPersonId: string | null = null;
   let peoplePersonIds: string[] = [];
 
-  if (tab === 'people') {
-    // The People tab processes URL person IDs from the "people" parameter.
+  if (tab === 'calendar') {
+    // The Calendar tab processes URL person IDs from the "people" parameter.
     if (urlPeopleRaw !== null) {
       // Explicit empty value clears the selection
       if (urlPeopleRaw === '') {
@@ -393,8 +393,8 @@ export function buildCanonicalUrl(
       } else {
         url.searchParams.delete(URL_PARAM_PERSON);
       }
-    } else if (state.tab === 'people') {
-      // The People tab carries a list in "people"; "person" belongs to the
+    } else if (state.tab === 'calendar') {
+      // The Calendar tab carries a list in "people"; "person" belongs to the
       // Chart tab and is removed here.
       url.searchParams.delete(URL_PARAM_PERSON);
       if (state.peoplePersonIds.length > 0) {

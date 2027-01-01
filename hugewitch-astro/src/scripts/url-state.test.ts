@@ -229,15 +229,15 @@ describe('url-state initialization barrier', () => {
     const placeBefore = observationStore().place?.id;
     const writesBefore = replaceStateCalls.length;
 
-    // Switch to the People tab the way the tab bar does.
-    const peopleButton = (globalThis as unknown as { document: { getElementById(id: string): TabButton | null } })
-      .document.getElementById(TAB_DOM_IDS.people);
-    peopleButton?.click();
+    // Switch to the Calendar tab the way the tab bar does.
+    const calendarButton = (globalThis as unknown as { document: { getElementById(id: string): TabButton | null } })
+      .document.getElementById(TAB_DOM_IDS.calendar);
+    calendarButton?.click();
     await new Promise((resolve) => setTimeout(resolve, 0));
 
     const written = new URL(replaceStateCalls[replaceStateCalls.length - 1].url);
     expect(replaceStateCalls.length).toBeGreaterThan(writesBefore);
-    expect(written.searchParams.get('tab')).toBe('people');
+    expect(written.searchParams.get('tab')).toBe('calendar');
     // The observation is shared across tabs and must not change.
     expect(observationStore().instantUtc).toBe(observationBefore);
     expect(observationStore().place?.id).toBe(placeBefore);
@@ -263,7 +263,7 @@ describe('url-state initialization barrier', () => {
   });
 
   it('keeps the People list in the people parameter on the People tab', async () => {
-    installDom('http://localhost:4321/?tab=people&people=pb_a,pb_b&date=2026-12-07T19:30:00Z&place=5128581');
+    installDom('http://localhost:4321/?tab=calendar&people=pb_a,pb_b&date=2026-12-07T19:30:00Z&place=5128581');
 
     const { initUrlState } = await import('./url-state');
     const resolved = await initUrlState();
