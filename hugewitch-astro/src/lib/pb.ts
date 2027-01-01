@@ -9,7 +9,13 @@ import PocketBase from 'pocketbase';
 // network hostname, which the browser cannot resolve.
 export const pb = new PocketBase(import.meta.env.PUBLIC_PB_URL || 'http://127.0.0.1:8093');
 
-const COOKIE_OPTIONS = { httpOnly: false, secure: false, sameSite: 'Lax' as const, path: '/' };
+const COOKIE_OPTIONS = {
+  httpOnly: false,
+  // Secure on HTTPS so the browser keeps sending it on the production domain.
+  secure: typeof window !== 'undefined' && window.location.protocol === 'https:',
+  sameSite: 'Lax' as const,
+  path: '/',
+};
 
 /**
  * Restores the signed-in session from the auth cookie.
