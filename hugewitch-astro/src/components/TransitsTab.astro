@@ -11,6 +11,7 @@
 import DateWheelBar from './date-wheel-bar/date-wheel-bar.astro';
 import PeopleFieldset from './people-fieldset/people-fieldset.astro';
 import FilterFieldset from './FilterFieldset.astro';
+import FieldsetHeader from './FieldsetHeader.astro';
 import { majorAspects, minorAspects, natalPoints } from '../lib/transit-config';
 import { parsePeopleFilters, defaultPeopleFilters } from '../lib/url-resolver';
 
@@ -18,6 +19,13 @@ import { parsePeopleFilters, defaultPeopleFilters } from '../lib/url-resolver';
 // mechanism the People tab uses for ?people_filters.
 const rawFilters = Astro.url.searchParams.get('transit_filters');
 const filters = rawFilters !== null ? parsePeopleFilters(rawFilters) : defaultPeopleFilters();
+
+// The orb limit persists in the URL as ?transit_orb=0.8. Starluck caps hits at
+// 0.8° (1.6° for the Moon), so that is the widest useful value.
+const MAX_ORB = 1.6;
+const rawOrb = Astro.url.searchParams.get('transit_orb');
+const parsedOrb = rawOrb !== null ? Number(rawOrb) : MAX_ORB;
+const orbLimit = Number.isFinite(parsedOrb) ? Math.min(Math.max(parsedOrb, 0), MAX_ORB) : MAX_ORB;
 ---
 <section
   id="transits"
@@ -62,7 +70,21 @@ const filters = rawFilters !== null ? parsePeopleFilters(rawFilters) : defaultPe
       </div>
     </div>
 
-    <aside class="transit-filters sidebar-right" aria-label="Motion and aspects">
+    <aside class="transit-filters sidebar-right" aria-label="Orb, motion and aspects">
+      <fieldset class="transit-orb-fieldset" aria-labelledby="transit-orb-legend">
+        <FieldsetHeader legend="Orb" legendId="transit-orb-legend" />
+        <label class="transit-orb-label">
+          <span>Within <output id="transit-orb-value">{orbLimit.toFixed(1)}</output>° of exact</span>
+          <input
+            type="range"
+            id="transit-orb"
+            min="0"
+            max={MAX_ORB}
+            step="0.1"
+            value={orbLimit}
+          />
+        </label>
+      </fieldset>
       <FilterFieldset
         mode="url"
         store="transitFilters"
@@ -109,6 +131,23 @@ const filters = rawFilters !== null ? parsePeopleFilters(rawFilters) : defaultPe
       await initTransitsView();
     }
   });
+
+  // The orb slider updates its readout live and re-renders on release, so
+  // dragging does not rebuild the table on every step.
+  const orbInput = document.getElementById('transit-orb') as HTMLInputElement | null;
+  const orbValue = document.getElementById('transit-orb-value');
+  if (orbInput) {
+    orbInput.addEventListener('input', () => {
+      if (orbValue) orbValue.textContent = Number(orbInput.value).toFixed(1);
+    });
+    orbInput.addEventListener('change', () => {
+      const value = Number(orbInput.value);
+      const url = new URL(window.location.href);
+      url.searchParams.set('transit_orb', value.toFixed(1));
+      window.history.replaceState({}, '', url.toString());
+      reapplyFilters();
+    });
+  }
 
   // Toggle a filter in the URL, then re-render the list. The URL is the
   // source of truth, so a reload restores the selection.

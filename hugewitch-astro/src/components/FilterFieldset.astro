@@ -4,41 +4,7 @@
 // HTMX fetches filtered people list when filters change.
 //
 import FieldsetHeader from './FieldsetHeader.astro';
-// Aspect symbol mapping using standard Unicode astrological symbols
-const aspectSymbols: Record<string, string> = {
-  conjunction: '☌',
-  opposition: '☍',
-  trine: '△',
-  square: '□',
-  sextile: '✶',
-  quincunx: '☎',
-  semisextile: '☌',
-  semisquare: '□',
-  sesquiquadrate: '□',
-  quintile: '✵',
-  biquintile: '✶',
-  decile: '✶',
-  tredecile: '✶',
-};
-
-// Natal point symbol mapping using standard Unicode astrological symbols
-const natalSymbols: Record<string, string> = {
-  Sun: '☉',
-  Moon: '☽',
-  Mercury: '☿',
-  Venus: '♀',
-  Mars: '♂',
-  Jupiter: '♃',
-  Saturn: '♄',
-  Uranus: '♅',
-  Neptune: '♆',
-  Pluto: '♇',
-  TrueNode: '☊',
-  Chiron: '⚷',
-  PartOfFortune: '⊕',
-  ASC: '↑',
-  MC: '☊',
-};
+import { aspectSymbols, natalSymbols } from '../lib/glyphs';
 
 interface Props {
   store: string;

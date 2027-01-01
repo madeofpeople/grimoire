@@ -9,6 +9,13 @@
 }
 
 .transit-filters {
+  // Keep the sidebars in view while the middle column scrolls. The max-height
+  // lets a tall filter list scroll on its own instead of running off screen.
+  position: sticky;
+  top: 1rem;
+  align-self: start;
+  max-height: calc(100vh - 2rem);
+  overflow-y: auto;
   margin-bottom: 2rem;
 
   label {
@@ -72,10 +79,10 @@
   }
 
   .transit-count {
+    border-radius: 4px;
     margin-left: auto;
-    padding: 1px 8px;
-    border-radius: 999px;
-    background: var(--color-surface-dim);
+    padding: 3px 4px;
+    background: var(--color-background);
     color: var(--color-section-text);
     font-size: var(--font-size-sm);
     font-weight: 400;
@@ -107,44 +114,66 @@
   padding: 2rem;
 }
 
-.transit-aspect-group {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-
-.transit-aspect-title {
-  margin: 0;
+.transit-table {
+  width: 100%;
+  border-collapse: collapse;
   font-size: var(--font-size-sm);
-  font-weight: 600;
-  color: var(--color-section-text);
+
+  th,
+  td {
+    padding: 4px 8px;
+    text-align: left;
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  thead th {
+    color: var(--color-section-text);
+    font-weight: 600;
+  }
+
+  .transit-aspect-row th {
+    padding-top: 14px;
+    color: var(--color-section-text);
+    font-weight: 600;
+    border-bottom: none;
+  }
+
+  .transit-row {
+    cursor: pointer;
+
+    // Subtle zebra striping, per group.
+    &.transit-row-alt {
+      background: rgba(255, 255, 255, 0.03);
+    }
+
+    &:hover {
+      background: rgba(255, 255, 255, 0.06);
+    }
+
+    // Retrograde passes sit on a slightly darker row than the surface. This
+    // wins over the stripe so the retrograde cue is never lost.
+    &.transit-row-retro {
+      background: var(--color-background);
+
+      &:hover {
+        background: rgba(255, 255, 255, 0.08);
+      }
+    }
+  }
 }
 
-.transit-occurrences {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
+.transit-orb-fieldset {
+  .transit-orb-label {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    margin: 0 0 4px;
+    font-size: var(--font-size-description);
+  }
 
-.transit-occurrence {
-  padding: 2px 8px;
-  border: 1px solid var(--color-border);
-  border-radius: 3px;
-  color: var(--color-section-text);
-  font-size: var(--font-size-sm);
-  cursor: pointer;
-}
-
-.transit-occurrence-retro {
-  color: var(--color-primary);
-}
-
-.transit-occurrence-retro-symbol {
-  margin-right: 4px;
-  font-weight: 700;
+  input[type='range'] {
+    width: 100%;
+  }
 }
 
 // "Look further" sits at the end of each accordion. While it extends, a

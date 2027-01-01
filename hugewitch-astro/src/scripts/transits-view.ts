@@ -12,12 +12,17 @@ import { observationStore } from './observation-state';
 import { instantToWall } from '../lib/observation-time';
 import { applyTab } from './url-state';
 import { openTooltip } from './tooltip';
+import { formatDegree } from '../lib/format';
+import { aspectSymbols, natalSymbols } from '../lib/glyphs';
 import { parsePeopleFilters, defaultPeopleFilters } from '../lib/url-resolver';
 import Alpine from 'alpinejs';
 
 const DEFAULT_SPAN_MONTHS = 3;
 const MAX_SPAN_MONTHS = 12;
 const ORB_THRESHOLD = 5;
+// Starluck caps forecast hits at 0.8° (1.6° for the Moon), so this is the
+// widest orb the slider can meaningfully offer.
+const MAX_ORB = 1.6;
 // The accordion throbber fades in, holds, then fades out. The hold keeps it
 // from flashing when the fetch is faster than the animation.
 const THROBBER_FADE_MS = 200;
@@ -56,6 +61,57 @@ function buildInclude(orbThreshold: number) {
     if (Math.abs(hit.orb_diff) > orbThreshold) return false;
     return true;
   };
+}
+
+/**
+ * The open accordions persist in the URL (?transit_open=Sun,Moon), the same
+ * mechanism the filters use, so a reload restores them.
+ */
+function readOpenPlanets(): Set<string> {
+  if (typeof window === 'undefined') return new Set();
+  const raw = new URLSearchParams(window.location.search).get('transit_open');
+  if (!raw) return new Set();
+  return new Set(raw.split(',').map((name) => name.trim()).filter(Boolean));
+}
+
+/**
+ * The orb limit persists in the URL (?transit_orb=0.8), the same mechanism the
+ * filters use. Defaults to the widest orb Starluck returns.
+ */
+function readOrbLimit(): number {
+  if (typeof window === 'undefined') return MAX_ORB;
+  const raw = new URLSearchParams(window.location.search).get('transit_orb');
+  if (raw === null) return MAX_ORB;
+  const value = Number(raw);
+  if (!Number.isFinite(value)) return MAX_ORB;
+  return Math.min(Math.max(value, 0), MAX_ORB);
+}
+
+function writeOpenPlanets(open: Set<string>): void {
+  const url = new URL(window.location.href);
+  if (open.size > 0) {
+    url.searchParams.set('transit_open', [...open].join(','));
+  } else {
+    url.searchParams.delete('transit_open');
+  }
+  window.history.replaceState({}, '', url.toString());
+}
+
+function formatPeak(iso: string): string {
+  return new Intl.DateTimeFormat('en-US', {
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: currentTz,
+  }).format(new Date(iso));
+}
+
+function formatDuration(firstDate: string, lastDate: string): string {
+  const days = Math.round(
+    (Date.parse(`${lastDate}T00:00:00Z`) - Date.parse(`${firstDate}T00:00:00Z`)) / 86_400_000,
+  ) + 1;
+  return `${days}d`;
 }
 
 function formatDateRange(firstDate: string, lastDate: string): string {
@@ -178,12 +234,8 @@ function renderTransits(spans: TransitSpan[]): void {
 
   const personName = (Alpine.store('chartPerson') as { current?: { name: string } } | undefined)?.current?.name;
 
-  // Keep the accordions the user has opened open across a re-render, so
-  // "Look further" does not collapse the list they are reading.
-  const openPlanets = new Set(
-    Array.from(list.querySelectorAll<HTMLDetailsElement>('details.transit-detail[open]'))
-      .map((detail) => detail.dataset.planet ?? ''),
-  );
+  // The open accordions persist in the URL, so a reload restores them.
+  const openPlanets = readOpenPlanets();
 
   list.innerHTML = '';
 
@@ -209,6 +261,14 @@ function renderTransits(spans: TransitSpan[]): void {
     detail.open = openPlanets.has(planetName);
     if (extending && detail.open) detail.classList.add('is-loading');
 
+    detail.addEventListener('toggle', () => {
+      const open = readOpenPlanets();
+      if (detail.open === open.has(planetName)) return;
+      if (detail.open) open.add(planetName);
+      else open.delete(planetName);
+      writeOpenPlanets(open);
+    });
+
     const summary = document.createElement('summary');
     summary.style.display = 'flex';
     summary.style.alignItems = 'center';
@@ -223,7 +283,7 @@ function renderTransits(spans: TransitSpan[]): void {
 
     const count = document.createElement('span');
     count.className = 'transit-count';
-    count.textContent = `(${planetSpans.length})`;
+    count.textContent = `${planetSpans.length}`;
 
     summary.append(glyph, name, count);
     detail.appendChild(summary);
@@ -231,10 +291,25 @@ function renderTransits(spans: TransitSpan[]): void {
     const body = document.createElement('div');
     body.className = 'transit-detail-body';
 
-    // One heading per aspect/natal pair. The accordion already says the
-    // transiting planet, so the heading reads "trine Moon". Passes stay
-    // separate underneath: a retrograde transit happening three times is the
-    // interesting part, not something to merge.
+    // A table per accordion: the data that used to live in the tooltip is
+    // visible at a glance. Rows are grouped by aspect/natal, so the group
+    // header reads "trine Moon" and the passes stay separate underneath.
+    const table = document.createElement('table');
+    table.className = 'transit-table';
+
+    const thead = document.createElement('thead');
+    const headRow = document.createElement('tr');
+    for (const label of ['Dates', 'Duration', 'Peak', 'Orb', 'House', 'R', 'C']) {
+      const th = document.createElement('th');
+      th.scope = 'col';
+      th.textContent = label;
+      headRow.appendChild(th);
+    }
+    thead.appendChild(headRow);
+    table.appendChild(thead);
+
+    const tbody = document.createElement('tbody');
+
     const byAspect = new Map<string, TransitSpan[]>();
     for (const span of planetSpans) {
       const key = `${span.aspect}|${span.natal}`;
@@ -246,42 +321,60 @@ function renderTransits(spans: TransitSpan[]): void {
     for (const [key, groupSpans] of byAspect) {
       const [aspect, natal] = key.split('|');
 
-      const group = document.createElement('div');
-      group.className = 'transit-aspect-group';
+      const groupRow = document.createElement('tr');
+      groupRow.className = 'transit-aspect-row';
+      const groupCell = document.createElement('th');
+      groupCell.colSpan = 7;
+      groupCell.scope = 'colgroup';
+      groupCell.textContent = [aspectSymbols[aspect], aspect, natalSymbols[natal], natal]
+        .filter(Boolean)
+        .join(' ');
+      groupRow.appendChild(groupCell);
+      tbody.appendChild(groupRow);
 
-      const heading = document.createElement('h4');
-      heading.className = 'transit-aspect-title';
-      heading.textContent = `${aspect} ${natal}`;
-      group.appendChild(heading);
-
-      const occurrences = document.createElement('ul');
-      occurrences.className = 'transit-occurrences';
-
+      let rowIndex = 0;
       for (const span of groupSpans) {
-        const pill = document.createElement('li');
-        pill.className = 'transit-occurrence';
-        if (span.closest.is_retrograde) {
-          pill.classList.add('transit-occurrence-retro');
-          const symbol = document.createElement('span');
-          symbol.className = 'transit-occurrence-retro-symbol';
-          symbol.textContent = '℞';
-          symbol.setAttribute('aria-label', 'retrograde');
-          pill.appendChild(symbol);
-        }
-        pill.append(formatDateRange(span.firstDate, span.lastDate));
-        pill.addEventListener('click', (event) => {
+        const row = document.createElement('tr');
+        row.className = 'transit-row';
+        if (rowIndex % 2 === 1) row.classList.add('transit-row-alt');
+        if (span.closest.is_retrograde) row.classList.add('transit-row-retro');
+        rowIndex++;
+
+        const dates = document.createElement('td');
+        dates.textContent = formatDateRange(span.firstDate, span.lastDate);
+
+        const duration = document.createElement('td');
+        duration.textContent = formatDuration(span.firstDate, span.lastDate);
+
+        const peak = document.createElement('td');
+        peak.textContent = formatPeak(span.peakUtc);
+
+        const orb = document.createElement('td');
+        orb.textContent = formatDegree(span.peakOrb);
+
+        const house = document.createElement('td');
+        house.textContent = String(span.natalHouse);
+
+        const retro = document.createElement('td');
+        retro.textContent = span.closest.is_retrograde ? '℞' : '';
+
+        const combust = document.createElement('td');
+        combust.textContent = span.closest.is_combust ? 'C' : '';
+
+        row.append(dates, duration, peak, orb, house, retro, combust);
+        row.addEventListener('click', (event) => {
           event.stopPropagation();
-          openTooltip(span, pill, personName, currentTz, {
+          openTooltip(span, row, personName, currentTz, {
             label: 'View chart',
             onClick: () => goToChart(span),
           });
         });
-        occurrences.appendChild(pill);
+        tbody.appendChild(row);
       }
-
-      group.appendChild(occurrences);
-      body.appendChild(group);
     }
+
+    table.appendChild(tbody);
+    body.appendChild(table);
 
     // The extend control lives at the end of each accordion. It extends the
     // global window, not this planet's list.
@@ -312,7 +405,10 @@ function renderTransits(spans: TransitSpan[]): void {
 function render(): void {
   const include = buildInclude(ORB_THRESHOLD);
   const spans = groupTransits(cachedHits, currentTz, include, ORB_THRESHOLD);
-  renderTransits(spans);
+  // Filter spans, not hits: a pass that never gets close to exact is hidden,
+  // but the passes that remain keep their full bounds.
+  const orbLimit = readOrbLimit();
+  renderTransits(spans.filter((span) => span.peakOrb <= orbLimit));
 }
 
 async function extendWindow(): Promise<void> {

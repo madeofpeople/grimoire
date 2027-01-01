@@ -14,6 +14,11 @@ import { SESSION_KEY_CHART_PERSON_ID } from '../types/app-state';
 const STORAGE_KEY = SESSION_KEY_CHART_PERSON_ID;
 const chartLoader = document.querySelector<HTMLElement>('[data-chart-loader]');
 
+// A chart cached on the person record returns in a few milliseconds. Showing
+// the overlay for that flashes it on every person switch, so it only appears
+// when the request is slow enough to be a real Starluck calculation.
+const LOADER_DELAY_MS = 150;
+
 interface ChartPersonState {
   current: (Person & { id: string }) | null;
   moon_lon: number | null;
@@ -68,7 +73,9 @@ function clearChartPerson(): void {
 async function loadChart(personId: string): Promise<void> {
   if (personId === currentPersonId) return;
   currentPersonId = personId;
-  setChartLoading(true);
+
+  const loaderTimer = setTimeout(() => setChartLoading(true), LOADER_DELAY_MS);
+
   try {
     const response = await fetch(`/api/chart?person=${encodeURIComponent(personId)}`, { credentials: 'include' });
     const result = await response.json();
@@ -91,6 +98,7 @@ async function loadChart(personId: string): Promise<void> {
     currentPersonId = null;
     onErrorCallback?.(error instanceof Error ? error.message : 'Unable to load the chart.');
   } finally {
+    clearTimeout(loaderTimer);
     setChartLoading(false);
   }
 }

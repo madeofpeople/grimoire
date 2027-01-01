@@ -587,3 +587,16 @@ describe('people filters URL param', () => {
     expect(chartUrl.searchParams.has(URL_PARAM_PEOPLE_FILTERS)).toBe(false);
   });
 });
+
+describe('transit_open URL param', () => {
+  it('is preserved by the canonical URL builder', () => {
+    const url = buildCanonicalUrl(new URL('http://example.com/?transit_open=Sun,Moon'), {
+      tab: 'transits',
+      instantUtc: '2026-12-07T19:30:00Z',
+      placeId: '5128581',
+      chartPersonId: 'pb_a',
+      peoplePersonIds: [],
+    });
+    expect(url.searchParams.get('transit_open')).toBe('Sun,Moon');
+  });
+});
