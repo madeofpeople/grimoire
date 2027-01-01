@@ -171,7 +171,7 @@ const calendarRight = [
     let calendarReady = false;
     function initCalendar(): void {
       if (calendarReady) return;
-      const calendarEl = view.querySelector(`#${prefix}-calendar`);
+      const calendarEl = view.querySelector(`#${prefix}-grid`);
       const errorsEl = view.querySelector(`#${prefix}-errors`);
       if (!(calendarEl instanceof HTMLElement) || !(errorsEl instanceof HTMLElement)) return;
       calendarReady = true;
