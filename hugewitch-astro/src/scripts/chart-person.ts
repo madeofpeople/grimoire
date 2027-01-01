@@ -8,6 +8,7 @@
 
 import Alpine from 'alpinejs';
 import type { Person } from '../lib/people';
+import { parseHouseSystem, type HouseSystem } from '../lib/house-system';
 
 const chartLoader = document.querySelector<HTMLElement>('[data-chart-loader]');
 
@@ -40,26 +41,38 @@ function getChartPersonIdFromUrl(): string | null {
   return urlParams.get('person');
 }
 
-let currentPersonId: string | null = null;
+/**
+ * Get the house system from URL param ?house_system=, defaulting to EQUAL.
+ */
+function getHouseSystemFromUrl(): HouseSystem {
+  const urlParams = new URLSearchParams(window?.location?.search);
+  return parseHouseSystem(urlParams.get('house_system'));
+}
+
+let currentKey: string | null = null;
 let onChartCallback: ((chartJson: string) => void) | null = null;
 let onErrorCallback: ((message: string) => void) | null = null;
 
 function clearChartPerson(): void {
-  currentPersonId = null;
+  currentKey = null;
   const store = chartPersonStore();
   store.current = null;
   store.moon_lon = null;
   store.asc_lon = null;
 }
 
-async function loadChart(personId: string): Promise<void> {
-  if (personId === currentPersonId) return;
-  currentPersonId = personId;
+async function loadChart(personId: string, houseSystem: HouseSystem): Promise<void> {
+  const key = `${personId}|${houseSystem}`;
+  if (key === currentKey) return;
+  currentKey = key;
 
   const loaderTimer = setTimeout(() => setChartLoading(true), LOADER_DELAY_MS);
 
   try {
-    const response = await fetch(`/api/chart?person=${encodeURIComponent(personId)}`, { credentials: 'include' });
+    const response = await fetch(
+      `/api/chart?person=${encodeURIComponent(personId)}&house_system=${encodeURIComponent(houseSystem)}`,
+      { credentials: 'include' },
+    );
     const result = await response.json();
     if (!response.ok) {
       throw new Error(result?.error || 'Unable to load the chart.');
@@ -77,7 +90,7 @@ async function loadChart(personId: string): Promise<void> {
 
     onChartCallback?.(JSON.stringify(chart));
   } catch (error) {
-    currentPersonId = null;
+    currentKey = null;
     onErrorCallback?.(error instanceof Error ? error.message : 'Unable to load the chart.');
   } finally {
     clearTimeout(loaderTimer);
@@ -101,19 +114,20 @@ export function registerChartPerson(
 
   const personId = resolvedPersonId ?? getChartPersonIdFromUrl();
   if (personId) {
-    void loadChart(personId);
+    void loadChart(personId, getHouseSystemFromUrl());
   }
 
   const onUrlChange = () => {
     const next = getChartPersonIdFromUrl();
     if (next) {
-      void loadChart(next);
+      void loadChart(next, getHouseSystemFromUrl());
     } else {
       clearChartPerson();
     }
   };
   document.body.addEventListener('htmx:pushedIntoHistory', onUrlChange);
   window.addEventListener('popstate', onUrlChange);
+  document.body.addEventListener('house-system-changed', onUrlChange);
 
   return personId;
 }

@@ -5,6 +5,8 @@ export interface TransitHit {
   aspect: string;
   orb_diff: number;
   is_retrograde: boolean;
+  /** The natal/second body's retrograde flag (natal chart retro, or the second transiting body's motion). */
+  natal_retrograde?: boolean;
   is_combust: boolean;
   natal_house: number;
   speed?: number; // degrees/day of transit planet
@@ -62,10 +64,11 @@ export function groupTransits(
   const toDate = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' });
   const byType = new Map<string, (TransitHit & { date: string })[]>();
 
-  // Filter by orb and group by transit/aspect/natal
+  // Group by transit/aspect/natal. The orb filter is applied after sorting so
+  // the samples that bracket a sign crossing can be kept even when the orb
+  // limit is tighter than the hourly sample step.
   for (const hit of hits) {
     if (!include(hit)) continue;
-    if (Math.abs(hit.orb_diff) > maxOrbDeg) continue;
     const key = `${hit.transit}|${hit.aspect}|${hit.natal}`;
     const list = byType.get(key) ?? [];
     list.push({ ...hit, date: toDate.format(new Date(hit.when_utc)) });
@@ -76,9 +79,21 @@ export function groupTransits(
   for (const list of byType.values()) {
     list.sort((a, b) => new Date(a.when_utc).getTime() - new Date(b.when_utc).getTime());
 
+    // Keep the samples that bracket a sign crossing (the peak) even when the
+    // orb limit is tighter than the hourly sample step; otherwise a tight orb
+    // would drop the peak and the span would disappear.
+    const keep = new Set<number>();
+    for (let i = 0; i < list.length - 1; i++) {
+      if (list[i].orb_diff * list[i + 1].orb_diff < 0) {
+        keep.add(i);
+        keep.add(i + 1);
+      }
+    }
+    const kept = list.filter((hit, i) => Math.abs(hit.orb_diff) <= maxOrbDeg || keep.has(i));
+
     // Group same-day and consecutive-day hits into continuous spans
     const groups: (TransitHit & { date: string })[][] = [];
-    for (const hit of list) {
+    for (const hit of kept) {
       const prevGroup = groups[groups.length - 1];
       const prevDate = prevGroup?.[prevGroup.length - 1].date;
       if (prevGroup && (hit.date === prevDate || hit.date === addDays(prevDate, 1))) {

@@ -8,11 +8,13 @@ import {
   URL_PARAM_PERSON,
   URL_PARAM_PEOPLE,
   URL_PARAM_PEOPLE_FILTERS,
+  URL_PARAM_HOUSE_SYSTEM,
   URL_PEOPLE_SEPARATOR,
   type CanonicalUrlParam,
 } from '../types/url';
 import { FALLBACK_PLACE_ID } from '../types/app-state';
 import { majorAspects, minorAspects, natalPoints } from './transit-config';
+import { DEFAULT_HOUSE_SYSTEM, isHouseSystem, type HouseSystem } from './house-system';
 
 /**
  * Calendar filter state for the People tab, carried in the URL as
@@ -23,6 +25,8 @@ export interface PeopleFilterState {
   aspect: Record<string, boolean>;
   motion: Record<string, boolean>;
   mundaneTransits: boolean;
+  /** Show the full orb window for mundane rows instead of the peak day. */
+  mundaneSpan: boolean;
 }
 
 export function defaultPeopleFilters(): PeopleFilterState {
@@ -31,6 +35,7 @@ export function defaultPeopleFilters(): PeopleFilterState {
     aspect: Object.fromEntries([...majorAspects, ...minorAspects].map((item) => [item.name, item.on])),
     motion: { Direct: true, Retrograde: true },
     mundaneTransits: true,
+    mundaneSpan: false,
   };
 }
 
@@ -44,10 +49,15 @@ export function parsePeopleFilters(raw: string): PeopleFilterState {
     for (const name of Object.keys(state[group])) state[group][name] = false;
   }
   state.mundaneTransits = false;
+  state.mundaneSpan = false;
 
   for (const token of raw.split(URL_PEOPLE_SEPARATOR).map((t) => t.trim()).filter(Boolean)) {
     if (token === 'mundaneTransits') {
       state.mundaneTransits = true;
+      continue;
+    }
+    if (token === 'mundaneSpan') {
+      state.mundaneSpan = true;
       continue;
     }
     const [group, ...rest] = token.split(':');
@@ -70,7 +80,28 @@ export function serializePeopleFilters(state: PeopleFilterState): string {
     }
   }
   if (state.mundaneTransits) tokens.push('mundaneTransits');
+  if (state.mundaneSpan) tokens.push('mundaneSpan');
   return tokens.join(URL_PEOPLE_SEPARATOR);
+}
+
+/**
+ * Set every named filter in a group at once (Select all / Unselect all).
+ * Names outside the group are left untouched, so Major aspects and Minor
+ * aspects can be bulk-set independently.
+ */
+export function setPeopleFilterGroup(
+  raw: string | null,
+  group: string,
+  names: string[],
+  checked: boolean,
+): PeopleFilterState {
+  const state = raw !== null ? parsePeopleFilters(raw) : defaultPeopleFilters();
+  if (group === 'natal' || group === 'aspect' || group === 'motion') {
+    for (const name of names) {
+      if (name in state[group]) state[group][name] = checked;
+    }
+  }
+  return state;
 }
 
 /**
@@ -87,6 +118,11 @@ export function togglePeopleFilter(
 
   if (token === 'mundaneTransits') {
     state.mundaneTransits = checked;
+    return state;
+  }
+
+  if (token === 'mundaneSpan') {
+    state.mundaneSpan = checked;
     return state;
   }
 
@@ -128,10 +164,13 @@ export interface ResolverInput {
 export interface ResolvedState {
   tab: CanonicalTab;
   instantUtc: string;
+  /** True when the instant came from the URL; false when it fell back to `now`. */
+  dateExplicit: boolean;
   placeId: string;
   peopleChartPersonId: string | null;
   peoplePersonIds: string[];
   peopleFilters?: PeopleFilterState;
+  houseSystem: HouseSystem;
   warnings: ResolverWarning[];
 }
 
@@ -141,10 +180,13 @@ export interface ResolvedState {
 export interface CanonicalUrlInput {
   tab: CanonicalTab;
   instantUtc: string;
+  /** Write `date` only when the user explicitly set it; default true for callers that do not track it. */
+  dateExplicit?: boolean;
   placeId: string;
   chartPersonId: string | null;
   peoplePersonIds: string[];
   peopleFilters?: PeopleFilterState;
+  houseSystem?: HouseSystem;
 }
 
 /**
@@ -183,10 +225,12 @@ export async function resolveUrlState(input: ResolverInput): Promise<ResolvedSta
   // 2. Date resolution
   const urlDate = params.get(URL_PARAM_DATE);
   let instantUtc: string;
+  let dateExplicit = false;
   if (urlDate) {
     const parsed = parseInstantToUtc(urlDate);
     if (parsed) {
       instantUtc = parsed;
+      dateExplicit = true;
     } else {
       warnings.push({
         parameter: 'date',
@@ -315,6 +359,23 @@ export async function resolveUrlState(input: ResolverInput): Promise<ResolvedSta
   const urlFilters = params.get(URL_PARAM_PEOPLE_FILTERS);
   const peopleFilters = urlFilters !== null ? parsePeopleFilters(urlFilters) : defaultPeopleFilters();
 
+  // 4c. House system resolution. Unknown values warn and fall back to EQUAL.
+  const urlHouseSystem = params.get(URL_PARAM_HOUSE_SYSTEM);
+  let houseSystem: HouseSystem;
+  if (urlHouseSystem !== null) {
+    if (isHouseSystem(urlHouseSystem)) {
+      houseSystem = urlHouseSystem;
+    } else {
+      warnings.push({
+        parameter: URL_PARAM_HOUSE_SYSTEM,
+        message: `Unknown house system "${urlHouseSystem}" in the URL. Using ${DEFAULT_HOUSE_SYSTEM}.`,
+      });
+      houseSystem = DEFAULT_HOUSE_SYSTEM;
+    }
+  } else {
+    houseSystem = DEFAULT_HOUSE_SYSTEM;
+  }
+
   // 5. Handle PB failure case
   if (input.people === null) {
     const urlPersonOrPeople = urlPerson ?? urlPeopleRaw;
@@ -330,10 +391,12 @@ export async function resolveUrlState(input: ResolverInput): Promise<ResolvedSta
   return {
     tab,
     instantUtc,
+    dateExplicit,
     placeId,
     peopleChartPersonId,
     peoplePersonIds,
     peopleFilters,
+    houseSystem,
     warnings,
   };
 }
@@ -357,10 +420,24 @@ export function buildCanonicalUrl(
     url.searchParams.delete(URL_PARAM_PERSON);
     url.searchParams.delete(URL_PARAM_PEOPLE);
     url.searchParams.delete(URL_PARAM_PEOPLE_FILTERS);
+    url.searchParams.delete(URL_PARAM_HOUSE_SYSTEM);
   } else {
-    // Chart and People tabs
-    url.searchParams.set(URL_PARAM_DATE, formatInstantUtc(state.instantUtc));
+    // Chart and People tabs. A default `now` is not persisted: writing it
+    // would freeze the observation instant and make it stale on the next load.
+    if (state.dateExplicit ?? true) {
+      url.searchParams.set(URL_PARAM_DATE, formatInstantUtc(state.instantUtc));
+    } else {
+      url.searchParams.delete(URL_PARAM_DATE);
+    }
     url.searchParams.set(URL_PARAM_PLACE, state.placeId);
+
+    // Only persist a non-default house system so default URLs stay clean.
+    const houseSystem = state.houseSystem ?? DEFAULT_HOUSE_SYSTEM;
+    if (houseSystem !== DEFAULT_HOUSE_SYSTEM) {
+      url.searchParams.set(URL_PARAM_HOUSE_SYSTEM, houseSystem);
+    } else {
+      url.searchParams.delete(URL_PARAM_HOUSE_SYSTEM);
+    }
 
     if (state.tab === 'chart') {
       // The Chart tab carries one person in "person"; "people" belongs to the

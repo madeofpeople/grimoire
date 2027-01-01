@@ -4,6 +4,7 @@
 // HTMX fetches filtered people list when filters change.
 //
 import FieldsetHeader from './FieldsetHeader.astro';
+import Button from './Button.astro';
 import { aspectSymbols, natalSymbols } from '../lib/glyphs';
 
 interface Props {
@@ -24,14 +25,43 @@ interface Props {
 }
 const { store, group, legend, names, dots = false, checked = {}, mode = 'htmx' } = Astro.props;
 const legendId = `legend-${store}-${group}-${(legend || '').toLowerCase().replace(/[^a-z]+/g, '-')}`;
+// Select all / Unselect all act on this fieldset's own names, so Major aspects
+// and Minor aspects can be bulk-set independently.
+const nameList = names.join(',');
+const bulk = mode === 'htmx' || mode === 'url';
 ---
 
-<fieldset aria-labelledby={legendId}>
+<fieldset aria-labelledby={legendId} x-data>
   <FieldsetHeader legend={legend} legendId={legendId} />
-  <div class="fieldset-bulk">
-    <!-- HTMX handles filter state via URL params; no Select all/Unselect all buttons needed -->
-    <!-- Selection is persisted in URL: ?people_filters=natal%2Cmotion -->
-  </div>
+  {bulk && (
+    <div class="fieldset-bulk">
+      {mode === 'htmx' ? (
+        <>
+          <Button
+            variant="text-link"
+            hx-post="/api/people/filters"
+            hx-vals={`{"group":"${group}","names":"${nameList}","checked":"true"}`}
+            hx-swap="none"
+            hx-push-url="true"
+            @click={`$el.closest('fieldset').querySelectorAll('input[type=checkbox]').forEach((c) => (c.checked = true))`}
+          >Select all</Button>
+          <Button
+            variant="text-link"
+            hx-post="/api/people/filters"
+            hx-vals={`{"group":"${group}","names":"${nameList}","checked":"false"}`}
+            hx-swap="none"
+            hx-push-url="true"
+            @click={`$el.closest('fieldset').querySelectorAll('input[type=checkbox]').forEach((c) => (c.checked = false))`}
+          >Unselect all</Button>
+        </>
+      ) : (
+        <>
+          <Button variant="text-link" data-filter-group={group} data-filter-names={nameList} data-filter-checked="true">Select all</Button>
+          <Button variant="text-link" data-filter-group={group} data-filter-names={nameList} data-filter-checked="false">Unselect all</Button>
+        </>
+      )}
+    </div>
+  )}
   {names.map((name) => (
     <label>
       {mode === 'url' ? (

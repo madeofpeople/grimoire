@@ -5,11 +5,12 @@
 // The date wheel bar is the app's only date picker. This tab uses it in
 // date-only mode: the calendar date is picked, the wall-clock time of the
 // shared observation is kept.
-import DateWheelBar from './date-wheel-bar/date-wheel-bar.astro';
+import GlobalBar from './global-bar/global-bar.astro';
+import HouseSystemSelect from './house-system-select/house-system-select.astro';
 import PeopleFieldset from './people-fieldset/people-fieldset.astro';
 import FilterFieldset from './FilterFieldset.astro';
 import FieldsetHeader from './FieldsetHeader.astro';
-import { majorAspects, minorAspects, natalPoints } from '../lib/transit-config';
+import { majorAspects, minorAspects, natalPoints, MAX_ORB } from '../lib/transit-config';
 import { parsePeopleFilters, defaultPeopleFilters } from '../lib/url-resolver';
 import { TAB_DOM_IDS } from '../types/app-state';
 
@@ -39,6 +40,13 @@ const calendarId = `${idPrefix}-grid`;
 const rawFilters = Astro.url.searchParams.get('people_filters');
 const filters = rawFilters !== null ? parsePeopleFilters(rawFilters) : defaultPeopleFilters();
 
+// Orb limit persists in the URL as ?people_orb=0.8. It is a display filter:
+// the span is the days within this orb of exact. Default MAX_ORB keeps every hit.
+const rawOrb = Astro.url.searchParams.get('people_orb');
+const parsedOrb = rawOrb !== null ? Number(rawOrb) : MAX_ORB;
+const orbLimit = Number.isFinite(parsedOrb) ? Math.min(Math.max(parsedOrb, 0.1), MAX_ORB) : MAX_ORB;
+const orbLabel = filters.mundaneSpan ? 'Orb window' : 'Orb limit (filter)';
+
 const calendarNatal = [
   { store: 'peopleFilters', group: 'natal', legend: 'Natal points', names: natalPoints.map((item) => item.name), dots: false, checked: filters.natal },
 ];
@@ -59,7 +67,9 @@ const calendarRight = [
   data-calendar-view={idPrefix}
   data-calendar-tab={tabKey}
 >
-  <DateWheelBar label="Calendar date" cityId={cityId} cityErrorId={cityErrorId} showTime={false} />
+  <GlobalBar label="Calendar date" cityId={cityId} cityErrorId={cityErrorId} showTime={false}>
+    <HouseSystemSelect idPrefix={`${idPrefix}-house`} />
+  </GlobalBar>
   <div class="transits-layout calendar">
     <aside class="transit-filters sidebar-left" aria-label="People and natal points">
       <fieldset aria-labelledby="mundane-transits-legend" class="mundane-transits-fieldset">
@@ -80,6 +90,23 @@ const calendarRight = [
           />
           Mundane transits
         </label>
+        <label class="mundane-transits-toggle">
+          <input
+            type="checkbox"
+            checked={filters.mundaneSpan}
+            name="checked"
+            value="true"
+            hx-post="/api/people/filters"
+            hx-trigger="change"
+            hx-target="#people-list-htmx-checkbox"
+            hx-swap="outerHTML"
+            hx-include="this"
+            hx-vals='{"filter":"mundaneSpan"}'
+            hx-push-url="true"
+            data-mundane-span
+          />
+          Show orb window
+        </label>
       </fieldset>
       <PeopleFieldset mode="checkbox" />
       {calendarNatal.map((filterGroup) => <FilterFieldset {...filterGroup} />)}</aside>
@@ -92,7 +119,21 @@ const calendarRight = [
         </div>
       </div>
     </div>
-    <aside class="transit-filters sidebar-right" aria-label="Aspects">
+    <aside class="transit-filters sidebar-right" aria-label="Orb and aspects">
+      <fieldset class="transit-orb-fieldset" aria-labelledby="people-orb-legend">
+        <FieldsetHeader legend="Orb" legendId="people-orb-legend" />
+        <label class="transit-orb-label">
+          <span><span data-people-orb-label>{orbLabel}</span> · within <output data-people-orb-value>{orbLimit.toFixed(1)}</output>° of exact</span>
+          <input
+            type="range"
+            data-people-orb
+            min="0.1"
+            max={MAX_ORB}
+            step="0.1"
+            value={orbLimit}
+          />
+        </label>
+      </fieldset>
       {calendarRight.map((filterGroup) => <FilterFieldset {...filterGroup} />)}
     </aside>
   </div>
@@ -107,6 +148,7 @@ const calendarRight = [
   import { createCitySelect } from '../lib/city-select';
   import { observationStore } from '../scripts/observation-state';
   import { resolvePlaceForResolver } from '../lib/observation-place';
+  import { setViewParam } from '../scripts/url-state';
 
   // This component can be rendered more than once, so every instance is wired
   // from the DOM: each section carries its own id prefix.
@@ -166,6 +208,32 @@ const calendarRight = [
         // No action needed; the place is already set correctly.
       }
     });
+
+    // The orb slider's role depends on the span toggle: in span mode it is the
+    // orb window width; in peak mode it is a filter. Keep the label in step.
+    const spanToggle = view.querySelector<HTMLInputElement>('[data-mundane-span]');
+    const orbLabelEl = view.querySelector<HTMLElement>('[data-people-orb-label]');
+    if (spanToggle && orbLabelEl) {
+      spanToggle.addEventListener('change', () => {
+        orbLabelEl.textContent = spanToggle.checked ? 'Orb window' : 'Orb limit (filter)';
+      });
+    }
+
+    // Orb slider: the readout updates while dragging; the URL write and
+    // calendar refresh happen on release (same pattern as the Transits tab).
+    const orbInput = view.querySelector<HTMLInputElement>('[data-people-orb]');
+    const orbOutput = view.querySelector<HTMLOutputElement>('[data-people-orb-value]');
+    if (orbInput) {
+      orbInput.addEventListener('input', () => {
+        if (orbOutput) orbOutput.textContent = Number(orbInput.value).toFixed(1);
+      });
+      orbInput.addEventListener('change', () => {
+        setViewParam('people_orb', Number(orbInput.value).toFixed(1));
+        // The calendar refreshes on htmx:pushedIntoHistory; replaceState does
+        // not fire popstate, so dispatch the event the calendar listens to.
+        document.body.dispatchEvent(new Event('htmx:pushedIntoHistory'));
+      });
+    }
 
     // The calendar is created when this tab first becomes active.
     let calendarReady = false;

@@ -1,0 +1,57 @@
+// Shared button variants. The markup is Button.astro.
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: inherit;
+  cursor: pointer;
+}
+
+// Bordered action button (bulk actions).
+.button--default {
+  padding: 10px 18px;
+  border: 1px solid var(--color-border);
+  border-radius: 9px;
+  background: var(--color-transparent);
+  color: var(--color-text);
+  font-size: var(--font-size-button);
+
+  &:hover {
+    border-color: var(--color-accent);
+    color: var(--color-accent);
+  }
+}
+
+// Inline text action (Select all / Unselect all groups).
+.button--text-link {
+  padding: 0;
+  border: 0;
+  background: var(--color-transparent);
+  color: var(--color-link);
+  font-size: var(--font-size-sm);
+  text-decoration: underline;
+
+  &:hover {
+    color: var(--color-accent);
+  }
+}
+
+// Chart-type tab (Natal / Transit / Biwheel).
+.button--chart-tab {
+  padding: 8px 16px;
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  background: var(--color-transparent);
+  color: var(--color-primary);
+  font: 600 var(--font-size-button) system-ui, sans-serif;
+
+  &[aria-selected="true"] {
+    background: var(--color-border);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+}

@@ -41,14 +41,7 @@ const query = `mode=${mode}&id=${encodeURIComponent(idPrefix)}`;
     </div>
   ) : (
     <>
-      {mode === 'checkbox' && (
-        <div>
-          <div class="fieldset-bulk">
-            <button type="button" class="bulk-button" hx-get={`/fragments/people-list?${query}&select=all`} hx-target={`#${listId}`} hx-swap="outerHTML" hx-push-url="true">Select all</button>
-            <button type="button" class="bulk-button" hx-get={`/fragments/people-list?${query}&select=none`} hx-target={`#${listId}`} hx-swap="outerHTML" hx-push-url="true">Unselect all</button>
-          </div>
-        </div>
-      )}
+
       <div
         id={listId}
         class="people-list"

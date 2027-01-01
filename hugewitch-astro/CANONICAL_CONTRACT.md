@@ -18,6 +18,7 @@ This document is the single source of truth for application architecture. All ch
 | Natal chart data | Starluck `natal` endpoint | Cached on the person record (`people.chart` + `chart_birth_hash`) |
 | Observation chart | Starluck `natal` via `/api/observation-chart` | Cached in PocketBase `natal_cache` |
 | Transit forecast | Starluck `forecast` via `/api/forecast` | Cached in PocketBase `transit_cache` |
+| Mundane forecast | Starluck `forecast` with `targets=transiting` via `/api/mundane` | Cached in PocketBase `transit_cache` |
 
 ---
 
@@ -146,8 +147,15 @@ For each parameter, the resolver picks the first valid value in this order:
   "timezone": "IANA" (optional, default UTC)
 }
 ```
-**Response (200):** Starluck forecast response (array of transit hits)
+**Response (200):** Starluck forecast response (array of transit hits). Each hit carries `is_retrograde` (the transiting body) and `natal_retrograde` (the natal body's fixed retro flag).
 **Caching:** `transit_cache` in PocketBase. `X-Cache: HIT|MISS` and `X-Cache-Key` headers.
+**Errors:** 400 (validation), 502, 500
+**Auth:** Cookie-based
+
+### `GET /api/mundane?start=&days=&step_hours=` — Planet-to-planet (mundane) forecast
+**Query:** `start` (YYYY-MM-DD), `days` (1..365), `step_hours` (optional, default 1)
+**Response (200):** `{ "transits": [ /* Starluck TransitHit[] */ ] }` — `transit`/`natal` are the two bodies of the pair; `natal_house` is `0`; `is_retrograde` is the `transit` body's flag and `natal_retrograde` is the `natal` body's flag. The People calendar's motion filter treats a pair as Retrograde when either body is retrograde. The People calendar's `people_orb` and `mundaneSpan` are display controls; they do not change the API request.
+**Caching:** `transit_cache` in PocketBase, key `v1:mundane:<start>:<days>:<step_hours>:<timezone>`. `X-Cache: HIT|MISS` and `X-Cache-Key` headers.
 **Errors:** 400 (validation), 502, 500
 **Auth:** Cookie-based
 
@@ -190,10 +198,11 @@ For each parameter, the resolver picks the first valid value in this order:
 | Natal chart (person) | `chart_birth_hash = `${birth_date}\|${birth_time}\|${birth_city_id}`` | Birth data change → hash mismatch → recompute | N/A (stored on the person record) | PocketBase `people.chart` |
 | Observation chart | `v1:<hash of wallDate\|wallTime\|timezone\|lat\|lon>` | Input change → key mismatch → recompute | N/A | PocketBase `natal_cache` |
 | Transit forecast | `v1:<chart hash>:<start>:<days>:<step_hours>:<timezone>` | Input change → key mismatch → recompute | N/A | PocketBase `transit_cache` |
+| Mundane forecast | `v1:mundane:<start>:<days>:<step_hours>:<timezone>` | Input change → key mismatch → recompute | N/A | PocketBase `transit_cache` |
 | People list | PocketBase record ID | Server-owned via HTMX | N/A (authoritative) | Server (no client cache) |
 | Observation place | GeoNames ID | N/A (resolved via `/api/cities`) | N/A | In-memory `observation-state.ts` |
 
-**Rule:** Starluck is the source of truth for all astrology. The frontend never computes aspects, houses, or planetary positions. Aspect orbs are defined server-side in Starluck's `ASPECTS_DEG`; do not duplicate.
+**Rule:** Starluck is the source of truth for all astrology. The frontend never computes aspects, houses, or planetary positions. Aspect orbs are defined server-side in Starluck's `ASPECTS_DEG`; do not duplicate. The People calendar's `people_orb` is a display filter over the server-returned hits; it does not redefine the aspect orb.
 
 ---
 
@@ -203,7 +212,7 @@ For each parameter, the resolver picks the first valid value in this order:
 |-----------|----------------|-------------|-------|
 | `index.astro` | Layout, tab bar, store registration, bootstrap | — | Only page; all components are islands |
 | `BiwheelChart` | Inner (natal) + outer (observation) wheels, aspect lines, tooltips, day panel | Inner: `/api/chart?person=pb_id` (JSON; person selected via URL param `?person=pb_id`), Outer: `/api/observation-chart` (instant+place), Day panel: `/api/forecast` | Uses vendored `astrochart` UMD global |
-| `PeopleView` | People list rendered server-side via HTMX; add/edit/delete/bulk actions | People selection via URL params `?people=pb_id1,pb_id2`; calendar filters via URL param `?people_filters=` (no Alpine store); Calendar uses `/api/forecast` per person |
+| `PeopleView` | People list rendered server-side via HTMX; add/edit/delete/bulk actions | People selection via URL params `?people=pb_id1,pb_id2`; calendar filters via URL param `?people_filters=` (no Alpine store); Calendar uses `/api/forecast` per person and `/api/mundane` for the mundane layer; orb slider via `?people_orb=`; `mundaneSpan` toggle |
 | `ProfileSettings` | Auth, profile default place, sign out | PocketBase auth, `/api/cities` for place picker | |
 | `PeopleBulkTab` | Bulk people table + CSV import/export field | `/api/people?view=table`, `/api/people?view=csv`, `/api/people/import` | The CSV field is a **projection** of `people`, not a store: the server renders it from PocketBase and the import route writes back through the people API |
 | `Header` | Date/time pickers, place picker, tab indicator | `observationStore()`, `tab-state.ts` | |
@@ -224,7 +233,7 @@ observation change → observationStore.subscribe() → syncUrl() → BiwheelCha
 
 **Data flow for People tab:**
 ```
-People selection via URL params `?people=pb_id1,pb_id2` → HTMX fetches people list from `/api/people` → server-rendered people HTML → PeopleView renders selection UI → for each selected person: POST /api/forecast (natal chart) → render calendar
+People selection via URL params `?people=pb_id1,pb_id2` → HTMX fetches people list from `/api/people` → server-rendered people HTML → PeopleView renders selection UI → for each selected person: POST /api/forecast (natal chart) → render calendar; mundane layer: GET /api/mundane (targets=transiting) → render calendar; `people_orb` narrows the span (bracketing samples kept), `mundaneSpan` switches peak day vs orb window
 ```
 
 ---
@@ -233,20 +242,21 @@ People selection via URL params `?people=pb_id1,pb_id2` → HTMX fetches people 
 
 ```text
 /?tab=chart&person=pb_id&date=ISO_UTC&place=geonames_id
-/?tab=people&people=pb_id,pb_other_id&people_filters=aspect:trine,motion:Direct&date=ISO_UTC&place=geonames_id
+/?tab=calendar&people=pb_id,pb_other_id&people_filters=aspect:trine,motion:Direct&date=ISO_UTC&place=geonames_id
 /?tab=settings
 ```
 
 - `person` = single Chart-tab selection (exactly one), selected via URL param, chart fetched via HTMX
 - `people` = People-tab selection set (comma-separated, PB order), server-owned via HTMX + URL
-- `people_filters` = People-tab calendar filters, comma-separated enabled tokens (`group:name`, e.g. `natal:Sun`, `aspect:trine`, `motion:Direct`, `mundaneTransits`). Absent = transit-config defaults. Written only on the People tab.
+- `people_filters` = People-tab calendar filters, comma-separated enabled tokens (`group:name`, e.g. `natal:Sun`, `aspect:trine`, `motion:Direct`, `mundaneTransits`, `mundaneSpan`). Absent = transit-config defaults. Written only on the People tab. `mundaneSpan` shows the full orb window for mundane rows instead of the peak day.
 - `transit_filters` = Transits-tab filters, same token format as `people_filters`. Absent = transit-config defaults.
 - `transit_orb` = Transits-tab orb limit in degrees (`0`–`1.6`). Absent = `MAX_ORB`.
+- `people_orb` = People-tab orb limit in degrees (`0.1`–`1.6`). Absent = `MAX_ORB`. Display filter: the span is the days within this orb of exact; the samples bracketing the exact crossing are always kept. In span mode (`mundaneSpan`) it is the orb window width; in peak mode it is a filter.
 - `transit_open` = Transits-tab open accordions, comma-separated transiting planet names.
 - `transit_span` = Transits-tab window in months (`1`–`12`). Absent = `DEFAULT_SPAN_MONTHS`.
 - `date` = observation instant UTC (ISO, seconds precision)
 - `place` = GeoNames city ID
-- `tab` = chart | people | settings
+- `tab` = chart | calendar | transits | settings (`people` is a legacy alias for `calendar`)
 
 **Do not rename** `person` ↔ `people` during cleanup. The distinction is intentional.
 

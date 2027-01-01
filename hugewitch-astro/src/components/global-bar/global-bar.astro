@@ -1,6 +1,7 @@
 ---
-// A horizontal bar of date/time wheels (year, month, day, hour, minute) with
-// an optional location field next to them. This is the app's only date picker.
+// The global bar: a horizontal bar of date/time wheels (year, month, day,
+// hour, minute) with an optional location field next to them, plus a slot for
+// other global chart controls (e.g. the house system picker).
 //
 // Each wheel is independently configurable via boolean props. The location
 // select is rendered when showLocation is true; the per-view script is
@@ -33,7 +34,7 @@ interface Props {
 }
 const {
   label,
-  idPrefix = 'date-wheel-bar',
+  idPrefix = 'global-bar',
   showYear = true,
   showSpan = false,
   showMonth = true,
@@ -51,7 +52,7 @@ const effectiveShowHours = showTime ? showHours : false;
 const effectiveShowMinutes = showTime ? showMinutes : false;
 ---
 <div
-  class="date-wheel-bar"
+  class="global-bar"
   role="group"
   aria-label={label}
   data-show-year={showYear}
@@ -62,7 +63,7 @@ const effectiveShowMinutes = showTime ? showMinutes : false;
   data-show-minutes={effectiveShowMinutes}
   data-show-location={showLocation}
 >
-  <div class="date-wheel-bar-wheels">
+  <div class="global-bar-wheels">
     {showYear && (
       <dile-wheel-picker data-wheel="year" visibleitems="3" label="Year"></dile-wheel-picker>
     )}
@@ -82,24 +83,25 @@ const effectiveShowMinutes = showTime ? showMinutes : false;
       <dile-wheel-picker data-wheel="minute" visibleitems="3" label="Minute"></dile-wheel-picker>
     )}
   </div>
-  <p class="error date-wheel-bar-error" data-wheel-error role="status"></p>
+  <p class="error global-bar-error" data-wheel-error role="status"></p>
   {showLocation && (
-    <div class="date-wheel-bar-place">
+    <div class="global-bar-place">
       <label for={cityId} class="sr-only explorer-city-label">Location</label>
       <select id={cityId}><option value="">Search for a city or country</option></select>
       <p id={cityErrorId} class="error" role="status"></p>
     </div>
   )}
+  <slot />
 </div>
 <style lang="scss">
-.date-wheel-bar .ts-control{
+.global-bar .ts-control{
     background-color: #111;
     color: #eee;
 }
 </style>
 <script>
   import { initDateWheelBar } from '../../scripts/date-wheel-bar';
-  const bars = document.querySelectorAll<HTMLElement>('.date-wheel-bar');
+  const bars = document.querySelectorAll<HTMLElement>('.global-bar');
   bars.forEach((bar) => {
     void initDateWheelBar(bar);
   });

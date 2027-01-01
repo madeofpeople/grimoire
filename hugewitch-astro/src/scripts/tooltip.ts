@@ -24,6 +24,7 @@ export function openTooltip(
   person?: string,
   timeZone: string = 'UTC',
   action?: TooltipAction,
+  mundane = false,
 ) {
   closeTooltip();
   const title = `${span.transit} ${span.aspect} natal ${span.natal}`;
@@ -78,6 +79,7 @@ export function openTooltip(
     ...peakRows,
     ['Natal house', String(span.natalHouse)],
     ['Retrograde', span.closest.is_retrograde ? 'Yes' : 'No'],
+    [mundane ? 'Other body retrograde' : 'Natal retrograde', span.closest.natal_retrograde ? 'Yes' : 'No'],
     ['Combust', span.closest.is_combust ? 'Yes' : 'No'],
   ];
   const list = document.createElement('dl');
@@ -126,7 +128,9 @@ export function createTooltipOptions(timeZone: string) {
       info.event.extendedProps.span as TransitSpan,
       info.el,
       info.event.extendedProps.person as string | undefined,
-      timeZone
+      timeZone,
+      undefined,
+      info.event.extendedProps.mundane as boolean | undefined,
     );
   }
 

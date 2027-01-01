@@ -8,6 +8,7 @@ import type PocketBase from 'pocketbase';
 import { getCities } from './cities';
 import { computeNatalChart, NatalChartError } from './natal-chart-service';
 import { personFromRecord, type PersonRecord } from './people';
+import { DEFAULT_HOUSE_SYSTEM, type HouseSystem } from './house-system';
 
 export interface PersonChart {
   person: PersonRecord;
@@ -21,10 +22,14 @@ export class ChartError extends Error {
   }
 }
 
-export async function loadPersonChart(pb: PocketBase, personId: string): Promise<PersonChart> {
+export async function loadPersonChart(
+  pb: PocketBase,
+  personId: string,
+  houseSystem: HouseSystem = DEFAULT_HOUSE_SYSTEM,
+): Promise<PersonChart> {
   const record = await pb.collection('people').getOne(personId);
   const person = personFromRecord(record);
-  const birthHash = `${person.birth_date}|${person.birth_time}|${person.birth_city_id}`;
+  const birthHash = `${person.birth_date}|${person.birth_time}|${person.birth_city_id}|${houseSystem}`;
 
   if (record.chart && record.chart_birth_hash === birthHash) {
     return { person, chart: record.chart as Record<string, unknown> };
@@ -41,7 +46,8 @@ export async function loadPersonChart(pb: PocketBase, personId: string): Promise
       person.birth_time,
       city.timezone,
       city.latitude,
-      city.longitude
+      city.longitude,
+      houseSystem,
     );
 
     // Cache the chart on the person record. A cache write failure must not

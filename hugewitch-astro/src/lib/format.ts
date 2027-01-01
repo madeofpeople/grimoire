@@ -60,8 +60,8 @@ export function formatTime12Hour(hour: number, minute: number) {
 }
 
 // "Saturn ℞ trine Sun" — retrograde is marked, direct is implied.
-export function transitLabel(transit: string, aspect: string, natal: string, retrograde: boolean) {
-  return `${transit}${retrograde ? ' ℞' : ''} ${aspect} ${natal}`;
+export function transitLabel(transit: string, aspect: string, natal: string, retrograde: boolean, natalRetrograde = false) {
+  return `${transit}${retrograde ? ' ℞' : ''} ${aspect} ${natal}${natalRetrograde ? ' ℞' : ''}`;
 }
 
 /** Peak instant of a transit span, in the observation place's timezone. */

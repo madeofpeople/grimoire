@@ -142,6 +142,21 @@ describe('transits', () => {
       expect(spans[0].peakUtc).toBe('2026-12-07T11:00:00Z');
       expect(spans[0].peakOrb).toBe(0.4);
     });
+
+    it('keeps the bracketing samples when the orb limit is tighter than the sample step', () => {
+      const hits = [
+        makeHit('2026-12-07T10:00:00Z', { orb_diff: -0.6 }),
+        makeHit('2026-12-07T11:00:00Z', { orb_diff: -0.2 }),
+        makeHit('2026-12-07T12:00:00Z', { orb_diff: 0.2 }),
+        makeHit('2026-12-07T13:00:00Z', { orb_diff: 0.6 }),
+      ];
+      const spans = groupTransits(hits, 'UTC', () => true, 0.1);
+      expect(spans).toHaveLength(1);
+      expect(spans[0].firstUtc).toBe('2026-12-07T11:00:00Z');
+      expect(spans[0].lastUtc).toBe('2026-12-07T12:00:00Z');
+      expect(spans[0].peakUtc).toBe('2026-12-07T11:30:00.000Z');
+      expect(spans[0].peakOrb).toBe(0);
+    });
   });
 
   describe('UTC forecast range padding', () => {

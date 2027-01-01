@@ -6,7 +6,7 @@
 
 import type PocketBase from 'pocketbase';
 import { postStarluck } from './starluck';
-import { buildCacheKey, hashChart } from './forecast-key';
+import { buildCacheKey, buildMundaneCacheKey, hashChart } from './forecast-key';
 import { cacheGet, cachePut } from './pb-cache';
 
 const CACHE_COLLECTION = 'transit_cache';
@@ -110,6 +110,55 @@ export async function getForecast(
     user: userId,
     key,
     natal_hash: hashChart(chart),
+    window_start: start,
+    timezone,
+    days,
+    step_hours: stepHours,
+    hits: transits,
+  });
+
+  return { transits, cache: 'MISS', key };
+}
+
+/**
+ * Planet-to-planet (mundane) forecast. No natal chart: Starluck compares the
+ * transiting bodies to each other with `targets: "transiting"`.
+ */
+export async function getMundaneForecast(
+  pb: PocketBase,
+  userId: string,
+  start: string,
+  days: number,
+  stepHours: number,
+  timezone: string,
+): Promise<ForecastResult> {
+  const key = buildMundaneCacheKey(start, days, stepHours, timezone);
+
+  const cached = await cacheGet<unknown[]>(pb, CACHE_COLLECTION, userId, key, 'hits');
+  if (cached) {
+    return { transits: cached, cache: 'HIT', key };
+  }
+
+  const response = await serializeForecast(() =>
+    postStarluck('forecast', {
+      targets: 'transiting',
+      timezone,
+      start_date: start,
+      days,
+      step_hours: stepHours,
+    }),
+  );
+  if (!response.ok) {
+    throw new StarluckHttpError(response.status);
+  }
+
+  const data = await response.json();
+  const transits = Array.isArray(data?.transits) ? data.transits : [];
+
+  await cachePut(pb, CACHE_COLLECTION, {
+    user: userId,
+    key,
+    natal_hash: 'mundane',
     window_start: start,
     timezone,
     days,

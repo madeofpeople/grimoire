@@ -12,6 +12,8 @@ export const URL_PARAM_PERSON = 'person';
 export const URL_PARAM_PEOPLE = 'people';
 // Enabled calendar filters for the People tab, e.g. "aspect:trine,motion:Direct".
 export const URL_PARAM_PEOPLE_FILTERS = 'people_filters';
+// House system for chart rendering, e.g. "EQUAL" | "PLACIDUS" | "WHOLE".
+export const URL_PARAM_HOUSE_SYSTEM = 'house_system';
 
 export const URL_PEOPLE_SEPARATOR = ',';
 
@@ -23,6 +25,7 @@ export const CANONICAL_URL_PARAMS = [
   URL_PARAM_PERSON,
   URL_PARAM_PEOPLE,
   URL_PARAM_PEOPLE_FILTERS,
+  URL_PARAM_HOUSE_SYSTEM,
 ] as const;
 
 export type CanonicalUrlParam = (typeof CANONICAL_URL_PARAMS)[number];

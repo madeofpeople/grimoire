@@ -1,0 +1,84 @@
+---
+// Shared house-system picker. Rendered next to the date wheel bar on every
+// chart-based tab (Chart, Calendar, Transits) so the setting is discoverable
+// wherever it applies. All instances share the ?house_system= URL param.
+import {
+  HOUSE_SYSTEMS,
+  HOUSE_SYSTEM_LABELS,
+  parseHouseSystem,
+} from '../../lib/house-system';
+
+interface Props {
+  /** Prefix for the select id, so several instances can coexist. */
+  idPrefix?: string;
+}
+const { idPrefix = 'house-system' } = Astro.props;
+const houseSystem = parseHouseSystem(Astro.url.searchParams.get('house_system'));
+const selectId = `${idPrefix}-select`;
+---
+
+<div class="house-system-control">
+  <label for={selectId}>Houses</label>
+  <select id={selectId} name="house_system" data-house-system-select>
+    {HOUSE_SYSTEMS.map((system) => (
+      <option value={system} selected={system === houseSystem}>
+        {HOUSE_SYSTEM_LABELS[system]}
+      </option>
+    ))}
+  </select>
+</div>
+
+<script>
+  import { setViewParam } from '../../scripts/url-state';
+  import { DEFAULT_HOUSE_SYSTEM, parseHouseSystem } from '../../lib/house-system';
+
+  const selects = Array.from(document.querySelectorAll<HTMLSelectElement>('[data-house-system-select]'));
+
+  function syncFromUrl(): void {
+    const value = parseHouseSystem(new URLSearchParams(window.location.search).get('house_system'));
+    for (const select of selects) select.value = value;
+  }
+
+  for (const select of selects) {
+    select.addEventListener('change', () => {
+      const value = parseHouseSystem(select.value);
+      setViewParam('house_system', value === DEFAULT_HOUSE_SYSTEM ? null : value);
+      for (const other of selects) other.value = value;
+      document.body.dispatchEvent(
+        new CustomEvent('house-system-changed', { detail: { houseSystem: value } }),
+      );
+    });
+  }
+
+  window.addEventListener('popstate', syncFromUrl);
+  document.body.addEventListener('htmx:pushedIntoHistory', syncFromUrl);
+</script>
+
+<style lang="scss">
+.house-system-control {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+
+  label {
+    margin: 0;
+    font-size: var(--font-size-sm);
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .09em;
+    white-space: nowrap;
+  }
+
+  // Match the location picker (.ts-control) in the global bar.
+  select {
+    min-height: 52px;
+    padding: 15px;
+    border: 1px solid #444;
+    border-radius: 3px;
+    background: #222;
+    color: #ccc;
+    font: inherit;
+    color-scheme: dark;
+  }
+}
+</style>

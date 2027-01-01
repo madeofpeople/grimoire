@@ -9,7 +9,8 @@
 // Layout mirrors the People tab: people and natal points on the left, the
 // list in the middle, motion and aspects on the right. The list itself is
 // rendered by /api/transits and swapped in by HTMX.
-import DateWheelBar from './date-wheel-bar/date-wheel-bar.astro';
+import GlobalBar from './global-bar/global-bar.astro';
+import HouseSystemSelect from './house-system-select/house-system-select.astro';
 import PeopleFieldset from './people-fieldset/people-fieldset.astro';
 import FilterFieldset from './FilterFieldset.astro';
 import FieldsetHeader from './FieldsetHeader.astro';
@@ -36,7 +37,7 @@ const orbLimit = Number.isFinite(parsedOrb) ? Math.min(Math.max(parsedOrb, 0), M
   tabindex="0"
   hidden
 >
-  <DateWheelBar
+  <GlobalBar
     label="Transit window"
     showYear={true}
     showSpan={true}
@@ -47,7 +48,9 @@ const orbLimit = Number.isFinite(parsedOrb) ? Math.min(Math.max(parsedOrb, 0), M
     showLocation={true}
     cityId="transits-city"
     cityErrorId="transits-error"
-  />
+  >
+    <HouseSystemSelect idPrefix="transits-house" />
+  </GlobalBar>
 
   <div class="transits-layout">
     <aside class="transit-filters sidebar-left" aria-label="People and natal points">

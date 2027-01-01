@@ -3,6 +3,7 @@ import { getCities } from '../../lib/cities';
 import { ChartError, loadPersonChart } from '../../lib/person-chart';
 import { computeNatalChart, NatalChartError } from '../../lib/natal-chart-service';
 import { ChartRequestSchema } from '../../lib/api-schemas';
+import { parseHouseSystem } from '../../lib/house-system';
 import { jsonError, readJson, withUser } from '../../lib/http';
 
 // GET /api/chart?person=pb_id
@@ -16,7 +17,8 @@ export const GET: APIRoute = withUser(async ({ pb, url }) => {
   }
 
   try {
-    const { person, chart } = await loadPersonChart(pb, personId);
+    const houseSystem = parseHouseSystem(url.searchParams.get('house_system'));
+    const { person, chart } = await loadPersonChart(pb, personId, houseSystem);
     return Response.json({ person, chart });
   } catch (error) {
     if (error instanceof ChartError) {
@@ -33,7 +35,7 @@ export const POST: APIRoute = withUser(async ({ request }) => {
   const body = await readJson(request, ChartRequestSchema, 'Choose a birth date, time, and city.');
   if (!body.ok) return body.response;
 
-  const { birth_date, birth_time, birth_city_id } = body.data;
+  const { birth_date, birth_time, birth_city_id, house_system } = body.data;
 
   try {
     const city = (await getCities()).find((item) => item.id === birth_city_id);
@@ -44,7 +46,8 @@ export const POST: APIRoute = withUser(async ({ request }) => {
       birth_time,
       city.timezone,
       city.latitude,
-      city.longitude
+      city.longitude,
+      parseHouseSystem(house_system),
     );
 
     return Response.json({ chart });

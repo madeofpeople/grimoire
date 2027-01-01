@@ -1,12 +1,12 @@
 FROM python:3.11-slim
 WORKDIR /app
-RUN apt-get update && apt-get install -y --no-install-recommends build-essential gcc g++ git && rm -rf /var/lib/apt/lists/*
-# Starluck fork pinned to a commit that includes the forecast ephemeris-path fix.
-ARG STARLUCK_REF=96829b12e6e81ed03375f7b5596603e78fb06b95
-RUN git clone https://github.com/madeofpeople/starluck-epoch . \
- && git checkout ${STARLUCK_REF}
-RUN mkdir -p /app/ephe
+RUN apt-get update && apt-get install -y --no-install-recommends build-essential gcc g++ && rm -rf /var/lib/apt/lists/*
+# Starluck is vendored in-repo at starluck-epoch-fork/. The fork is the active
+# line; contributions are tracked in CONTRIBUTIONS.md.
+COPY starluck-epoch-fork/requirements.txt /app/requirements.txt
 RUN pip install --no-cache-dir -r requirements.txt
+COPY starluck-epoch-fork/app /app/app
+RUN mkdir -p /app/ephe
 ENV STARLUCK_SWE_PATH=/app/ephe
 EXPOSE 8000
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

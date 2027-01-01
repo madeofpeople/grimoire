@@ -8,12 +8,14 @@ import themePlugin from 'fullcalendar/themes/monarch';
 import { type Person } from '../lib/people';
 import { getPeople, personKey, loadPeople, subscribePeople } from './people-data';
 import { parsePeopleFilters, defaultPeopleFilters, type PeopleFilterState } from '../lib/url-resolver';
+import { parseHouseSystem } from '../lib/house-system';
 import { addDays, groupTransits, isSameBody, type TransitHit, type TransitSpan } from '../lib/transits';
 import { createTooltipOptions, closeTooltip } from './tooltip';
 import { createMoonPhaseMarker } from './moon-phases';
 import { observationStore, subscribe as subscribeObservation } from './observation-state';
 import { formatLocalDate } from '../lib/observation-time';
 import { buildPaddedUtcRange } from '../lib/utc-range';
+import { MAX_ORB } from '../lib/transit-config';
 import 'temporal-polyfill/global';
 
 const personColorToken = (index: number) => `--color-person-${(index % 6) + 1}`;
@@ -41,30 +43,44 @@ async function postJson(url: string, body: unknown, signal: AbortSignal, failure
   return result;
 }
 
+async function getJson(url: string, signal: AbortSignal, failure: string) {
+  const response = await fetch(url, { method: 'GET', signal, credentials: 'include' });
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error || failure);
+  return result;
+}
+
 // R2: Build a padded UTC range from the local observation range
 
-function spanToEvent(span: TransitSpan, spanIndex: number, person: Person, index: number, result: { tz: string; hits: TransitHit[] }, isMonthView: boolean) {
+function spanToEvent(span: TransitSpan, spanIndex: number, person: Person, index: number, result: { tz: string; hits: TransitHit[] }, isMonthView: boolean, peakOnly = false) {
   if (isMonthView) {
+    // Mundane rows are anchored to the exact peak (the orb sign crossing), not
+    // the full orb window: a slow pair's 0.8° window can span several days.
+    const start = peakOnly ? formatLocalDate(span.peakUtc, result.tz) : span.firstDate;
+    const end = peakOnly ? addDays(start, 1) : addDays(span.lastDate, 1);
     return {
       id: `${index}-${spanIndex}`,
-      title: `${transitLabel(span.transit, span.aspect, span.natal, span.closest.is_retrograde)}`,
-      start: span.firstDate,
-      end: addDays(span.lastDate, 1),
+      title: `${transitLabel(span.transit, span.aspect, span.natal, span.closest.is_retrograde, span.closest.natal_retrograde)}`,
+      start,
+      end,
       allDay: true,
       color: eventColor(person, index),
       contrastColor: personTextColor(eventColor(person, index)),
-      extendedProps: { span, person: person.name, tz: result.tz },
+      extendedProps: { span, person: person.name, tz: result.tz, mundane: peakOnly },
     };
   } else {
+    const end = peakOnly
+      ? new Date(Date.parse(span.peakUtc) + 3_600_000).toISOString()
+      : span.lastUtc;
     return {
       id: `${index}-${spanIndex}`,
-      title: `${person.name}: ${transitLabel(span.transit, span.aspect, span.natal, span.closest.is_retrograde)}`,
-      start: span.firstUtc,
-      end: span.lastUtc,
+      title: `${person.name}: ${transitLabel(span.transit, span.aspect, span.natal, span.closest.is_retrograde, span.closest.natal_retrograde)}`,
+      start: peakOnly ? span.peakUtc : span.firstUtc,
+      end,
       allDay: false,
       color: eventColor(person, index),
       contrastColor: personTextColor(eventColor(person, index)),
-      extendedProps: { span, person: person.name, tz: result.tz },
+      extendedProps: { span, person: person.name, tz: result.tz, mundane: peakOnly },
     };
   }
 }
@@ -165,6 +181,15 @@ export function initPeopleCalendar(el: HTMLElement, errorsEl: HTMLElement) {
     return raw !== null ? parsePeopleFilters(raw) : defaultPeopleFilters();
   }
 
+  // Orb limit lives in the URL (?people_orb=0.8). It is a display filter: the
+  // span is the days within this orb of exact. Default MAX_ORB keeps every hit.
+  function currentOrbLimit(): number {
+    if (typeof window === 'undefined') return MAX_ORB;
+    const raw = new URLSearchParams(window.location.search).get('people_orb');
+    const value = raw !== null ? Number(raw) : MAX_ORB;
+    return Number.isFinite(value) ? Math.min(Math.max(value, 0.1), MAX_ORB) : MAX_ORB;
+  }
+
   // The People-tab selection lives in the URL (?people=id1,id2).
   function selectedIds(): Set<string> {
     if (typeof window === 'undefined') return new Set();
@@ -242,7 +267,7 @@ export function initPeopleCalendar(el: HTMLElement, errorsEl: HTMLElement) {
       const current = filters();
       const viewType = (info as { view?: { type: string } }).view?.type ?? 'dayGridMonth';
       const isMonthView = viewType === 'dayGridMonth';
-      const orbThreshold = 5;
+      const orbThreshold = currentOrbLimit();
       // Only results loaded for the visible range may be rendered. Results of
       // another range are invisible here, so the calendar does not show
       // transits of a month the user already navigated away from.
@@ -267,14 +292,19 @@ export function initPeopleCalendar(el: HTMLElement, errorsEl: HTMLElement) {
       if (showMundane) {
         const mundaneResult = results.get('mundane') as { tz: string; hits: TransitHit[]; key: string } | undefined;
         if (mundaneResult && (!rangeKey || mundaneResult.key === rangeKey)) {
-          const include = (hit: TransitHit) => Boolean(!isSameBody(hit) && current.natal[hit.natal] && current.aspect[hit.aspect]
-            && current.motion[hit.is_retrograde ? 'Retrograde' : 'Direct']);
+          // Mundane pairs have no natal chart: both bodies are transiting, so
+          // the "Natal points" filter group does not gate them.
+          // A pair is Retrograde when either body is retrograde; Direct when
+          // neither is. Both per-body flags stay on the hit for the label/tooltip.
+          const include = (hit: TransitHit) => Boolean(!isSameBody(hit) && current.aspect[hit.aspect]
+            && current.motion[(hit.is_retrograde || hit.natal_retrograde) ? 'Retrograde' : 'Direct']);
           const filtered = groupTransits(mundaneResult.hits, mundaneResult.tz, include, orbThreshold);
           // Create a pseudo-person for mundane transits with grey color
           const mundanePerson = { name: 'Mundane', color: '#444' } as Person;
           // Use a high index so mundane events appear on top
           const mundaneIndex = getPeople().length + 100;
-          const mundaneEvents = filtered.map((span: TransitSpan, spanIndex: number) => spanToEvent(span, spanIndex, mundanePerson, mundaneIndex, mundaneResult, isMonthView));
+          const peakOnly = !current.mundaneSpan;
+          const mundaneEvents = filtered.map((span: TransitSpan, spanIndex: number) => spanToEvent(span, spanIndex, mundanePerson, mundaneIndex, mundaneResult, isMonthView, peakOnly));
           events.push(...mundaneEvents);
         }
       }
@@ -455,7 +485,8 @@ export function initPeopleCalendar(el: HTMLElement, errorsEl: HTMLElement) {
       try {
         let chart = charts.get(personKey(person));
         if (!chart) {
-          const result = await postJson('/api/chart', { birth_date: person.birth_date, birth_time: person.birth_time, birth_city_id: person.birth_city_id }, controller.signal, 'Unable to load chart.');
+          const houseSystem = parseHouseSystem(new URLSearchParams(window.location.search).get('house_system'));
+          const result = await postJson('/api/chart', { birth_date: person.birth_date, birth_time: person.birth_time, birth_city_id: person.birth_city_id, house_system: houseSystem }, controller.signal, 'Unable to load chart.');
           chart = result.chart;
           charts.set(personKey(person), chart!);
         }
@@ -506,6 +537,7 @@ export function initPeopleCalendar(el: HTMLElement, errorsEl: HTMLElement) {
       if (result && rangeKey && result.key === rangeKey) continue;
       void fetchPerson(person, generation);
     }
+    if (filters().mundaneTransits) void fetchMundane(generation);
     updateLoading();
   }
 
@@ -514,9 +546,6 @@ export function initPeopleCalendar(el: HTMLElement, errorsEl: HTMLElement) {
       // forecastRange not yet initialized; wait for seedRange to complete
       return;
     }
-    const observation = observationStore();
-    if (!observation.place) return;
-    const place = observation.place;
     const stepHours = 1;
     const tz = getCalendarTimeZone();
     const paddedRange = buildPaddedUtcRange(forecastRange.start, forecastRange.days, tz);
@@ -532,8 +561,11 @@ export function initPeopleCalendar(el: HTMLElement, errorsEl: HTMLElement) {
     beginRequest();
     const promise = (async () => {
       try {
-        const chartResult = await postJson('/api/observation-chart', { instantUtc: observation.instantUtc, placeId: place.id }, controller.signal, 'Unable to load observation chart.');
-        const forecastResult = await postJson('/api/forecast', { chart: chartResult.chart, start: paddedRange.utcStart, days: paddedRange.utcDays, step_hours: stepHours }, controller.signal, 'Unable to load mundane transits.');
+        const forecastResult = await getJson(
+          `/api/mundane?start=${encodeURIComponent(paddedRange.utcStart)}&days=${paddedRange.utcDays}&step_hours=${stepHours}`,
+          controller.signal,
+          'Unable to load mundane transits.',
+        );
         if (generation !== startedGeneration) return;
         results.set('mundane', { tz, hits: forecastResult.transits, key: rangeKey });
         errors.delete('Mundane transits');
@@ -557,7 +589,6 @@ export function initPeopleCalendar(el: HTMLElement, errorsEl: HTMLElement) {
 
   // R3: Refetch when filters, selected people, or forecast config change
   function refresh() {
-    const current = filters();
     const list = getPeople();
     for (const person of list) {
       void person.color;
@@ -577,7 +608,6 @@ export function initPeopleCalendar(el: HTMLElement, errorsEl: HTMLElement) {
     for (const key of [...results.keys()]) if (!validKeys.has(key)) results.delete(key);
     for (const name of [...errors.keys()]) if (!list.some((person) => person.name === name)) errors.delete(name);
     syncFetches();
-    if (current.mundaneTransits) fetchMundane(generation);
     closeTooltip();
     calendar.refetchEvents();
     renderErrors();
@@ -587,4 +617,11 @@ export function initPeopleCalendar(el: HTMLElement, errorsEl: HTMLElement) {
   // People records arrive from the server; refresh when they load or change.
   subscribePeople(refresh);
   void loadPeople();
+
+  // A house-system change invalidates every cached chart and forecast.
+  document.body.addEventListener('house-system-changed', () => {
+    charts.clear();
+    results.clear();
+    refresh();
+  });
 }

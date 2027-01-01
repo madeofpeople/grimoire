@@ -299,4 +299,28 @@ describe('url-state initialization barrier', () => {
     expect(written.searchParams.get('people')).toBe('pb_a,pb_b');
     expect(written.searchParams.has('person')).toBe(false);
   });
+
+  it('does not persist a default now date in the canonical URL', async () => {
+    installDom('http://localhost:4321/?tab=chart&place=5128581');
+
+    const { initUrlState } = await import('./url-state');
+    await initUrlState();
+
+    const written = new URL(replaceStateCalls[0].url);
+    expect(written.searchParams.has('date')).toBe(false);
+  });
+
+  it('persists the date once the user sets it', async () => {
+    installDom('http://localhost:4321/?tab=chart&place=5128581');
+
+    const { initUrlState } = await import('./url-state');
+    const { observationStore } = await import('./observation-state');
+    await initUrlState();
+
+    observationStore().setInstant('2026-12-07T19:30:00Z');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    const written = new URL(replaceStateCalls[replaceStateCalls.length - 1].url);
+    expect(written.searchParams.get('date')).toBe('2026-12-07T19:30:00Z');
+  });
 });

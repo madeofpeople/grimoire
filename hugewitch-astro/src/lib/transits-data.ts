@@ -22,6 +22,7 @@ import { getCities } from './cities';
 import { ChartError, loadPersonChart } from './person-chart';
 import { getForecast, StarluckHttpError } from './forecast-service';
 import { parsePeopleFilters, defaultPeopleFilters, type PeopleFilterState } from './url-resolver';
+import { parseHouseSystem, type HouseSystem } from './house-system';
 
 export interface TransitsData {
   personName: string;
@@ -94,6 +95,7 @@ export interface TransitsParams {
   orbLimit: number;
   openPlanets: Set<string>;
   filters: PeopleFilterState;
+  houseSystem: HouseSystem;
 }
 
 function clamp(raw: string | null, fallback: number, min: number, max: number, round = false): number {
@@ -123,6 +125,7 @@ export function parseTransitsParams(requestUrl: URL, pageUrl: URL): TransitsPara
       (param('transit_open') ?? '').split(',').map((name) => name.trim()).filter(Boolean),
     ),
     filters: rawFilters !== null ? parsePeopleFilters(rawFilters) : defaultPeopleFilters(),
+    houseSystem: parseHouseSystem(param('house_system')),
   };
 }
 
@@ -142,7 +145,7 @@ export async function loadTransitsData(
       : undefined;
     const timeZone = city?.timezone ?? 'UTC';
 
-    const { person, chart } = await loadPersonChart(pb, params.personId);
+    const { person, chart } = await loadPersonChart(pb, params.personId, params.houseSystem);
 
     const wall = instantToWall(instantUtc, timeZone);
     const start: WallDate = { year: wall.year, month: wall.month, day: wall.day };

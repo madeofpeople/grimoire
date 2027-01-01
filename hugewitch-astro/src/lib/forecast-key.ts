@@ -47,3 +47,16 @@ export function buildCacheKey(
 ): string {
   return `${CACHE_VERSION}:${hashChart(chart)}:${start}:${days}:${stepHours}:${timezone}`;
 }
+
+/**
+ * Cache key for a planet-to-planet (mundane) forecast. The data is
+ * place-independent and has no natal chart, so the key is the range alone.
+ */
+export function buildMundaneCacheKey(
+  start: string,
+  days: number,
+  stepHours: number,
+  timezone: string
+): string {
+  return `${CACHE_VERSION}:mundane:${start}:${days}:${stepHours}:${timezone}`;
+}

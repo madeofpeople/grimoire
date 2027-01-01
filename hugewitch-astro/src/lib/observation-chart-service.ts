@@ -8,12 +8,13 @@
 import type PocketBase from 'pocketbase';
 import { computeNatalChart } from './natal-chart-service';
 import { cacheGet, cacheKey, cachePut } from './pb-cache';
+import { DEFAULT_HOUSE_SYSTEM, type HouseSystem } from './house-system';
 
 const CACHE_COLLECTION = 'natal_cache';
 
 // Bump when Starluck's aspect set, orbs, or response shape changes. Cached
 // charts are keyed by this, so a bump invalidates every row.
-const CACHE_VERSION = 'v1';
+const CACHE_VERSION = 'v2';
 
 export interface ObservationChartResult {
   chart: Record<string, unknown>;
@@ -32,10 +33,11 @@ export async function getObservationChart(
   timezone: string,
   lat: number,
   lon: number,
+  houseSystem: HouseSystem = DEFAULT_HOUSE_SYSTEM,
 ): Promise<ObservationChartResult> {
   // The wall time and place are the whole input; the same string is stored as
   // birth_hash so a cached row can be traced back to the inputs it answered.
-  const inputs = `${wallDate}|${wallTime}|${timezone}|${lat}|${lon}`;
+  const inputs = `${wallDate}|${wallTime}|${timezone}|${lat}|${lon}|${houseSystem}`;
   const key = cacheKey(CACHE_VERSION, inputs);
 
   const cachedChart = await cacheGet<Record<string, unknown>>(pb, CACHE_COLLECTION, userId, key, 'chart');
@@ -43,7 +45,7 @@ export async function getObservationChart(
     return { chart: cachedChart, cache: 'HIT', key };
   }
 
-  const chart = await computeNatalChart(wallDate, wallTime, timezone, lat, lon);
+  const chart = await computeNatalChart(wallDate, wallTime, timezone, lat, lon, houseSystem);
 
   await cachePut(pb, CACHE_COLLECTION, { user: userId, key, chart, birth_hash: inputs });
 

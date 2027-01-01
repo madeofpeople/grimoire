@@ -22,6 +22,7 @@ export interface StarluckAspect {
 export interface StarluckChart {
   planets: Record<string, StarluckPlanet>;
   angles: { ASC: number; MC: number };
+  houses?: number[];
   aspects?: StarluckAspect[];
 }
 
@@ -90,17 +91,19 @@ interface AstrochartGlobal {
   Chart: new (id: string, width: number, height: number, settings?: Record<string, unknown>) => AstrochartChart;
 }
 
-// astrochart anchors house 1 on the Ascendant. Equal 30° cusps from the ASC
-// keep the ASC on the left and every planet at its true longitude; Starluck's
-// whole-sign houses would otherwise shift the wheel.
+// Starluck returns the 12 house cusps for the requested house system. Fall
+// back to equal 30° cusps from the ASC only when they are missing.
 function toWheelData(chart: StarluckChart): WheelData {
   const planets: Record<string, [number, number]> = {};
   for (const [name, planet] of Object.entries(chart.planets)) {
     planets[ASTRO_SYMBOL_NAMES[name] ?? name] = [planet.lon, planet.retro ? -1 : 1];
   }
+  const cusps = chart.houses && chart.houses.length === 12
+    ? chart.houses
+    : Array.from({ length: 12 }, (_, index) => (chart.angles.ASC + index * 30) % 360);
   return {
     planets,
-    cusps: Array.from({ length: 12 }, (_, index) => (chart.angles.ASC + index * 30) % 360),
+    cusps,
     angles: { MC: chart.angles.MC },
   };
 }

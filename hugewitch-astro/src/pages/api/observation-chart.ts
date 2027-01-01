@@ -5,6 +5,7 @@ import { isValidTimezone } from '../../lib/timezone';
 import { getObservationChart } from '../../lib/observation-chart-service';
 import { NatalChartError } from '../../lib/natal-chart-service';
 import { ObservationChartSchema } from '../../lib/api-schemas';
+import { parseHouseSystem } from '../../lib/house-system';
 import { jsonError, readJson, withCacheHeaders, withUser } from '../../lib/http';
 
 // The natal chart for the observation place and instant.
@@ -19,7 +20,7 @@ export const POST: APIRoute = withUser(async ({ request, pb, user }) => {
   const body = await readJson(request, ObservationChartSchema, 'Invalid request parameters.');
   if (!body.ok) return body.response;
 
-  const { instantUtc, placeId } = body.data;
+  const { instantUtc, placeId, house_system } = body.data;
 
   try {
     const city = (await getCities()).find((item) => item.id === placeId);
@@ -41,7 +42,8 @@ export const POST: APIRoute = withUser(async ({ request, pb, user }) => {
       wallTime,
       city.timezone,
       city.latitude,
-      city.longitude
+      city.longitude,
+      parseHouseSystem(house_system),
     );
 
     return withCacheHeaders(Response.json({ chart }), cache, key);

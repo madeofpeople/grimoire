@@ -1,0 +1,14 @@
+---
+// Shared button. Variants live in styles/_buttons.scss:
+//   default   - bordered action button (bulk actions)
+//   text-link - inline underlined text action (Select all / Unselect all)
+//   chart-tab - chart-type tab; aria-selected drives the active look
+interface Props extends astroHTML.JSX.ButtonHTMLAttributes {
+  variant?: 'default' | 'text-link' | 'chart-tab';
+}
+const { variant = 'default', type = 'button', class: className, ...rest } = Astro.props;
+---
+
+<button type={type} class:list={['button', `button--${variant}`, className]} {...rest}>
+  <slot />
+</button>

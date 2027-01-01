@@ -55,40 +55,64 @@ input[type=datetime-local],
   font: inherit;
 }
 
-.ts-wrapper.single .ts-control, .ts-wrapper.single.input-active .ts-control {
+// tom-select.css is injected after this sheet, so these overrides carry an
+// extra class to win the cascade.
+.ts-wrapper .ts-control,
+.ts-wrapper.single .ts-control,
+div.ts-wrapper.single.input-active .ts-control {
   background: #222; //var(--color-white);
+  border: 1px solid #444;
+  color: #ccc;
+  padding: 15px;
+  margin-top: 6px;
   cursor: #eee;
-}
 
-.ts-control {
-    background-color: #333;
-    margin-top: 6px;
+  .item {
     color: #ccc;
-
-    .item {
-        color: #ccc;
-    }
+  }
 }
 
-.ts-control input {
-    background-color: #333;
-    font: inherit !important;
-    color: #eee;
+.ts-wrapper .ts-control input {
+  background-color: transparent;
+  font: inherit !important;
+  color: #eee;
 }
 
 input[type="datetime-local"]::-webkit-calendar-picker-indicator {
     color-scheme: dark;
 }
 
-.ts-dropdown {
-  border: 1px solid var(--color-input-border);
+.ts-wrapper .ts-dropdown {
+  border: 1px solid var(--color-border);
   // border-radius: 9px;
   overflow: hidden;
   font: inherit;
+  // tom-select ships a white panel with #303030 text; repaint it for the dark UI.
+  background: #222;
+  color: #eee;
+  color-scheme: dark;
+
+  .option,
+  .no-results {
+    color: #eee;
+  }
+
+  .optgroup-header {
+    background: #222;
+    color: #eee;
+  }
+
+  .create {
+    color: #999;
+  }
 
   .active {
     background: #111;//var(--color-option-active);
     color: white;// var(--color-text);
+  }
+
+  .active.create {
+    color: white;
   }
 }
 

@@ -3,6 +3,7 @@ import { currentPageUrl } from '../../../lib/htmx';
 import { jsonError, readBody, withUser } from '../../../lib/http';
 import {
   serializePeopleFilters,
+  setPeopleFilterGroup,
   togglePeopleFilter,
 } from '../../../lib/url-resolver';
 
@@ -18,19 +19,31 @@ import {
 //   filter  - the filter token, e.g. "natal:Sun", "aspect:trine",
 //             "motion:Direct", or "mundaneTransits"
 //   checked - present ("true") when the checkbox is now checked
+//
+// Select all / Unselect all send a group instead of a single token:
+//   group   - "natal", "aspect", or "motion"
+//   names   - comma-separated filter names in that group
+//   checked - "true" to select all, "false" to unselect all
 
 export const POST: APIRoute = withUser(async ({ request }) => {
   const body = await readBody(request);
   if (!body) return jsonError('Invalid request.', 400);
 
   const filter = String(body.filter ?? '');
+  const group = String(body.group ?? '');
+  const names = String(body.names ?? '')
+    .split(',')
+    .map((name) => name.trim())
+    .filter(Boolean);
   const checked = body.checked === 'true';
 
   try {
     const current = currentPageUrl(request);
 
     const rawFilters = current.searchParams.get('people_filters');
-    const next = togglePeopleFilter(rawFilters, filter, checked);
+    const next = group && names.length
+      ? setPeopleFilterGroup(rawFilters, group, names, checked)
+      : togglePeopleFilter(rawFilters, filter, checked);
     current.searchParams.set('people_filters', serializePeopleFilters(next));
     const pushUrl = current.pathname + current.search;
 

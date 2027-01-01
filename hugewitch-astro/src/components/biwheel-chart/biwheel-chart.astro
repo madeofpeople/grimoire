@@ -1,16 +1,20 @@
 ---
 // Biwheel chart section: date wheel bar, people fieldset, biwheel figure,
 // natal data tables, and day panel.
-import DateWheelBar from '../date-wheel-bar/date-wheel-bar.astro';
+import GlobalBar from '../global-bar/global-bar.astro';
+import HouseSystemSelect from '../house-system-select/house-system-select.astro';
 import PeopleFieldset from '../people-fieldset/people-fieldset.astro';
 import ChartHeader from './chart-header.astro';
 import NatalDataTables from './natal-data-tables.astro';
 import DayPanel from './day-panel.astro';
+import Button from '../Button.astro';
 
 const isLoadingPeople = Astro.props.isLoadingPeople ?? false;
 ---
 
-<DateWheelBar label="Biwheel date" cityId="chart-city" cityErrorId="chart-city-error" />
+<GlobalBar label="Biwheel date" cityId="chart-city" cityErrorId="chart-city-error">
+  <HouseSystemSelect idPrefix="chart-house" />
+</GlobalBar>
 
 <div class="biwheel-row chart">
   <aside class="biwheel-side sidebar-left">
@@ -31,9 +35,9 @@ const isLoadingPeople = Astro.props.isLoadingPeople ?? false;
     </header>
 
     <div class="chart-type-tabs" role="tablist" aria-label="Chart types">
-      <button type="button" role="tab" id="chart-type-natal-tab" class="chart-type-tab" data-chart-type="natal" aria-selected="false" aria-controls="chart-panel-natal" tabindex="-1">Natal</button>
-      <button type="button" role="tab" id="chart-type-transit-tab" class="chart-type-tab" data-chart-type="transit" aria-selected="false" aria-controls="chart-panel-transit" tabindex="-1">Transit</button>
-      <button type="button" role="tab" id="chart-type-biwheel-tab" class="chart-type-tab" data-chart-type="biwheel" aria-selected="true" aria-controls="chart-panel-biwheel" tabindex="0">Biwheel</button>
+      <Button variant="chart-tab" role="tab" id="chart-type-natal-tab" class="chart-type-tab" data-chart-type="natal" aria-selected="false" aria-controls="chart-panel-natal" tabindex="-1">Natal</Button>
+      <Button variant="chart-tab" role="tab" id="chart-type-transit-tab" class="chart-type-tab" data-chart-type="transit" aria-selected="false" aria-controls="chart-panel-transit" tabindex="-1">Transit</Button>
+      <Button variant="chart-tab" role="tab" id="chart-type-biwheel-tab" class="chart-type-tab" data-chart-type="biwheel" aria-selected="true" aria-controls="chart-panel-biwheel" tabindex="0">Biwheel</Button>
     </div>
     <div id="chart-panel-natal" class="chart-type-panel" role="tabpanel" aria-labelledby="chart-type-natal-tab" hidden>
       <p>Natal chart coming soon.</p>
@@ -78,6 +82,7 @@ const isLoadingPeople = Astro.props.isLoadingPeople ?? false;
   } from '../../lib/astrology';
   import { toTransitAspects, type TransitHit } from '../../scripts/astrochart-wheel';
   import { isSameBody } from '../../lib/transits';
+  import { parseHouseSystem } from '../../lib/house-system';
   // Register dile-switch web component
   import '@dile/ui/components/switch/switch.js';
   // Register Alpine.data controllers
@@ -146,6 +151,7 @@ const isLoadingPeople = Astro.props.isLoadingPeople ?? false;
   type NatalChart = {
     planets: Record<string, { lon: number; retro?: boolean; house?: number }>;
     angles: { ASC: number; MC: number; DS: number; IC: number };
+    houses?: number[];
     aspects?: Array<{ p1: string; p2: string; aspect: string; orb: number; off: number }>;
     location: { tz: string; lat: number; lon: number };
     moon_phase?: { name: string; angle: number };
@@ -197,10 +203,12 @@ const isLoadingPeople = Astro.props.isLoadingPeople ?? false;
     ]);
     fillRows('angles-data', angleRows);
 
-    const houseRows = Array.from({ length: 12 }, (_, i) => {
-      const lon = (chart.angles.ASC + i * 30) % 360;
-      return [String(i + 1), `${signOf(lon)} ${formatDegree(lon % 30)}`, formatDegree(lon)];
-    });
+    const houses = chart.houses && chart.houses.length === 12
+      ? chart.houses
+      : Array.from({ length: 12 }, (_, i) => (chart.angles.ASC + i * 30) % 360);
+    const houseRows = houses.map((lon, i) => [
+      String(i + 1), `${signOf(lon)} ${formatDegree(lon % 30)}`, formatDegree(lon),
+    ]);
     fillRows('houses-data', houseRows);
 
     const aspectRows = (chart.aspects ?? []).map(a => [
@@ -235,7 +243,7 @@ const isLoadingPeople = Astro.props.isLoadingPeople ?? false;
     }
   }
 
-  function toAstroData(chart: { planets: Record<string, { lon: number; retro?: boolean }>; angles: { ASC: number } }) {
+  function toAstroData(chart: { planets: Record<string, { lon: number; retro?: boolean }>; angles: { ASC: number }; houses?: number[] }) {
     const planets: Record<string, [number, number]> = {};
     for (const [name, p] of Object.entries(chart.planets)) {
       // Rename to astrochart-compatible symbol names
@@ -245,7 +253,9 @@ const isLoadingPeople = Astro.props.isLoadingPeople ?? false;
     if (planets.NNode && !planets.SNode) {
       planets.SNode = [(planets.NNode[0] + 180) % 360, -1];
     }
-    const cusps = Array.from({ length: 12 }, (_, i) => (chart.angles.ASC + i * 30) % 360);
+    const cusps = chart.houses && chart.houses.length === 12
+      ? chart.houses
+      : Array.from({ length: 12 }, (_, i) => (chart.angles.ASC + i * 30) % 360);
     return { planets, cusps };
   }
 
@@ -507,7 +517,8 @@ const isLoadingPeople = Astro.props.isLoadingPeople ?? false;
     chartDayTime.value = wallTime;
 
     // Compute cache key and check cache
-    const key = `${instantUtc}:${place.id}`;
+    const houseSystem = parseHouseSystem(new URLSearchParams(window.location.search).get('house_system'));
+    const key = `${instantUtc}:${place.id}:${houseSystem}`;
     let chartData: { chart: NatalChart } | null = null;
     const cached = chartCache.get(key);
     if (cached && cached.expiry > Date.now()) {
@@ -520,7 +531,7 @@ const isLoadingPeople = Astro.props.isLoadingPeople ?? false;
       const outerResp = await fetch('/api/observation-chart', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ instantUtc, placeId: place.id }),
+        body: JSON.stringify({ instantUtc, placeId: place.id, house_system: houseSystem }),
         credentials: 'include',
       });
       if (!outerResp.ok) throw new Error(`Outer chart failed (HTTP ${outerResp.status}).`);

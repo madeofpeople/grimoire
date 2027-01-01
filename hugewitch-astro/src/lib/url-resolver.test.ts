@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { resolveUrlState, buildCanonicalUrl, parsePeopleFilters, serializePeopleFilters, defaultPeopleFilters, togglePeopleFilter, type ResolverInput, type CanonicalUrlInput } from './url-resolver';
-import { URL_PARAM_TAB, URL_PARAM_DATE, URL_PARAM_PLACE, URL_PARAM_PERSON, URL_PARAM_PEOPLE, URL_PARAM_PEOPLE_FILTERS } from '../types/url';
+import { resolveUrlState, buildCanonicalUrl, parsePeopleFilters, serializePeopleFilters, defaultPeopleFilters, togglePeopleFilter, setPeopleFilterGroup, type ResolverInput, type CanonicalUrlInput } from './url-resolver';
+import { URL_PARAM_TAB, URL_PARAM_DATE, URL_PARAM_PLACE, URL_PARAM_PERSON, URL_PARAM_PEOPLE, URL_PARAM_PEOPLE_FILTERS, URL_PARAM_HOUSE_SYSTEM } from '../types/url';
+import { DEFAULT_HOUSE_SYSTEM } from './house-system';
 import type { ObservationPlace } from '../types/app-state';
 
 const NOW = '2026-01-01T00:00:00Z';
@@ -149,6 +150,14 @@ describe('resolveUrlState', () => {
     });
     const result = await resolveUrlState(input);
     expect(result.instantUtc).toBe(NOW);
+    expect(result.dateExplicit).toBe(false);
+  });
+
+  it('marks the date explicit when the URL carries a valid date', async () => {
+    const result = await resolveUrlState(makeInput({
+      search: `?${URL_PARAM_DATE}=2026-12-07T19:30:00Z`,
+    }));
+    expect(result.dateExplicit).toBe(true);
   });
 
   // Case 8: Missing date without session date
@@ -440,6 +449,21 @@ describe('buildCanonicalUrl', () => {
     expect(result.searchParams.get(URL_PARAM_PEOPLE)).toBe('pb_b');
   });
 
+  // Case: a default `now` is not persisted into the URL
+  it('omits date when the instant is the default now', () => {
+    const url = new URL('http://example.com/?date=2026-12-07T19:30:00Z');
+    const state: CanonicalUrlInput = {
+      tab: 'calendar',
+      instantUtc: '2026-12-07T19:30:00Z',
+      dateExplicit: false,
+      placeId: '5128581',
+      chartPersonId: null,
+      peoplePersonIds: ['pb_a'],
+    };
+    const result = buildCanonicalUrl(url, state);
+    expect(result.searchParams.has(URL_PARAM_DATE)).toBe(false);
+  });
+
   // Case: removes date and place for settings
   it('removes date and place for settings', () => {
     const url = new URL('http://example.com/');
@@ -482,7 +506,7 @@ describe('buildCanonicalUrl', () => {
 
 describe('people filters URL param', () => {
   it('parses enabled filter tokens and ignores unknown ones', () => {
-    const state = parsePeopleFilters('natal:Sun,aspect:trine,motion:Direct,mundaneTransits,bogus:Nope');
+    const state = parsePeopleFilters('natal:Sun,aspect:trine,motion:Direct,mundaneTransits,mundaneSpan,bogus:Nope');
     expect(state.natal.Sun).toBe(true);
     expect(state.natal.Moon).toBe(false);
     expect(state.aspect.trine).toBe(true);
@@ -490,6 +514,7 @@ describe('people filters URL param', () => {
     expect(state.motion.Direct).toBe(true);
     expect(state.motion.Retrograde).toBe(false);
     expect(state.mundaneTransits).toBe(true);
+    expect(state.mundaneSpan).toBe(true);
   });
 
   it('round-trips through serialize/parse', () => {
@@ -527,6 +552,33 @@ describe('people filters URL param', () => {
 
     it('ignores an unknown token', () => {
       const state = togglePeopleFilter(null, 'bogus:Nope', true);
+      expect(state).toEqual(defaultPeopleFilters());
+    });
+
+    it('toggles mundaneSpan', () => {
+      const on = togglePeopleFilter(null, 'mundaneSpan', true);
+      expect(on.mundaneSpan).toBe(true);
+      const off = togglePeopleFilter(serializePeopleFilters(on), 'mundaneSpan', false);
+      expect(off.mundaneSpan).toBe(false);
+    });
+  });
+
+  describe('setPeopleFilterGroup', () => {
+    it('sets every named filter in the group', () => {
+      const state = setPeopleFilterGroup('natal:Sun,aspect:trine', 'aspect', ['trine', 'square'], true);
+      expect(state.aspect.trine).toBe(true);
+      expect(state.aspect.square).toBe(true);
+      expect(state.natal.Sun).toBe(true);
+    });
+
+    it('clears only the named filters, leaving the rest of the group alone', () => {
+      const state = setPeopleFilterGroup(null, 'aspect', ['trine'], false);
+      expect(state.aspect.trine).toBe(false);
+      expect(state.aspect.conjunction).toBe(true);
+    });
+
+    it('ignores names outside the group', () => {
+      const state = setPeopleFilterGroup(null, 'motion', ['Sun'], false);
       expect(state).toEqual(defaultPeopleFilters());
     });
   });
@@ -578,5 +630,54 @@ describe('transit_open URL param', () => {
       peoplePersonIds: [],
     });
     expect(url.searchParams.get('transit_open')).toBe('Sun,Moon');
+  });
+});
+
+describe('house_system URL param', () => {
+  it('resolves a valid house system', async () => {
+    const result = await resolveUrlState(makeInput({
+      search: `?${URL_PARAM_HOUSE_SYSTEM}=PLACIDUS`,
+    }));
+    expect(result.houseSystem).toBe('PLACIDUS');
+    expect(result.warnings).toHaveLength(0);
+  });
+
+  it('defaults to EQUAL when absent', async () => {
+    const result = await resolveUrlState(makeInput({ search: '' }));
+    expect(result.houseSystem).toBe(DEFAULT_HOUSE_SYSTEM);
+  });
+
+  it('warns and falls back on an unknown house system', async () => {
+    const result = await resolveUrlState(makeInput({
+      search: `?${URL_PARAM_HOUSE_SYSTEM}=KOCH`,
+    }));
+    expect(result.houseSystem).toBe(DEFAULT_HOUSE_SYSTEM);
+    expect(result.warnings.some(w => w.parameter === URL_PARAM_HOUSE_SYSTEM)).toBe(true);
+  });
+
+  it('writes a non-default house system and omits the default', () => {
+    const base = {
+      tab: 'chart' as const,
+      instantUtc: '2026-12-07T19:30:00Z',
+      placeId: '5128581',
+      chartPersonId: 'pb_a',
+      peoplePersonIds: [],
+    };
+    const pladicus = buildCanonicalUrl(new URL('http://example.com/'), { ...base, houseSystem: 'PLACIDUS' });
+    expect(pladicus.searchParams.get(URL_PARAM_HOUSE_SYSTEM)).toBe('PLACIDUS');
+
+    const equal = buildCanonicalUrl(new URL('http://example.com/?house_system=PLACIDUS'), { ...base, houseSystem: 'EQUAL' });
+    expect(equal.searchParams.has(URL_PARAM_HOUSE_SYSTEM)).toBe(false);
+  });
+
+  it('removes house_system on the settings tab', () => {
+    const url = buildCanonicalUrl(new URL('http://example.com/?house_system=PLACIDUS'), {
+      tab: 'settings',
+      instantUtc: '2026-12-07T19:30:00Z',
+      placeId: '5128581',
+      chartPersonId: null,
+      peoplePersonIds: [],
+    });
+    expect(url.searchParams.has(URL_PARAM_HOUSE_SYSTEM)).toBe(false);
   });
 });

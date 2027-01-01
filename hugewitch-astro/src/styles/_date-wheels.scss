@@ -5,7 +5,7 @@
 
 @use 'tokens/breakpoints';
 
-.date-wheel-bar {
+.global-bar {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
@@ -17,7 +17,7 @@
   background-color: var(--color-darkest);
   text-align: left;
 
-  .date-wheel-bar-wheels {
+  .global-bar-wheels {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -45,7 +45,7 @@
     --dile-wheel-picker-width: 4.5rem;
   }
 
-  .date-wheel-bar-place {
+  .global-bar-place {
     flex: 1 1 16rem;
     min-width: 14rem;
 
@@ -59,7 +59,7 @@
     }
   }
 
-  .date-wheel-bar-error {
+  .global-bar-error {
     flex-basis: 100%;
     margin: 0;
   }
@@ -67,7 +67,7 @@
 
 // The location label style is defined with the other field labels; keep the
 // bar's copy aligned with the wheels above it.
-.date-wheel-bar .explorer-city-label {
+.global-bar .explorer-city-label {
   display: block;
   font-size: var(--font-size-sm);
   font-weight: 700;
@@ -76,8 +76,8 @@
 }
 
 @media (max-width: breakpoints.$compact) {
-  .date-wheel-bar {
-    .date-wheel-bar-wheels {
+  .global-bar {
+    .global-bar-wheels {
       justify-content: center;
     }
   }

@@ -1,5 +1,6 @@
 import { FALLBACK_PLACE_ID, AppLifecycle } from '../types/app-state';
 import { buildCanonicalUrl, resolveUrlState, defaultPeopleFilters, parsePeopleFilters, type CanonicalUrlInput, type PeopleFilterState, type ResolvedState } from '../lib/url-resolver';
+import { DEFAULT_HOUSE_SYSTEM, parseHouseSystem } from '../lib/house-system';
 import { withParams } from '../lib/url-params';
 import { observationStore } from './observation-state';
 import { activeTab, registerTabState, subscribeToTab } from './tab-state';
@@ -11,6 +12,11 @@ let syncUrlScheduled = false;
 
 // The application lifecycle.
 let lifecycle = AppLifecycle.BOOTSTRAPPING;
+
+// Whether the observation instant was explicitly set (URL or user action).
+// A default `now` is not written to the canonical URL, so it cannot go stale.
+let dateExplicit = false;
+let lastInstant = '';
 
 /**
  * The only function in the app that touches history for application state.
@@ -81,14 +87,17 @@ function currentCanonicalState(): CanonicalUrlInput {
   }
 
   const tab = activeTab();
+  const houseSystem = parseHouseSystem(urlParams.get('house_system'));
 
   return {
     tab,
     instantUtc: obs.instantUtc,
+    dateExplicit,
     placeId: obs.place?.id ?? FALLBACK_PLACE_ID,
     chartPersonId,
     peoplePersonIds,
     peopleFilters: currentPeopleFilters(),
+    houseSystem,
   };
 }
 
@@ -106,10 +115,12 @@ export async function initUrlState(): Promise<ResolvedState> {
     return {
       tab: 'chart',
       instantUtc: '',
+      dateExplicit: false,
       placeId: FALLBACK_PLACE_ID,
       peopleChartPersonId: null,
       peoplePersonIds: [],
       peopleFilters: defaultPeopleFilters(),
+      houseSystem: DEFAULT_HOUSE_SYSTEM,
       warnings: [],
     };
   }
@@ -142,6 +153,8 @@ export async function initUrlState(): Promise<ResolvedState> {
 
   // 5. Apply the resolved state
   await applyResolvedState(resolved);
+  dateExplicit = resolved.dateExplicit;
+  lastInstant = resolved.instantUtc;
 
   // 6. Surface any warnings
   for (const warning of resolved.warnings) {
@@ -164,10 +177,12 @@ export async function initUrlState(): Promise<ResolvedState> {
   writeCanonicalUrl({
     tab: resolved.tab,
     instantUtc: resolved.instantUtc,
+    dateExplicit: resolved.dateExplicit,
     placeId: resolved.placeId,
     chartPersonId: resolved.peopleChartPersonId,
     peoplePersonIds: resolved.peoplePersonIds,
     peopleFilters: resolved.peopleFilters,
+    houseSystem: resolved.houseSystem,
   });
 
   return resolved;
@@ -226,9 +241,16 @@ function setupTriggers(): void {
 
   // Date changes. The shared observation store owns the instant; every date
   // control writes to it, and its subscription drives the canonical URL.
-  observationStore().subscribe(() => {
+  observationStore().subscribe((obs) => {
     // window is not available on the server (SSR)
-    if (typeof window !== 'undefined') syncUrl();
+    if (typeof window === 'undefined') return;
+    // The subscription fires immediately with the resolved value; only a
+    // change after READY is a user action that should persist the date.
+    if (lifecycle === AppLifecycle.READY && obs.instantUtc !== lastInstant) {
+      dateExplicit = true;
+    }
+    lastInstant = obs.instantUtc;
+    syncUrl();
   });
 
   // People selection changes - now driven by URL params, not Alpine store effects

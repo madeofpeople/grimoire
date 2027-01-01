@@ -12,7 +12,7 @@ import { setViewParam } from './url-state';
 import { openTooltip } from './tooltip';
 import { createCitySelect } from '../lib/city-select';
 import { resolvePlaceForResolver } from '../lib/observation-place';
-import { togglePeopleFilter, serializePeopleFilters } from '../lib/url-resolver';
+import { togglePeopleFilter, serializePeopleFilters, setPeopleFilterGroup } from '../lib/url-resolver';
 import { DEFAULT_SPAN_MONTHS, MAX_SPAN_MONTHS } from '../lib/transit-config';
 import type { TransitSpan } from '../lib/transits';
 
@@ -85,6 +85,25 @@ function initFilterToggles(): void {
     if (!input?.matches('input[type="checkbox"][data-filter]')) return;
     const token = input.dataset.filter ?? '';
     const state = togglePeopleFilter(readParam('transit_filters'), token, input.checked);
+    setViewParam('transit_filters', serializePeopleFilters(state));
+    refreshTransits();
+  });
+
+  // Select all / Unselect all: set the fieldset's checkboxes, then write the
+  // group to the URL in one go.
+  section.addEventListener('click', (event) => {
+    const button = (event.target as HTMLElement | null)?.closest<HTMLButtonElement>('button[data-filter-group]');
+    if (!button) return;
+    const group = button.dataset.filterGroup ?? '';
+    const names = (button.dataset.filterNames ?? '').split(',').filter(Boolean);
+    const checked = button.dataset.filterChecked === 'true';
+    button
+      .closest('fieldset')
+      ?.querySelectorAll<HTMLInputElement>('input[type="checkbox"][data-filter]')
+      .forEach((input) => {
+        input.checked = checked;
+      });
+    const state = setPeopleFilterGroup(readParam('transit_filters'), group, names, checked);
     setViewParam('transit_filters', serializePeopleFilters(state));
     refreshTransits();
   });
@@ -235,4 +254,7 @@ export function initTransitsTab(): void {
   // Refetch when the selected person changes (the radio list pushes ?person=).
   document.body.addEventListener('htmx:pushedIntoHistory', refreshIfActive);
   window.addEventListener('popstate', refreshIfActive);
+
+  // Refetch when the house system changes: the natal house column follows it.
+  document.body.addEventListener('house-system-changed', refreshIfActive);
 }
