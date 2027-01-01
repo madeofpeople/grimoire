@@ -1,79 +1,10 @@
 ---
-// Checkbox filter fieldset bound to an Alpine filter store group, with
-// Select all / Unselect all in the header actions.
+// Checkbox filter fieldset bound to URL query parameters via HTMX.
+// Filter state is represented in URL query parameters: ?people_filters=natal%2Cmotion
+// HTMX fetches filtered people list when filters change.
+//
 import FieldsetHeader from './FieldsetHeader.astro';
-
-// Aspect color mapping - traditional colors for aspects
-const aspectColors: Record<string, string> = {
-  conjunction: '#FFD700',     // Gold
-  opposition: '#DC143C',      // Crimson
-  trine: '#4169E1',           // Royal Blue
-  square: '#DC143C',          // Crimson
-  sextile: '#32CD32',         // Lime Green
-  quincunx: '#8A2BE2',        // Blue Violet
-  semisextile: '#FFD700',     // Gold
-  semisquare: '#DC143C',      // Crimson
-  sesquiquadrate: '#DC143C',  // Crimson
-  quintile: '#8A2BE2',        // Blue Violet
-  biquintile: '#8A2BE2',      // Blue Violet
-  decile: '#8A2BE2',          // Blue Violet
-  tredecile: '#8A2BE2',       // Blue Violet
-};
-
-// Natal point color mapping - traditional colors for planets/points
-const natalColors: Record<string, string> = {
-  Sun: '#FFD700',       // Gold
-  Moon: '#C0C0C0',      // Silver
-  Mercury: '#FFA500',   // Orange
-  Venus: '#32CD32',     // Lime Green
-  Mars: '#DC143C',      // Crimson
-  Jupiter: '#4B0082',   // Indigo
-  Saturn: '#2F4F4F',    // Dark Slate Gray
-  Uranus: '#00FFFF',    // Cyan
-  Neptune: '#0000FF',   // Blue
-  Pluto: '#8B0000',     // Dark Red
-  TrueNode: '#8A2BE2',  // Blue Violet
-  Chiron: '#FF69B4',    // Hot Pink
-  PartOfFortune: '#FFD700', // Gold
-  ASC: '#FFD700',       // Gold
-  MC: '#FFD700',        // Gold
-};
-
-// Aspect symbol mapping using standard Unicode astrological symbols
-const aspectSymbols: Record<string, string> = {
-  conjunction: '☌',
-  opposition: '☍',
-  trine: '△',
-  square: '□',
-  sextile: '✶',
-  quincunx: '☎',
-  semisextile: '☌',
-  semisquare: '□',
-  sesquiquadrate: '□',
-  quintile: '✵',
-  biquintile: '✶',
-  decile: '✶',
-  tredecile: '✶',
-};
-
-// Natal point symbol mapping using standard Unicode astrological symbols
-const natalSymbols: Record<string, string> = {
-  Sun: '☉',
-  Moon: '☽',
-  Mercury: '☿',
-  Venus: '♀',
-  Mars: '♂',
-  Jupiter: '♃',
-  Saturn: '♄',
-  Uranus: '♅',
-  Neptune: '♆',
-  Pluto: '♇',
-  TrueNode: '☊',
-  Chiron: '⚷',
-  PartOfFortune: '⊕',
-  ASC: '↑',
-  MC: '☊',
-};
+import { aspectSymbols, natalSymbols } from '../lib/glyphs';
 
 interface Props {
   store: string;
@@ -81,21 +12,48 @@ interface Props {
   legend: string;
   names: string[];
   dots?: boolean;
+  /** Current enabled state per filter name, from the URL (?people_filters). */
+  checked?: Record<string, boolean>;
+  /**
+   * 'htmx' binds to the URL via /api/people/filters (People tab).
+   * 'alpine' binds to an Alpine store with x-model.
+   * 'url' renders plain checkboxes tagged with data-filter; the view owns the
+   * URL update (Transits tab).
+   */
+  mode?: 'htmx' | 'alpine' | 'url';
 }
-const { store, group, legend, names, dots = false } = Astro.props;
+const { store, group, legend, names, dots = false, checked = {}, mode = 'htmx' } = Astro.props;
 const legendId = `legend-${store}-${group}-${(legend || '').toLowerCase().replace(/[^a-z]+/g, '-')}`;
 ---
 
 <fieldset aria-labelledby={legendId}>
   <FieldsetHeader legend={legend} legendId={legendId} />
   <div class="fieldset-bulk">
-    <button type="button" @click={`$store.${store}.setAll('${group}', ${JSON.stringify(names)}, true)`}>Select all</button>
-    <button type="button" @click={`$store.${store}.setAll('${group}', ${JSON.stringify(names)}, false)`}>Unselect all</button>
+    <!-- HTMX handles filter state via URL params; no Select all/Unselect all buttons needed -->
+    <!-- Selection is persisted in URL: ?people_filters=natal%2Cmotion -->
   </div>
   {names.map((name) => (
     <label>
-      <input type="checkbox" x-model={`$store.${store}.${group}['${name}']`} />
-      {dots && <span class="transit-filters-dot" style=`background-color: var(--color-aspect-${name});` aria-hidden="true"></span>}
+      {mode === 'url' ? (
+        <input type="checkbox" checked={checked[name] ?? false} data-filter={`${group}:${name}`} />
+      ) : mode === 'alpine' ? (
+        <input type="checkbox" x-model={`$store.${store}.${group}.${name}`} />
+      ) : (
+        <input
+          type="checkbox"
+          checked={checked[name] ?? false}
+          name="checked"
+          value="true"
+          hx-post="/api/people/filters"
+          hx-trigger="change"
+          hx-target="#people-list-htmx-checkbox"
+          hx-swap="outerHTML"
+          hx-include="this"
+          hx-vals={`{"filter":"${group}:${name}"}`}
+          hx-push-url="true"
+        />
+      )}
+      {dots && <span class="transit-filters-dot" style={`background-color: var(--color-aspect-${name});`} aria-hidden="true"></span>}
       <span class="aspect-name" style="flex: 0 0 auto; text-align: left; white-space: nowrap;">{name}</span>
       <span class="aspect-symbol" style={`--symbol-color: var(--color-aspect-${name}); margin-left: auto; font-size: 1em; flex-shrink: 0;`}>{(group === 'natal' ? natalSymbols : aspectSymbols)[name]}<span class="sr-only">{name}</span></span>
     </label>

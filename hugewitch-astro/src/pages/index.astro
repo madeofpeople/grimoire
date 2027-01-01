@@ -3,18 +3,21 @@ import ResultTabs from '../components/result-tabs/result-tabs.astro';
 import AddPersonDialog from '../components/AddPersonDialog.astro';
 import Notifications from '../components/notifications.astro';
 import BiwheelChart from '../components/biwheel-chart/biwheel-chart.astro';
-import ProfileSettings from '../components/ProfileSettings.astro';
-import PeopleView from '../components/PeopleView.astro';
+import PeopleBulkTab from '../components/PeopleBulkTab.astro';
+import CalendarView from '../components/CalendarView.astro';
 import TransitsView from '../components/TransitsView.astro';
 import Footer from '../components/Footer.astro';
-import { TAB_DOM_IDS, CANONICAL_TABS } from '../types/app-state';
+import { TAB_DOM_IDS, CANONICAL_TABS, isCanonicalTab } from '../types/app-state';
 import '../styles/index.scss';
 
-let activeTab = 'chart';
+let activeTab = (() => {
+  const urlTab = Astro.url.searchParams.get('tab');
+  return isCanonicalTab(urlTab) ? urlTab : 'chart';
+})();
 const tabs = CANONICAL_TABS.map((canonicalId) => ({
   id: TAB_DOM_IDS[canonicalId],
   label: canonicalId === 'chart' ? 'Biwheel Chart'
-    : canonicalId === 'people' ? 'People'
+    : canonicalId === 'calendar' ? 'Calendar'
     : canonicalId === 'transits' ? 'Transits'
     : 'Profile / Settings',
 }));
@@ -61,9 +64,9 @@ const tabs = CANONICAL_TABS.map((canonicalId) => ({
           </form>
           <BiwheelChart />
         </section>
-        <PeopleView />
+        <CalendarView />
         <TransitsView />
-        <ProfileSettings />
+        <PeopleBulkTab />
       </section>
       <AddPersonDialog />
       <Footer />
@@ -73,8 +76,8 @@ const tabs = CANONICAL_TABS.map((canonicalId) => ({
 </html>
 
 <script>
-  import { storageKey, restoreSession } from '../lib/pb';
-  import { getSession, setSession } from '../lib/session-state';
+  import { restoreSession } from '../lib/pb';
+  import { setSession } from '../lib/session-state';
   import { SESSION_KEY_TAB } from '../types/app-state';
   import 'htmx.org';
   import Alpine from 'alpinejs';
@@ -83,21 +86,18 @@ const tabs = CANONICAL_TABS.map((canonicalId) => ({
   import 'fullcalendar/themes/monarch/palettes/purple.css';
   import 'tom-select/dist/css/tom-select.css';
   import { registerFilterStores } from '../scripts/filter-stores';
-  import { registerPeopleStore, syncFromPb } from '../scripts/people-store';
   import { restoreSelections } from '../scripts/selection-persistence';
   import { initUrlState } from '../scripts/url-state';
   import { registerNotifications } from '../scripts/notifications';
   import { registerChartPerson } from '../scripts/chart-person';
   import { registerObservationStore } from '../scripts/observation-state';
+  import '../scripts/bulkRow';
   import '../styles/index.scss';
 
-  const message = document.querySelector<HTMLElement>('#form-message')!;
-  let activeTab = 'chart';
-
-  /* ──► index.astro (keep) ── store registration ──────────────────────── */
+const message = document.querySelector<HTMLElement>('#form-message')!;
+/* ──► index.astro (keep) ── store registration ──────────────────────── */
   registerObservationStore();
   registerFilterStores();
-  registerPeopleStore();
   registerNotifications();
   restoreSelections();
 
@@ -106,8 +106,6 @@ const tabs = CANONICAL_TABS.map((canonicalId) => ({
   /* authRefresh(). Every people load and write needs the record, so this   */
   /* must settle before initUrlState() runs.                                */
   restoreSession().then(() => initUrlState()).then((resolved) => {
-    /* ──► app-level people sync (loads once globally, not per tab) ── */
-    void syncFromPb();
     /* ──► index.astro (keep) ── registerChartPerson (before Alpine.start) ── */
     registerChartPerson((chartJson) => {
       message.textContent = '';
@@ -119,6 +117,12 @@ const tabs = CANONICAL_TABS.map((canonicalId) => ({
     }, resolved.peopleChartPersonId);
     /* ──► index.astro (keep) ── Alpine.start ──────────────────────────────── */
     Alpine.start();
+
+    /* ──► app-level people data (calendar records) ── */
+    void import('../scripts/people-data').then((m) => {
+      m.initPeopleData();
+      return m.loadPeople();
+    });
 
     /* ──► index.astro (keep) ── htmx error handlers ─────────────────────── */
     document.body.addEventListener('htmx:responseError', (event) => {
@@ -140,7 +144,6 @@ const tabs = CANONICAL_TABS.map((canonicalId) => ({
   document.addEventListener('tab-changed', (event) => {
     const { tabId } = (event as CustomEvent).detail;
     console.log('[index] tab-changed:', tabId);
-    activeTab = tabId;
 
     // Save tab to session (using direct session key, not double-namespaced)
     setSession(SESSION_KEY_TAB, tabId);

@@ -52,8 +52,8 @@ describe('tab-state', () => {
     const { activeTab, registerTabState } = await import('./tab-state');
     registerTabState();
 
-    dispatchTabChanged('people');
-    expect(activeTab()).toBe('people');
+    dispatchTabChanged('calendar');
+    expect(activeTab()).toBe('calendar');
 
     dispatchTabChanged('settings');
     expect(activeTab()).toBe('settings');
@@ -77,14 +77,14 @@ describe('tab-state', () => {
     // The subscriber receives the current tab immediately.
     expect(seen).toEqual(['chart']);
 
-    dispatchTabChanged('people');
-    expect(seen).toEqual(['chart', 'people']);
+    dispatchTabChanged('calendar');
+    expect(seen).toEqual(['chart', 'calendar']);
 
     unsubscribe();
     dispatchTabChanged('settings');
     // The subscriber stops receiving updates, but the canonical tab still
     // tracks the tab bar.
-    expect(seen).toEqual(['chart', 'people']);
+    expect(seen).toEqual(['chart', 'calendar']);
     expect(activeTab()).toBe('settings');
   });
 });

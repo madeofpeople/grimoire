@@ -1,7 +1,6 @@
 import Alpine from 'alpinejs';
 import { formatUtcDate } from '../utils/date';
 import { getSunSign, signOf } from '../utils/astrology';
-import type { Person } from '../lib/people';
 
 /**
  * Alpine.data controller for the chart-person-header.

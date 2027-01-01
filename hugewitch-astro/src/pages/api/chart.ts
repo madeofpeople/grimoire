@@ -1,8 +1,86 @@
 import type { APIRoute } from 'astro';
 import { getCities } from '../../lib/cities';
 import { postStarluck } from '../../lib/starluck';
+import { requireUser } from '../../lib/pb-server';
 
+// GET /api/chart?person=pb_id
+//
+// Resolve the person from PocketBase and return { person, chart }. The natal
+// chart is cached on the person record (chart + chart_birth_hash). Starluck is
+// a calculator, not the database: on a cache miss the server calls Starluck
+// natal and stores the result on the person record.
+export const GET: APIRoute = async ({ request, url }) => {
+  const auth = requireUser(request);
+  if (!auth.ok) return auth.response;
+  const { pb } = auth;
+
+  const personId = url.searchParams.get('person');
+  if (!personId) {
+    return Response.json({ error: 'A person id is required.' }, { status: 400 });
+  }
+
+  try {
+    const record = await pb.collection('people').getOne(personId);
+    const person = toPerson(record);
+    const birthHash = `${person.birth_date}|${person.birth_time}|${person.birth_city_id}`;
+
+    if (record.chart && record.chart_birth_hash === birthHash) {
+      return Response.json({ person, chart: record.chart });
+    }
+
+    const city = (await getCities()).find((item) => item.id === person.birth_city_id);
+    if (!city) {
+      return Response.json({ error: 'Please choose a city from the search results.' }, { status: 400 });
+    }
+
+    const natal = await postStarluck('natal', {
+      datetime_local: `${person.birth_date} ${person.birth_time}`,
+      timezone: city.timezone,
+      location: { lat: city.latitude, lon: city.longitude },
+    });
+    if (!natal.ok) {
+      console.error(`Starluck natal request failed: HTTP ${natal.status}`);
+      return Response.json({ error: `Birth chart calculation failed (API HTTP ${natal.status}).` }, { status: 502 });
+    }
+
+    const chart = await natal.json();
+
+    // Cache the chart on the person record. A cache write failure must not
+    // prevent returning the chart.
+    try {
+      await pb.collection('people').update(personId, { chart, chart_birth_hash: birthHash });
+    } catch (error) {
+      console.error('Unable to cache natal chart on person record:', error);
+    }
+
+    return Response.json({ person, chart });
+  } catch (error) {
+    console.error('Unable to load chart for person:', error);
+    return Response.json({ error: 'Unable to load the chart.' }, { status: 500 });
+  }
+};
+
+function toPerson(record: Record<string, unknown>) {
+  return {
+    id: record.id as string,
+    name: record.Name as string,
+    birth_date: record.birth_date as string,
+    birth_time: record.birth_time as string,
+    birth_city: record.birth_city as string,
+    birth_city_id: record.birth_city_id as string,
+    birth_city_tz: (record.birth_city_tz as string) ?? undefined,
+    birth_lat: (record.birth_lat as number) ?? undefined,
+    birth_lon: (record.birth_lon as number) ?? undefined,
+    color: (record.color as string) || undefined,
+  };
+}
+
+// POST /api/chart - natal chart for raw birth data (used by the People
+// calendar's per-person forecast requests).
 export const POST: APIRoute = async ({ request }) => {
+  const auth = requireUser(request);
+  if (!auth.ok) return auth.response;
+
   let input: unknown;
   try {
     input = await request.json();
@@ -26,9 +104,9 @@ export const POST: APIRoute = async ({ request }) => {
     if (!city) return Response.json({ error: 'Please choose a city from the search results.' }, { status: 400 });
 
     const natal = await postStarluck('natal', {
-        datetime_local: `${input.birth_date} ${input.birth_time}`,
-        timezone: city.timezone,
-        location: { lat: city.latitude, lon: city.longitude },
+      datetime_local: `${input.birth_date} ${input.birth_time}`,
+      timezone: city.timezone,
+      location: { lat: city.latitude, lon: city.longitude },
     });
     if (!natal.ok) {
       console.error(`Starluck natal request failed: HTTP ${natal.status}`);

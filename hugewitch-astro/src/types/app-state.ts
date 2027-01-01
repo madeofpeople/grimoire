@@ -1,7 +1,7 @@
 // Canonical tab identifiers used in the URL and in application state.
-export type CanonicalTab = 'chart' | 'people' | 'transits' | 'settings';
+export type CanonicalTab = 'chart' | 'calendar' | 'transits' | 'settings';
 
-export const CANONICAL_TABS: readonly CanonicalTab[] = ['chart', 'people', 'transits', 'settings'];
+export const CANONICAL_TABS: readonly CanonicalTab[] = ['chart', 'calendar', 'transits', 'settings'];
 
 export function isCanonicalTab(value: unknown): value is CanonicalTab {
   return typeof value === 'string' && (CANONICAL_TABS as readonly string[]).includes(value);
@@ -10,7 +10,7 @@ export function isCanonicalTab(value: unknown): value is CanonicalTab {
 // Tabs that used to exist and now resolve to a surviving tab. Old URLs and
 // session values keep working instead of falling back to the chart.
 export const LEGACY_TAB_ALIASES: Readonly<Record<string, CanonicalTab>> = {
-  peopleAlt: 'people',
+  people: 'calendar',
 };
 
 export function resolveLegacyTab(value: unknown): CanonicalTab | null {
@@ -51,7 +51,7 @@ export interface SelectionState {
 // button id must be the canonical tab id plus '-tab'.
 export const TAB_DOM_IDS: Record<CanonicalTab, string> = {
   chart: 'chart-tab',
-  people: 'people-tab',
+  calendar: 'calendar-tab',
   transits: 'transits-tab',
   settings: 'settings-tab',
 };

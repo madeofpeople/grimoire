@@ -8,7 +8,6 @@ import { getSession, setSession } from '../lib/session-state';
 const STORAGE_KEY = 'selections';
 const GROUPS: Record<string, string[]> = {
   transitFilters: ['transit', 'natal', 'aspect', 'motion'],
-  peopleFilters: ['people', 'natal', 'aspect', 'motion'],
 };
 
 type Snapshot = Record<string, Record<string, Record<string, boolean>>>;

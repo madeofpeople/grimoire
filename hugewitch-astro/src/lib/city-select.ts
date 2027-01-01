@@ -1,6 +1,6 @@
 import TomSelect from 'tom-select';
 
-export function createCitySelect(selector: string | HTMLSelectElement, errorTarget: HTMLElement) {
+export function createCitySelect(selector: string | HTMLSelectElement, errorTarget: HTMLElement | null) {
   let request: AbortController | undefined;
   const select: TomSelect = new TomSelect(selector, {
     valueField: 'id',
@@ -20,13 +20,13 @@ export function createCitySelect(selector: string | HTMLSelectElement, errorTarg
         })
         .then((results) => {
           if (request !== currentRequest) return callback();
-          errorTarget.textContent = '';
+          if (errorTarget) errorTarget.textContent = '';
           select.clearOptions();
           callback(results);
         })
         .catch((error: unknown) => {
           if (currentRequest.signal.aborted) return callback();
-          errorTarget.textContent = error instanceof Error ? error.message : 'City search failed.';
+          if (errorTarget) errorTarget.textContent = error instanceof Error ? error.message : 'City search failed.';
           callback();
         });
     },

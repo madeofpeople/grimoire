@@ -5,8 +5,6 @@ let _instantUtc: string | null = null;
 let _place: ObservationPlace | null = null;
 const _subscribers = new Set<(observation: Observation) => void>();
 
-let _defaultPlaceProvider: (() => Promise<string | null>) | null = null;
-
 /**
  * The observation store interface.
  */
@@ -65,13 +63,10 @@ export function observationStore(): ObservationStore {
 }
 
 /**
- * Register the observation store with an optional default place provider.
+ * Register the observation store.
  * Must be called before any consumer reads the observation.
  */
-export function registerObservationStore(defaultPlaceProvider?: () => Promise<string | null>): void {
-  if (defaultPlaceProvider) {
-    _defaultPlaceProvider = defaultPlaceProvider;
-  }
+export function registerObservationStore(): void {
   // Initialize with default instant if not already set
   if (!_instantUtc) {
     _instantUtc = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');

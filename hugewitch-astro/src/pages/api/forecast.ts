@@ -1,6 +1,84 @@
 import type { APIRoute } from 'astro';
+import type PocketBase from 'pocketbase';
 import { postStarluck } from '../../lib/starluck';
+import { requireUser } from '../../lib/pb-server';
 import { isValidTimezone } from '../../lib/timezone';
+import { buildCacheKey, hashChart } from '../../lib/forecast-key';
+
+// Forecasts are cached in PocketBase, scoped to the owner. A forecast is fully
+// determined by its inputs, so the key is a hash of those inputs and the
+// payload is the transit list, stored verbatim.
+const CACHE_COLLECTION = 'transit_cache';
+
+// Starluck responded with a non-2xx status: a 502-worthy upstream failure,
+// distinct from network/other errors which map to 500.
+class StarluckHttpError extends Error {
+  constructor(public status: number) {
+    super(`Starluck forecast request failed: HTTP ${status}`);
+  }
+}
+
+function withCacheHeaders(res: Response, status: 'HIT' | 'MISS', key: string): Response {
+  res.headers.set('X-Cache', status);
+  res.headers.set('X-Cache-Key', key);
+  return res;
+}
+
+// Starluck's forecast endpoint returns 500 when two calls overlap, so calls
+// are serialized here. This is a single-process queue: it protects one app
+// instance, which is the deployment shape.
+let forecastQueue: Promise<unknown> = Promise.resolve();
+
+function serializeForecast<T>(task: () => Promise<T>): Promise<T> {
+  const run = forecastQueue.then(task, task);
+  forecastQueue = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  return run;
+}
+
+// A cache read must never fail the request: no row and an unavailable
+// PocketBase both mean "compute it".
+async function readCache(pb: PocketBase, userId: string, key: string): Promise<unknown[] | null> {
+  try {
+    const row = await pb
+      .collection(CACHE_COLLECTION)
+      .getFirstListItem(pb.filter('user = {:user} && key = {:key}', { user: userId, key }));
+    return Array.isArray(row.hits) ? row.hits : null;
+  } catch {
+    return null;
+  }
+}
+
+// Best-effort write. A unique-index violation on a concurrent miss is
+// expected, and the response has already been computed.
+async function writeCache(
+  pb: PocketBase,
+  userId: string,
+  key: string,
+  chart: Record<string, unknown>,
+  start: string,
+  days: number,
+  stepHours: number,
+  timezone: string,
+  transits: unknown[]
+): Promise<void> {
+  try {
+    await pb.collection(CACHE_COLLECTION).create({
+      user: userId,
+      key,
+      natal_hash: hashChart(chart),
+      window_start: start,
+      timezone,
+      days,
+      step_hours: stepHours,
+      hits: transits,
+    });
+  } catch {
+    // Ignored: the caller already has the forecast.
+  }
+}
 
 // Ensure all planets in the natal chart have a house field.
 // Starluck's forecast service requires natal_house for each transit hit.
@@ -35,6 +113,10 @@ function calculateHouseFromCusps(lon: number, cusps: number[]): number {
 }
 
 export const POST: APIRoute = async ({ request }) => {
+  const auth = requireUser(request);
+  if (!auth.ok) return auth.response;
+  const { pb, user } = auth;
+
   let input: unknown;
   try {
     input = await request.json();
@@ -73,24 +155,43 @@ export const POST: APIRoute = async ({ request }) => {
   }
 
   try {
-    // Ensure all planets have house field before sending to Starluck
-    // Starluck's forecast service requires natal_house for each transit hit
-    ensurePlanetHouses(input.chart as Record<string, unknown>);
-    
-    // R1: Send the requested timezone (never the natal chart's timezone)
-    const response = await postStarluck('forecast', {
-      natal_chart: input.chart,
-      timezone,
-      start_date: input.start,   // date in the requested timezone
-      days: input.days,
-      step_hours: stepHours,
-    });
-    if (!response.ok) {
-      console.error(`Starluck forecast request failed: HTTP ${response.status}`);
-      return Response.json({ error: `Transit forecast failed (API HTTP ${response.status}).` }, { status: 502 });
+    const chart = input.chart as Record<string, unknown>;
+
+    // Hash before ensurePlanetHouses mutates the chart, so the key depends on
+    // the inputs Starluck is given rather than on derived house numbers.
+    const cacheKey = buildCacheKey(chart, input.start, input.days, stepHours, timezone);
+
+    const cached = await readCache(pb, user.id, cacheKey);
+    if (cached) {
+      return withCacheHeaders(Response.json({ transits: cached }), 'HIT', cacheKey);
     }
-    return Response.json(await response.json());
+
+    ensurePlanetHouses(chart);
+
+    const response = await serializeForecast(() =>
+      postStarluck('forecast', {
+        natal_chart: chart,
+        timezone,
+        start_date: input.start,
+        days: input.days,
+        step_hours: stepHours,
+      }),
+    );
+    if (!response.ok) {
+      throw new StarluckHttpError(response.status);
+    }
+
+    const data = await response.json();
+    const transits = Array.isArray(data?.transits) ? data.transits : [];
+
+    await writeCache(pb, user.id, cacheKey, chart, input.start, input.days, stepHours, timezone, transits);
+
+    return withCacheHeaders(Response.json({ transits }), 'MISS', cacheKey);
   } catch (error) {
+    if (error instanceof StarluckHttpError) {
+      console.error(`Starluck forecast request failed: HTTP ${error.status}`);
+      return Response.json({ error: `Transit forecast failed (API HTTP ${error.status}).` }, { status: 502 });
+    }
     console.error('Unable to fetch transit forecast:', error);
     return Response.json({ error: 'Unable to load transits. Check the API and server logs.' }, { status: 500 });
   }

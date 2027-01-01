@@ -1,115 +1,51 @@
 ---
-import { Person } from '../lib/chart-types';
-import '@dile/ui/components/color-picker/color-picker.js';
-
-interface Person {
-  id: string;
-  name: string;
-  date: string;
-  time: string;
-  place: string;
-  country?: string | null;
-  cityId?: number | string;
-  lat: number;
-  lon: number;
-  color?: string;
-}
-
-interface Props {
-  person?: Person;
-}
-
-const { person } = Astro.props;
+import { TAB_DOM_IDS } from '../types/app-state';
+const panelId = TAB_DOM_IDS.settings.replace(/-tab$/, '');
 ---
-<section id="people-bulk" role="tabpanel" aria-labelledby="people-bulk-tab" tabindex="0" hidden>
-    <div class="bulk-people">
-    <button type="button" class="people-add bulk-add">
-        <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
-        Add person
-    </button>
+
+<script type="module"> import '@dile/ui/components/color-picker/color-picker.js';</script>
+
+<section id={panelId} role="tabpanel" aria-labelledby={TAB_DOM_IDS.settings} tabindex="0" hidden class="bulk-people">
+    <h2>Bulk People Editor</h2>
+
     <table class="bulk-table">
         <thead>
         <tr>
             <th scope="col">Name</th>
             <th scope="col">Birth date and time</th>
             <th scope="col">Location</th>
+            <th scope="col">Color</th>
             <th scope="col"><span class="visually-hidden">Actions</span></th>
         </tr>
         </thead>
-        <tbody>
-        { ($store.peopleList.people) => (
-            <template x-for="person in $store.peopleList.people" :key="person.name">
-                <tr x-data="bulkRow(person)">
-                    <td>
-                        <span class="transit-filters-dot" :style="'background: ' + (draft.color || 'var(--color-accent)')" aria-hidden="true"></span>
-                        <input type="text" x-model="draft.name" @change="commit()" :aria-label="'Name for ' + original" />
-                        <p class="error" x-text="error"></p>
-                    <!-- Color picker -->
-                    <label for="bulk-person-color" class="text-xs text-muted-foreground cursor-pointer">Color</label>
-                    <dile-color-picker id="bulk-person-color" :value="draft.color || 'var(--color-accent)'></dile-color-picker>
-                    </td>
-                    <td>
-                        <input
-                            type="datetime-local"
-                            :value="draft.date + 'T' + draft.time"
-                            @change="setDateTime($event.target.value)"
-                            :aria-label="'Birth date and time for ' + original"
-                            />
-                    </td>
-                <td>
-                <select :aria-label="'Location for ' + original">
-                    <option value="">Search for a city or country</option>
-                </select>
-                </td>
-                <td>
-                <button
-                    type="button"
-                    class="icon-button people-remove"
-                    :aria-label="'Remove ' + original"
-                    @click="$store.peopleList.remove(original)"
-                >
-                    <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
-                </button>
-            </td>
-        </tr>
-            </template>
-        )}
+        <tbody
+            id="people-bulk-rows"
+            hx-get="/api/people?view=table"
+            hx-trigger="load, people:refresh from:body"
+            hx-swap="innerHTML"
+        >
+        <!-- Server-rendered people rows are swapped in by HTMX -->
         </tbody>
     </table>
+
+    <div class="bulk-actions">
+        <button type="button" class="people-add bulk-add" hx-get="/api/people?view=table" hx-target="#people-bulk-rows" hx-swap="innerHTML">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
+            Refresh
+        </button>
+        <button type="button" class="people-add bulk-add" @click="window.dispatchEvent(new Event('open-person-editor', { detail: { id: null } }))">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
+            Add person
+        </button>
+    </div>
+
+    <div
+        id="people-csv"
+        class="bulk-csv"
+        hx-get="/api/people?view=csv"
+        hx-trigger="load"
+        hx-swap="innerHTML"
+    >
+    <!-- Server-rendered CSV import/export field is swapped in by HTMX -->
     </div>
 </section>
-
-<template x-data="{ ...bulkRow(person) }">
-    { draft, error, commit, setDateTime }
-</template>
-
-<script>
-    import Alpine from 'alpinejs';
-    window.Alpine = Alpine;
-    Alpine.start();
-
-    function bulkRow(person) {
-    return {
-        person,
-        draft: JSON.parse(JSON.stringify(person)),
-        error: '',
-        commit() {
-        this.error = '';
-        if (this.draft.name.trim() === '' || $data('#person-city').value === '') {
-            this.error = 'Name and city are required';
-            return;
-        }
-        if ($data('#person-city').value && $data('#person-datetime').value) {
-            $('#add-person-form').submit();
-        } else {
-            this.error = 'All fields are required';
-        }
-        },
-        setDateTime(value) {
-        const [date, time] = value.split('T');
-        this.draft.date = date;
-        this.draft.time = time || '00:00';
-        }
-    };
-    }
-</script>

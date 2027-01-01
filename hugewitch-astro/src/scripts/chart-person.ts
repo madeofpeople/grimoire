@@ -1,140 +1,137 @@
-// The Chart tab's selected person. The choice persists in session storage and
-// the person's natal chart is fetched (and cached) on selection.
-// Session storage is tab-scoped, so different tabs keep different selections.
+// The Chart tab's selected person. The choice persists in the URL param
+// ?person=pb_id and the chart is fetched from /api/chart?person=pb_id.
+//
+// The Alpine `chartPerson` store is a projection of the fetched person + chart
+// used by the chart header (name, birth data, moon/ascendant longitudes). It
+// is not a cache or source of truth: the URL is the source of truth for the
+// selection, and the server owns the chart cache on the person record.
 
 import Alpine from 'alpinejs';
-import type { Person } from '../lib/people';
 import { getSession, setSession } from '../lib/session-state';
-import { peopleList, personKey, type PeopleListStore } from './people-store';
-import { syncUrl } from './url-state';
+import type { Person } from '../lib/people';
 import { SESSION_KEY_CHART_PERSON_ID } from '../types/app-state';
 
 const STORAGE_KEY = SESSION_KEY_CHART_PERSON_ID;
+const chartLoader = document.querySelector<HTMLElement>('[data-chart-loader]');
 
+// A chart cached on the person record returns in a few milliseconds. Showing
+// the overlay for that flashes it on every person switch, so it only appears
+// when the request is slow enough to be a real Starluck calculation.
+const LOADER_DELAY_MS = 150;
+
+interface ChartPersonState {
+  current: (Person & { id: string }) | null;
+  moon_lon: number | null;
+  asc_lon: number | null;
+}
+
+function chartPersonStore(): ChartPersonState {
+  return Alpine.store('chartPerson') as ChartPersonState;
+}
+
+function setChartLoading(loading: boolean): void {
+  if (!chartLoader) return;
+  chartLoader.classList.toggle('is-loading', loading);
+  chartLoader.setAttribute('aria-busy', loading ? 'true' : 'false');
+}
+
+/**
+ * Get the chart person ID from URL param ?person=pb_id
+ * Falls back to session storage.
+ */
+function getChartPersonIdFromUrl(): string | null {
+  const urlParams = new URLSearchParams(window?.location?.search);
+  const urlPersonId = urlParams.get('person');
+  if (urlPersonId) return urlPersonId;
+
+  return getSession(STORAGE_KEY) ?? null;
+}
+
+/**
+ * Initialize chart person from URL param on page load.
+ */
+export function initChartPersonFromUrl(): string | null {
+  const personId = getChartPersonIdFromUrl();
+  if (personId && typeof window !== 'undefined') {
+    setSession(STORAGE_KEY, personId);
+  }
+  return personId;
+}
+
+let currentPersonId: string | null = null;
+let onChartCallback: ((chartJson: string) => void) | null = null;
+let onErrorCallback: ((message: string) => void) | null = null;
+
+function clearChartPerson(): void {
+  currentPersonId = null;
+  const store = chartPersonStore();
+  store.current = null;
+  store.moon_lon = null;
+  store.asc_lon = null;
+}
+
+async function loadChart(personId: string): Promise<void> {
+  if (personId === currentPersonId) return;
+  currentPersonId = personId;
+
+  const loaderTimer = setTimeout(() => setChartLoading(true), LOADER_DELAY_MS);
+
+  try {
+    const response = await fetch(`/api/chart?person=${encodeURIComponent(personId)}`, { credentials: 'include' });
+    const result = await response.json();
+    if (!response.ok) {
+      throw new Error(result?.error || 'Unable to load the chart.');
+    }
+
+    const { person, chart } = result as {
+      person: Person & { id: string };
+      chart: { planets?: Record<string, { lon?: number }>; angles?: { ASC?: number } };
+    };
+
+    const store = chartPersonStore();
+    store.current = person;
+    store.moon_lon = chart?.planets?.Moon?.lon ?? null;
+    store.asc_lon = chart?.angles?.ASC ?? null;
+
+    onChartCallback?.(JSON.stringify(chart));
+  } catch (error) {
+    currentPersonId = null;
+    onErrorCallback?.(error instanceof Error ? error.message : 'Unable to load the chart.');
+  } finally {
+    clearTimeout(loaderTimer);
+    setChartLoading(false);
+  }
+}
+
+/**
+ * Register the chart person handler. Called before Alpine.start().
+ * Fetches the chart for the resolved person and re-fetches when ?person=
+ * changes (HTMX history push or browser back/forward).
+ */
 export function registerChartPerson(
   onChart: (chartJson: string) => void,
   onError: (message: string) => void,
   resolvedPersonId?: string | null,
 ) {
-  // The resolved person id comes from the URL resolver and is authoritative:
-  // it is the only value that reflects the URL and the people list at the
-  // same time. The session value is a fallback for when there is no resolved
-  // id (no people loaded, or a signed-out visitor).
-  const initialId = resolvedPersonId ?? getSession(STORAGE_KEY) ?? null;
-  Alpine.store('chartPerson', {
-    id: initialId,
-    moon_lon: null,
-    asc_lon: null,
-    get current(): (Person & { id: string }) | null {
-      if (!this.id) return null;
-      const store = Alpine.store('peopleList') as PeopleListStore | undefined;
-      const people = store ? store.people : [];
-      return people.find((p: Person & { id: string }) => p.id === this.id) ?? null;
-    },
-  });
-  const charts = new Map<string, string>();
-  let request: AbortController | undefined;
+  Alpine.store('chartPerson', { current: null, moon_lon: null, asc_lon: null } satisfies ChartPersonState);
+  onChartCallback = onChart;
+  onErrorCallback = onError;
 
-  async function loadChart(person: Person & { id: string }) {
-    const cached = charts.get(personKey(person));
-    if (cached) {
-      onChart(cached);
-      // Extract moon_lon and asc_lon from cached chart data for the header
-      try {
-        const chart = JSON.parse(cached);
-        const moonLon = chart.planets?.Moon?.lon ?? null;
-        const ascLon = chart.angles?.ASC ?? null;
-        const store = Alpine.store('chartPerson') as { id: string | null; moon_lon: number | null; asc_lon: number | null };
-        store.moon_lon = moonLon;
-        store.asc_lon = ascLon;
-      } catch {}
-      return;
-    }
-    request?.abort();
-    const current = new AbortController();
-    request = current;
-    try {
-      const response = await fetch('/api/chart', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ birth_date: person.birth_date, birth_time: person.birth_time, birth_city_id: person.birth_city_id }),
-        signal: current.signal,
-        credentials: 'include',
-      });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || 'Unable to load the chart.');
-      const chartJson = JSON.stringify(result.chart);
-      charts.set(personKey(person), chartJson);
-      
-      // Extract moon_lon and asc_lon from chart data for the header
-      const chart = result.chart;
-      const moonLon = chart.planets?.Moon?.lon ?? null;
-      const ascLon = chart.angles?.ASC ?? null;
-      const store = Alpine.store('chartPerson') as { id: string | null; moon_lon: number | null; asc_lon: number | null };
-      store.moon_lon = moonLon;
-      store.asc_lon = ascLon;
-      
-      onChart(chartJson);
-    } catch (error) {
-      if (current.signal.aborted) return;
-      onError(`${person.name}: ${error instanceof Error ? error.message : 'Unable to load the chart.'}`);
-    }
+  const personId = resolvedPersonId ?? initChartPersonFromUrl();
+  if (personId) {
+    void loadChart(personId);
   }
 
-  Alpine.effect(() => {
-    const store = Alpine.store('chartPerson') as { id: string | null };
-    const list = peopleList();
-    if (list.length === 0) return;
-
-    // Distinguish "no selection" from "selection not found".
-    // - No selection: fall back to the first person.
-    // - Selection not found: the named person is not in the loaded list (for
-    //   example a user with more people than the page size). Picking the
-    //   first person here would silently show the wrong chart and rewrite the
-    //   URL to them.
-    let person = list.find((item: Person & { id: string }) => item.id === store.id);
-    if (!person) {
-      if (store.id !== null) {
-        // The requested person is not in the loaded list. Leave the selection
-        // alone and report it instead of substituting somebody else.
-        onError(`${store.id} was not found in your people.`);
-        return;
-      }
-      person = list[0];
+  const onUrlChange = () => {
+    const next = getChartPersonIdFromUrl();
+    if (next) {
+      void loadChart(next);
+    } else {
+      clearChartPerson();
     }
+  };
+  document.body.addEventListener('htmx:pushedIntoHistory', onUrlChange);
+  window.addEventListener('popstate', onUrlChange);
 
-    // Keep the store in sync when falling back to the first person. Note: a
-    // write from inside the effect does NOT re-trigger it, so we proceed with
-    // `person` directly rather than returning and waiting for a re-run.
-    if (store.id !== person.id) store.id = person.id;
-    try {
-      setSession(STORAGE_KEY, person.id);
-    } catch (error) {
-      console.error('Unable to save the selected person:', error);
-    }
-    void loadChart(person);
-    // Trigger URL sync when chart person changes
-    syncUrl();
-  });
-  // Re-run chart person loading when peopleList changes, so the chart
-  // picks up color changes or other person data updates from the People tab.
-  // This effect runs after the initial registration and whenever the people
-  // list is refreshed (e.g. after saving a person's color in the People tab).
-  Alpine.effect(() => {
-    const chartStore = Alpine.store('chartPerson') as { id: string | null };
-    const peopleStore = Alpine.store('peopleList') as PeopleListStore | undefined;
-    if (!peopleStore) return;
-    const people = peopleStore.people;
-
-    // If no chart person is selected or no people are loaded, do nothing.
-    if (!chartStore.id || people.length === 0) return;
-
-    // Find the current person in the store.
-    const person = people.find((p: Person & { id: string }) => p.id === chartStore.id);
-    if (!person) return;
-
-    // Re-trigger chart loading so any updated fields (like color) are used.
-    void loadChart(person);
-  });
-
+  return personId;
 }

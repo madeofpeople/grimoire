@@ -8,11 +8,10 @@
 // write). A canonical write only happens from complete state, never from a
 // best-effort read of a store that may not exist yet.
 
-import Alpine from 'alpinejs';
 import { getSession, setSession, removeSession } from '../lib/session-state';
 import { TAB_DOM_IDS, FALLBACK_PLACE_ID } from '../types/app-state';
 import { SESSION_KEY_TAB, SESSION_KEY_INSTANT_UTC, SESSION_KEY_PLACE_ID, SESSION_KEY_CHART_PERSON_ID, SESSION_KEY_PEOPLE_PERSON_IDS } from '../types/app-state';
-import { buildCanonicalUrl, resolveUrlState, type CanonicalUrlInput, type ResolvedState } from '../lib/url-resolver';
+import { buildCanonicalUrl, resolveUrlState, defaultPeopleFilters, parsePeopleFilters, type CanonicalUrlInput, type PeopleFilterState, type ResolvedState } from '../lib/url-resolver';
 import { observationStore } from './observation-state';
 import { activeTab, registerTabState, subscribeToTab } from './tab-state';
 import { notify } from './notifications';
@@ -30,6 +29,9 @@ let urlWriteSuppressed = true;
  * Builds the canonical URL from current live state and calls replaceState.
  */
 export function syncUrl(): void {
+  // window is not available on the server (SSR)
+  if (typeof window === 'undefined') return;
+  // Initialization barrier: no URL write until the resolved state is applied.
   if (urlWriteSuppressed) return;
   if (syncUrlScheduled) return;
   syncUrlScheduled = true;
@@ -49,37 +51,43 @@ export function syncUrl(): void {
 }
 
 /**
- * Reads the live canonical state from stores.
+ * Reads the People-tab filter state from the URL (?people_filters).
+ * Falls back to the transit-config defaults when the param is absent.
+ */
+function currentPeopleFilters(): PeopleFilterState {
+  const urlParams = new URLSearchParams(window.location.search);
+  const raw = urlParams.get('people_filters');
+  return raw !== null ? parsePeopleFilters(raw) : defaultPeopleFilters();
+}
+
+/**
+ * Reads the live canonical state from URL params and session storage.
+ * No Alpine stores are needed - URL is the source of truth.
  */
 function currentCanonicalState(): CanonicalUrlInput {
   const obs = observationStore();
-  const chartPersonStore = Alpine.store('chartPerson') as { id: string | null } | undefined;
-  const peopleFilters = Alpine.store('peopleFilters') as { people: Record<string, boolean> } | undefined;
-  const tab = activeTab();
+  const urlParams = new URLSearchParams(window.location.search);
 
-  // Get People selection in PocketBase order
-  const peopleListStore = Alpine.store('peopleList') as { people: Array<{ id: string }> } | undefined;
-  const peopleOrder = peopleListStore?.people.map(p => p.id) ?? [];
-  const selectedPeople = peopleFilters
-    ? Object.keys(peopleFilters.people ?? {}).filter(id => peopleFilters.people[id])
-    : [];
-  const peoplePersonIds = selectedPeople.sort((a, b) => peopleOrder.indexOf(a) - peopleOrder.indexOf(b));
+  // Get chart person ID from URL param ?person=pb_id
+  const chartPersonId = urlParams.get('person') ?? null;
+
+  // Get people selection from URL params ?people=pb_id1,pb_id2
+  const peopleParam = urlParams.get('people');
+  let peoplePersonIds: string[] = [];
+  if (peopleParam) {
+    peoplePersonIds = peopleParam.split(',').filter((id): id is string => Boolean(id));
+  }
+
+  const tab = activeTab();
 
   return {
     tab,
     instantUtc: obs.instantUtc,
     placeId: obs.place?.id ?? FALLBACK_PLACE_ID,
-    chartPersonId: chartPersonStore?.id ?? null,
+    chartPersonId,
     peoplePersonIds,
+    peopleFilters: currentPeopleFilters(),
   };
-}
-
-/**
- * Apply a tab by clicking its button.
- */
-function applyTab(id: string): void {
-  const btn = document.getElementById(id) as HTMLButtonElement | null;
-  if (btn) btn.click();
 }
 
 /**
@@ -90,6 +98,20 @@ function applyTab(id: string): void {
  * stores that may not exist yet.
  */
 export async function initUrlState(): Promise<ResolvedState> {
+  // window is not available on the server (SSR)
+  if (typeof window === 'undefined') {
+    // Return a minimal resolved state for SSR
+    return {
+      tab: 'chart',
+      instantUtc: '',
+      placeId: FALLBACK_PLACE_ID,
+      peopleChartPersonId: null,
+      peoplePersonIds: [],
+      peopleFilters: defaultPeopleFilters(),
+      warnings: [],
+    };
+  }
+
   // 1. Capture the initial URL without writing
   const capturedSearch = window.location.search;
 
@@ -104,10 +126,7 @@ export async function initUrlState(): Promise<ResolvedState> {
     loadProfileDefaultPlace(),
   ]);
 
-  // 3. Restore session person selections after people IDs are available
-  restoreSessionSelections(peopleResult);
-
-  // 4. Resolve every parameter using the resolver
+  // 3. Resolve every parameter using the resolver
   const { resolvePlaceForResolver } = await import('../lib/observation-place');
   const resolved = await resolveUrlState({
     search: capturedSearch,
@@ -150,6 +169,7 @@ export async function initUrlState(): Promise<ResolvedState> {
     placeId: resolved.placeId,
     chartPersonId: resolved.peopleChartPersonId,
     peoplePersonIds: resolved.peoplePersonIds,
+    peopleFilters: resolved.peopleFilters,
   });
 
   return resolved;
@@ -159,6 +179,8 @@ export async function initUrlState(): Promise<ResolvedState> {
  * Write a canonical URL from an explicit, complete state.
  */
 function writeCanonicalUrl(state: CanonicalUrlInput): void {
+  // window is not available on the server (SSR)
+  if (typeof window === 'undefined') return;
   try {
     const currentUrl = new URL(window.location.href);
     const canonicalUrl = buildCanonicalUrl(currentUrl, state);
@@ -193,37 +215,25 @@ function readSessionState() {
 }
 
 /**
- * Restore session person selections after PB people are available.
+ * Apply a tab by directly updating the DOM and dispatching tab-changed.
+ * This doesn't rely on the ResultTabs click handler being attached yet.
  */
-function restoreSessionSelections(result: { status: string; people?: { id: string; name: string }[] }): void {
-  if (result.status !== 'ok' || !result.people) return;
+export function applyTab(tabButtonId: string): void {
+  if (typeof document === 'undefined') return;
+  const tabKey = tabButtonId.replace(/-tab$/, '');
 
-  const validPersonIds = new Set(result.people.map(p => p.id));
-
-  // Chart person
-  const chartPersonId = getSession(SESSION_KEY_CHART_PERSON_ID);
-  if (chartPersonId && validPersonIds.has(chartPersonId)) {
-    const chartPersonStore = Alpine.store('chartPerson') as { id: string | null } | undefined;
-    if (chartPersonStore) chartPersonStore.id = chartPersonId;
+  if (typeof document.querySelectorAll === 'function') {
+    document.querySelectorAll<HTMLElement>('[role="tabpanel"]').forEach((panel) => {
+      panel.hidden = panel.id !== tabKey;
+    });
+    document.querySelectorAll<HTMLElement>('.result-tabs .result-tab').forEach((button) => {
+      const isActive = button.getAttribute('data-tab') === tabKey;
+      button.setAttribute('aria-selected', isActive ? 'true' : 'false');
+      button.setAttribute('tabindex', isActive ? '0' : '-1');
+    });
   }
 
-  // People selection
-  const peoplePersonIdsRaw = getSession(SESSION_KEY_PEOPLE_PERSON_IDS);
-  if (peoplePersonIdsRaw) {
-    try {
-      const ids = JSON.parse(peoplePersonIdsRaw);
-      const filters = Alpine.store('peopleFilters') as { people: Record<string, boolean> } | undefined;
-      if (filters) {
-        for (const id of ids) {
-          if (validPersonIds.has(id)) {
-            filters.people[id] = true;
-          }
-        }
-      }
-    } catch {
-      // Ignore malformed session data
-    }
-  }
+  document.dispatchEvent(new CustomEvent('tab-changed', { detail: { tabId: tabKey } }));
 }
 
 /**
@@ -237,34 +247,20 @@ async function applyResolvedState(resolved: ResolvedState): Promise<void> {
   const obsStore = observationStore();
   obsStore.setInstant(resolved.instantUtc);
 
-  // The resolver returns the place ID; the store needs the full place
-  // (coordinates + timezone) so the outer chart and calendar can use it.
+  // Apply the resolved place so the observation store carries the full place
+  // (label, coordinates, timezone), not just the id.
   const { resolvePlaceForResolver } = await import('../lib/observation-place');
   const place = await resolvePlaceForResolver(resolved.placeId);
   if (place) {
     obsStore.setPlace(place);
-  } else {
-    notify('warning', `Could not resolve the observation place "${resolved.placeId}".`);
   }
 
-  // Apply Chart person
-  const chartPersonStore = Alpine.store('chartPerson') as { id: string | null } | undefined;
-  if (chartPersonStore) {
-    chartPersonStore.id = resolved.peopleChartPersonId;
-  }
+  // Apply chart person from URL param
+  // The chart person is fetched by chart-person.ts from ?person=; the Alpine
+  // chartPerson store is a header projection populated after the fetch.
 
-  // Apply People selection
-  const filters = Alpine.store('peopleFilters') as { people: Record<string, boolean> } | undefined;
-  if (filters) {
-    // Clear all first
-    for (const id of Object.keys(filters.people ?? {})) {
-      filters.people[id] = false;
-    }
-    // Set resolved
-    for (const id of resolved.peoplePersonIds) {
-      filters.people[id] = true;
-    }
-  }
+  // People selection and calendar filters are URL-driven; nothing to apply
+  // to a client-side store.
 }
 
 /**
@@ -290,40 +286,32 @@ function setupTriggers(): void {
   // Tab changes. The tab bar dispatches "tab-changed"; tab-state.ts owns the
   // canonical value and notifies us.
   subscribeToTab(() => {
-    syncUrl();
+    // window is not available on the server (SSR)
+    if (typeof window !== 'undefined') syncUrl();
   });
 
   // Date changes. The shared observation store owns the instant; every date
   // control writes to it, and its subscription drives the canonical URL.
   observationStore().subscribe(() => {
-    syncUrl();
+    // window is not available on the server (SSR)
+    if (typeof window !== 'undefined') syncUrl();
   });
 
-  // People selection changes
-  Alpine.effect(() => {
-    const filters = Alpine.store('peopleFilters') as { people: Record<string, boolean> } | undefined;
-    if (filters) {
-      // Track the entire people object to catch dynamically added keys
-      void filters.people;
-      // Persist people selection to session storage
-      const selected = Object.keys(filters.people).filter(id => filters.people[id]);
-      setSession(SESSION_KEY_PEOPLE_PERSON_IDS, JSON.stringify(selected));
-    }
-    syncUrl();
-  });
+  // People selection changes - now driven by URL params, not Alpine store effects
+  // URL changes are handled by the browser/HTMX, not by Alpine reactivity
 }
 
 /**
- * Start Chart requests and People calendar setup.
+ * Start Chart requests and Calendar setup.
  */
 function startConsumers(): void {
   // Dispatch events to start the consumers
   const tab = activeTab();
-  if (tab === 'people') {
+  if (tab === 'calendar') {
     document.dispatchEvent(new CustomEvent('people:init', { detail: { tabId: tab } }));
   }
   if (tab === 'transits') {
     document.dispatchEvent(new CustomEvent('transits:init', { detail: { tabId: tab } }));
   }
-  // Chart will start via its Alpine.effect when chartPerson changes
+  // Chart will start via URL param observation
 }

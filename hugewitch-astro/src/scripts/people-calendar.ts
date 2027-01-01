@@ -1,18 +1,18 @@
 // The People tab calendar: one FullCalendar showing transits for every
-// checked person (one color per person), filtered by the Alpine
-// `peopleFilters` store.
+// checked person (one color per person), filtered by the URL
+// `people_filters` param.
 
 import { Calendar } from 'fullcalendar';
 import dayGridPlugin from 'fullcalendar/daygrid';
 import themePlugin from 'fullcalendar/themes/monarch';
-import Alpine from 'alpinejs';
 import { type Person } from '../lib/people';
-import { peopleList, personKey } from './people-store';
+import { getPeople, personKey, loadPeople, subscribePeople } from './people-data';
+import { parsePeopleFilters, defaultPeopleFilters, type PeopleFilterState } from '../lib/url-resolver';
 import { addDays, groupTransits, type TransitHit, type TransitSpan } from '../lib/transits';
 import { createTooltipOptions, closeTooltip } from './tooltip';
 import { createMoonPhaseMarker } from './moon-phases';
 import { observationStore, subscribe as subscribeObservation } from './observation-state';
-import { formatLocalDate, instantToWall, formatInstantUtc } from '../lib/observation-time';
+import { formatLocalDate, formatInstantUtc } from '../lib/observation-time';
 import { Temporal } from 'temporal-polyfill';
 import 'temporal-polyfill/global';
 
@@ -34,7 +34,7 @@ function personTextColor(bg: string): string {
   return luma > 128 ? '#222' : '#eee';
 }
 
-async function postJson(url: string, body: unknown, signal: AbortSignal, failure: string) {
+export async function postJson(url: string, body: unknown, signal: AbortSignal, failure: string) {
   const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal, credentials: 'include' });
   const result = await response.json();
   if (!response.ok) throw new Error(result.error || failure);
@@ -42,7 +42,7 @@ async function postJson(url: string, body: unknown, signal: AbortSignal, failure
 }
 
 // R2: Build a padded UTC range from the local observation range
-function buildPaddedUtcRange(localStart: string, localDays: number, timeZone: string): { utcStart: string; utcDays: number } {
+export function buildPaddedUtcRange(localStart: string, localDays: number, timeZone: string): { utcStart: string; utcDays: number } {
   // Local range start at 00:00:00 in observation timezone
   const localStartZoned = Temporal.ZonedDateTime.from({
     timeZone,
@@ -128,6 +128,8 @@ export function initPeopleCalendar(el: HTMLElement, errorsEl: HTMLElement) {
   // range, so an empty grid reads as "loading" instead of "broken".
   // The middle column of a view is always `main.main`, and the throbber is
   // attached there, so every view finds it the same way.
+  // The middle column of a view is always `main.main`, and the throbber is
+  // attached there, so every view finds it the same way.
   const wrap = el.closest('.people-calendar-wrap');
   const mainEl = el.closest('main.main');
   const loader = mainEl?.querySelector<HTMLElement>('[data-calendar-loader]') ?? null;
@@ -152,7 +154,7 @@ export function initPeopleCalendar(el: HTMLElement, errorsEl: HTMLElement) {
    */
   function currentRequestKey(): string | null {
     if (!forecastRange) return null;
-    const stepHours = Number(filters().stepHours ?? 1);
+    const stepHours = 1;
     const padded = buildPaddedUtcRange(forecastRange.start, forecastRange.days, getCalendarTimeZone());
     return `${padded.utcStart}:${padded.utcDays}:${stepHours}`;
   }
@@ -161,8 +163,8 @@ export function initPeopleCalendar(el: HTMLElement, errorsEl: HTMLElement) {
   function visibleRangePending(): boolean {
     const key = currentRequestKey();
     if (!key) return false;
-    const current = filters();
-    const checked = peopleList().filter((person) => current.people[person.id]);
+    const selected = selectedIds();
+    const checked = getPeople().filter((person) => selected.has(person.id));
     if (checked.length === 0) return false;
     return checked.some((person) => results.get(personKey(person))?.key !== key);
   }
@@ -200,14 +202,32 @@ export function initPeopleCalendar(el: HTMLElement, errorsEl: HTMLElement) {
   // In-flight request deduplication: key -> { controller, promise, generation }
   const inflight = new Map<string, { controller: AbortController; promise: Promise<void>; generation: number }>();
 
-  function filters() {
-    return Alpine.store('peopleFilters') as Record<string, Record<string, boolean>> & { orbThreshold: number; stepHours: number };
+  // Filter state lives in the URL (?people_filters=group:name,...).
+  function filters(): PeopleFilterState {
+    if (typeof window === 'undefined') return defaultPeopleFilters();
+    const raw = new URLSearchParams(window.location.search).get('people_filters');
+    return raw !== null ? parsePeopleFilters(raw) : defaultPeopleFilters();
+  }
+
+  // The People-tab selection lives in the URL (?people=id1,id2).
+  function selectedIds(): Set<string> {
+    if (typeof window === 'undefined') return new Set();
+    const params = new URLSearchParams(window.location.search);
+    const raw = params.get('people') ?? '';
+    return new Set(raw.split(',').map((id) => id.trim()).filter(Boolean));
   }
 
   function renderErrors() {
     errorsEl.textContent = '';
+    const selected = selectedIds();
+    const people = getPeople();
     for (const [name, message] of errors) {
-      if (!filters().people[name]) continue;
+      if (name === 'Mundane transits') {
+        if (!filters().mundaneTransits) continue;
+      } else {
+        const person = people.find((p) => p.name === name);
+        if (!person || !selected.has(person.id)) continue;
+      }
       const row = document.createElement('p');
       row.className = 'error';
       row.setAttribute('role', 'alert');
@@ -266,15 +286,16 @@ export function initPeopleCalendar(el: HTMLElement, errorsEl: HTMLElement) {
       const current = filters();
       const viewType = (info as { view?: { type: string } }).view?.type ?? 'dayGridMonth';
       const isMonthView = viewType === 'dayGridMonth';
-      const orbThreshold = Number(current.orbThreshold ?? 5);
+      const orbThreshold = 5;
       // Only results loaded for the visible range may be rendered. Results of
       // another range are invisible here, so the calendar does not show
       // transits of a month the user already navigated away from.
       const rangeKey = currentRequestKey();
+      const selected = selectedIds();
 
-      const events = peopleList().flatMap((person, index) => {
+      const events = getPeople().flatMap((person, index) => {
         const result = results.get(personKey(person));
-        if (!current.people[person.id] || !result) return [];
+        if (!selected.has(person.id) || !result) return [];
         // Without a range there is nothing to compare against: keep the
         // result, it belongs to the range the calendar is about to show.
         if (rangeKey && result.key !== rangeKey) return [];
@@ -284,6 +305,26 @@ export function initPeopleCalendar(el: HTMLElement, errorsEl: HTMLElement) {
           orbThreshold
         ).map((span: TransitSpan, spanIndex: number) => spanToEvent(span, spanIndex, person, index, result, isMonthView));
       });
+
+      // Add mundane transits if checkbox is checked
+      const showMundane = current.mundaneTransits ?? false;
+      if (showMundane) {
+        const mundaneResult = results.get('mundane') as { tz: string; hits: TransitHit[]; key: string } | undefined;
+        if (mundaneResult && (!rangeKey || mundaneResult.key === rangeKey)) {
+          console.log('[people-calendar] adding mundane transits, hits:', mundaneResult.hits.length);
+          const include = (hit: any) => Boolean(current.natal[hit.natal] && current.aspect[hit.aspect]
+            && current.motion[hit.is_retrograde ? 'Retrograde' : 'Direct']
+            && hit.transit !== hit.natal);
+          const filtered = groupTransits(mundaneResult.hits, mundaneResult.tz, include, orbThreshold);
+          console.log('[people-calendar] groupTransits returned', filtered.length, 'mundane spans');
+          // Create a pseudo-person for mundane transits with grey color
+          const mundanePerson = { name: 'Mundane', color: '#444' } as Person;
+          // Use a high index so mundane events appear on top
+          const mundaneIndex = getPeople().length + 100;
+          const mundaneEvents = filtered.map((span: TransitSpan, spanIndex: number) => spanToEvent(span, spanIndex, mundanePerson, mundaneIndex, mundaneResult, isMonthView));
+          events.push(...mundaneEvents);
+        }
+      }
 
       success(events);
     },
@@ -385,15 +426,12 @@ export function initPeopleCalendar(el: HTMLElement, errorsEl: HTMLElement) {
     }
   });
 
-  // Re-fetch events when people/natal/aspect/motion filters change
-  Alpine.effect(() => {
-    const current = filters();
-    for (const id of Object.keys(current.people ?? {})) {
-      void current.people[id];
-    }
-    syncFetches();
-    calendar.refetchEvents();
-  });
+  // Re-fetch events when the selected people or filters change (URL).
+  function onSelectionChange() {
+    refresh();
+  }
+  document.body.addEventListener('htmx:pushedIntoHistory', onSelectionChange);
+  window.addEventListener('popstate', onSelectionChange);
 
   function localDate(date: Date) {
     const parts: Record<string, string> = {};
@@ -427,8 +465,7 @@ export function initPeopleCalendar(el: HTMLElement, errorsEl: HTMLElement) {
       });
       if (!forecastRange) return; // give up if still null
     }
-    const current = filters();
-    const stepHours = Number(current.stepHours ?? 1);
+    const stepHours = 1;
 
     // R2: Build padded UTC range from local observation range
     const tz = getCalendarTimeZone();
@@ -513,8 +550,8 @@ export function initPeopleCalendar(el: HTMLElement, errorsEl: HTMLElement) {
   }
 
   function syncFetches() {
-    const current = filters();
-    const checked = peopleList().filter((p) => current.people[p.id]);
+    const selected = selectedIds();
+    const checked = getPeople().filter((p) => selected.has(p.id));
     console.log('[people-calendar] syncFetches', {
       checked: checked.map((p) => p.name),
       generation,
@@ -527,8 +564,8 @@ export function initPeopleCalendar(el: HTMLElement, errorsEl: HTMLElement) {
     // A person must be refetched when the visible range (or the step size)
     // changed: the cached result belongs to another range.
     const rangeKey = currentRequestKey();
-    for (const person of peopleList()) {
-      if (!current.people[person.id]) continue;
+    for (const person of getPeople()) {
+      if (!selected.has(person.id)) continue;
       const result = results.get(personKey(person));
       if (result && rangeKey && result.key === rangeKey) continue;
       void fetchPerson(person, generation);
@@ -536,12 +573,57 @@ export function initPeopleCalendar(el: HTMLElement, errorsEl: HTMLElement) {
     updateLoading();
   }
 
+  async function fetchMundane(startedGeneration: number) {
+    if (!forecastRange) {
+      // forecastRange not yet initialized; wait for seedRange to complete
+      return;
+    }
+    const observation = observationStore();
+    if (!observation.place) return;
+    const place = observation.place;
+    const stepHours = 1;
+    const tz = getCalendarTimeZone();
+    const paddedRange = buildPaddedUtcRange(forecastRange.start, forecastRange.days, tz);
+    const rangeKey = `${paddedRange.utcStart}:${paddedRange.utcDays}:${stepHours}`;
+    const key = `mundane:${rangeKey}`;
+    const existing = inflight.get(key);
+    if (existing) {
+      if (existing.generation === startedGeneration) { try { await existing.promise; } catch {} return; }
+      existing.controller.abort();
+      inflight.delete(key);
+    }
+    const controller = new AbortController();
+    beginRequest();
+    const promise = (async () => {
+      try {
+        const chartResult = await postJson('/api/observation-chart', { instantUtc: observation.instantUtc, placeId: place.id }, controller.signal, 'Unable to load observation chart.');
+        const forecastResult = await postJson('/api/forecast', { chart: chartResult.chart, start: paddedRange.utcStart, days: paddedRange.utcDays, step_hours: stepHours }, controller.signal, 'Unable to load mundane transits.');
+        if (generation !== startedGeneration) return;
+        results.set('mundane', { tz, hits: forecastResult.transits, key: rangeKey });
+        errors.delete('Mundane transits');
+      } catch (reason) {
+        if (generation !== startedGeneration) return;
+        if (reason instanceof Error && reason.name === 'AbortError') return;
+        results.set('mundane', { tz, hits: [], key: rangeKey });
+        errors.set('Mundane transits', reason instanceof Error ? reason.message : 'Unable to load mundane transits.');
+      } finally {
+        closeTooltip();
+        calendar.refetchEvents();
+        renderErrors();
+        endRequest();
+      }
+    })();
+    inflight.set(key, { controller, promise, generation: startedGeneration });
+    try { await promise; } finally {
+      if (inflight.get(key)?.promise === promise) inflight.delete(key);
+    }
+  }
+
   // R3: Refetch when filters, selected people, or forecast config change
-  Alpine.effect(() => {
+  function refresh() {
     const current = filters();
-    const list = peopleList();
+    const list = getPeople();
     for (const person of list) {
-      void current.people[person.id];
       void person.color;
     }
     const validKeys = new Set(list.map(personKey));
@@ -558,16 +640,17 @@ export function initPeopleCalendar(el: HTMLElement, errorsEl: HTMLElement) {
     for (const key of [...charts.keys()]) if (!validKeys.has(key)) charts.delete(key);
     for (const key of [...results.keys()]) if (!validKeys.has(key)) results.delete(key);
     for (const name of [...errors.keys()]) if (!list.some((person) => person.name === name)) errors.delete(name);
-    for (const name of Object.keys(current.natal)) void current.natal[name];
-    for (const name of Object.keys(current.aspect)) void current.aspect[name];
-    for (const name of Object.keys(current.motion)) void current.motion[name];
-    void current.orbThreshold;
-    void current.stepHours;
     syncFetches();
+    if (current.mundaneTransits) fetchMundane(generation);
     closeTooltip();
     calendar.refetchEvents();
     renderErrors();
-  });
+  }
+
+  // Filter groups are read from the URL; refresh when the URL changes.
+  // People records arrive from the server; refresh when they load or change.
+  subscribePeople(refresh);
+  void loadPeople();
 }
 
 export function getSyncFetches(): (() => void) | null {

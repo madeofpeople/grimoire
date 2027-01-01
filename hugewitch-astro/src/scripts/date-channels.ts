@@ -143,3 +143,31 @@ export function setDateTime(value: LocalDateTime): boolean {
   observationStore().setInstant(result.instantUtc);
   return true;
 }
+
+// Stored date values (local ISO date strings).
+const dateStore: Record<string, string> = {};
+
+/**
+ * Get the local calendar date from the store.
+ */
+export function getDate(key: string): string | undefined {
+  return dateStore[key];
+}
+
+/**
+ * Set the local calendar date in the store.
+ */
+export function setDate(key: string, value: string): void {
+  dateStore[key] = value;
+}
+
+/**
+ * Subscribe to date changes for a given key.
+ * Returns the current stored date.
+ */
+export function subscribeToDate(key: string, callback: (date: string | undefined) => void): void {
+  const current = getDate(key);
+  callback(current);
+  // Since we don't have a real event system, we just call once.
+  // In a real app, this would set up a proper subscription.
+}

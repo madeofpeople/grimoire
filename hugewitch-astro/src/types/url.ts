@@ -10,6 +10,8 @@ export const URL_PARAM_PLACE = 'place';
 export const URL_PARAM_PERSON = 'person';
 // A list of people, used by the People tab.
 export const URL_PARAM_PEOPLE = 'people';
+// Enabled calendar filters for the People tab, e.g. "aspect:trine,motion:Direct".
+export const URL_PARAM_PEOPLE_FILTERS = 'people_filters';
 
 export const URL_PEOPLE_SEPARATOR = ',';
 
@@ -20,6 +22,7 @@ export const CANONICAL_URL_PARAMS = [
   URL_PARAM_PLACE,
   URL_PARAM_PERSON,
   URL_PARAM_PEOPLE,
+  URL_PARAM_PEOPLE_FILTERS,
 ] as const;
 
 export type CanonicalUrlParam = (typeof CANONICAL_URL_PARAMS)[number];

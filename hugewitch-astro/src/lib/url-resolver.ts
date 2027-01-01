@@ -7,10 +7,96 @@ import {
   URL_PARAM_PLACE,
   URL_PARAM_PERSON,
   URL_PARAM_PEOPLE,
+  URL_PARAM_PEOPLE_FILTERS,
   URL_PEOPLE_SEPARATOR,
   type CanonicalUrlParam,
 } from '../types/url';
 import { FALLBACK_PLACE_ID } from '../types/app-state';
+import { majorAspects, minorAspects, natalPoints } from './transit-config';
+
+/**
+ * Calendar filter state for the People tab, carried in the URL as
+ * ?people_filters=group:name,... (only enabled filters are listed).
+ */
+export interface PeopleFilterState {
+  natal: Record<string, boolean>;
+  aspect: Record<string, boolean>;
+  motion: Record<string, boolean>;
+  mundaneTransits: boolean;
+}
+
+export function defaultPeopleFilters(): PeopleFilterState {
+  return {
+    natal: Object.fromEntries(natalPoints.map((item) => [item.name, item.on])),
+    aspect: Object.fromEntries([...majorAspects, ...minorAspects].map((item) => [item.name, item.on])),
+    motion: { Direct: true, Retrograde: true },
+    mundaneTransits: true,
+  };
+}
+
+/**
+ * Parse the ?people_filters value into a filter state. The value lists the
+ * enabled filters; anything not listed is off. Unknown tokens are ignored.
+ */
+export function parsePeopleFilters(raw: string): PeopleFilterState {
+  const state = defaultPeopleFilters();
+  for (const group of ['natal', 'aspect', 'motion'] as const) {
+    for (const name of Object.keys(state[group])) state[group][name] = false;
+  }
+  state.mundaneTransits = false;
+
+  for (const token of raw.split(URL_PEOPLE_SEPARATOR).map((t) => t.trim()).filter(Boolean)) {
+    if (token === 'mundaneTransits') {
+      state.mundaneTransits = true;
+      continue;
+    }
+    const [group, ...rest] = token.split(':');
+    const name = rest.join(':');
+    if ((group === 'natal' || group === 'aspect' || group === 'motion') && name in state[group]) {
+      state[group][name] = true;
+    }
+  }
+  return state;
+}
+
+/**
+ * Serialize a filter state into the ?people_filters value (enabled only).
+ */
+export function serializePeopleFilters(state: PeopleFilterState): string {
+  const tokens: string[] = [];
+  for (const group of ['natal', 'aspect', 'motion'] as const) {
+    for (const [name, on] of Object.entries(state[group])) {
+      if (on) tokens.push(`${group}:${name}`);
+    }
+  }
+  if (state.mundaneTransits) tokens.push('mundaneTransits');
+  return tokens.join(URL_PEOPLE_SEPARATOR);
+}
+
+/**
+ * Toggle one filter token, starting from the defaults when the raw value is
+ * absent. Starting from an empty parse would turn off motion and every aspect
+ * on the first toggle, which filters out every hit.
+ */
+export function togglePeopleFilter(
+  raw: string | null,
+  token: string,
+  checked: boolean,
+): PeopleFilterState {
+  const state = raw !== null ? parsePeopleFilters(raw) : defaultPeopleFilters();
+
+  if (token === 'mundaneTransits') {
+    state.mundaneTransits = checked;
+    return state;
+  }
+
+  const [group, ...rest] = token.split(':');
+  const name = rest.join(':');
+  if ((group === 'natal' || group === 'aspect' || group === 'motion') && name in state[group]) {
+    state[group][name] = checked;
+  }
+  return state;
+}
 
 /**
  * Structured warning from the resolver.
@@ -53,6 +139,7 @@ export interface ResolvedState {
   placeId: string;
   peopleChartPersonId: string | null;
   peoplePersonIds: string[];
+  peopleFilters?: PeopleFilterState;
   warnings: ResolverWarning[];
 }
 
@@ -65,6 +152,7 @@ export interface CanonicalUrlInput {
   placeId: string;
   chartPersonId: string | null;
   peoplePersonIds: string[];
+  peopleFilters?: PeopleFilterState;
 }
 
 /**
@@ -87,7 +175,7 @@ export async function resolveUrlState(input: ResolverInput): Promise<ResolvedSta
       tab = legacyTab;
       warnings.push({
         parameter: 'tab',
-        message: `The "${urlTab}" tab was removed. Showing ${legacyTab === 'people' ? 'People' : legacyTab}.`,
+        message: `The "${urlTab}" tab was removed. Showing ${legacyTab === 'calendar' ? 'Calendar' : legacyTab}.`,
       });
     } else {
       if (urlTab) {
@@ -170,8 +258,8 @@ export async function resolveUrlState(input: ResolverInput): Promise<ResolvedSta
   let peopleChartPersonId: string | null = null;
   let peoplePersonIds: string[] = [];
 
-  if (tab === 'people') {
-    // The People tab processes URL person IDs from the "people" parameter.
+  if (tab === 'calendar') {
+    // The Calendar tab processes URL person IDs from the "people" parameter.
     if (urlPeopleRaw !== null) {
       // Explicit empty value clears the selection
       if (urlPeopleRaw === '') {
@@ -243,6 +331,11 @@ export async function resolveUrlState(input: ResolverInput): Promise<ResolvedSta
   }
   // Settings tab: ignore people
 
+  // 4b. People filter resolution. The ?people_filters param lists the enabled
+  // calendar filters; when absent the defaults from transit-config apply.
+  const urlFilters = params.get(URL_PARAM_PEOPLE_FILTERS);
+  const peopleFilters = urlFilters !== null ? parsePeopleFilters(urlFilters) : defaultPeopleFilters();
+
   // 5. Handle PB failure case
   if (input.people === null) {
     const urlPersonOrPeople = urlPerson ?? urlPeopleRaw;
@@ -261,6 +354,7 @@ export async function resolveUrlState(input: ResolverInput): Promise<ResolvedSta
     placeId,
     peopleChartPersonId,
     peoplePersonIds,
+    peopleFilters,
     warnings,
   };
 }
@@ -283,6 +377,7 @@ export function buildCanonicalUrl(
     url.searchParams.delete(URL_PARAM_PLACE);
     url.searchParams.delete(URL_PARAM_PERSON);
     url.searchParams.delete(URL_PARAM_PEOPLE);
+    url.searchParams.delete(URL_PARAM_PEOPLE_FILTERS);
   } else {
     // Chart and People tabs
     url.searchParams.set(URL_PARAM_DATE, formatInstantUtc(state.instantUtc));
@@ -292,13 +387,14 @@ export function buildCanonicalUrl(
       // The Chart tab carries one person in "person"; "people" belongs to the
       // People tab and is removed here so the two never overlap.
       url.searchParams.delete(URL_PARAM_PEOPLE);
+      url.searchParams.delete(URL_PARAM_PEOPLE_FILTERS);
       if (state.chartPersonId) {
         url.searchParams.set(URL_PARAM_PERSON, state.chartPersonId);
       } else {
         url.searchParams.delete(URL_PARAM_PERSON);
       }
-    } else if (state.tab === 'people') {
-      // The People tab carries a list in "people"; "person" belongs to the
+    } else if (state.tab === 'calendar') {
+      // The Calendar tab carries a list in "people"; "person" belongs to the
       // Chart tab and is removed here.
       url.searchParams.delete(URL_PARAM_PERSON);
       if (state.peoplePersonIds.length > 0) {
@@ -307,6 +403,9 @@ export function buildCanonicalUrl(
         // Explicit empty selection
         url.searchParams.set(URL_PARAM_PEOPLE, '');
       }
+      // Enabled calendar filters, e.g. aspect:trine,motion:Direct
+      const filters = state.peopleFilters ?? defaultPeopleFilters();
+      url.searchParams.set(URL_PARAM_PEOPLE_FILTERS, serializePeopleFilters(filters));
     }
   }
 

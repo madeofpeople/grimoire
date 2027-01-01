@@ -20,11 +20,9 @@
 </dialog>
 
 <script>
-  import Alpine from 'alpinejs';
   import '@dile/ui/components/color-picker/color-picker.js';
   import { createCitySelect } from '../lib/city-select';
   import { DEFAULT_PERSON_COLOR } from '../lib/people';
-  import type { PeopleListStore } from '../scripts/people-store';
 
   /* ──► AddPersonDialog.astro ── dialog open/close + form submit ────────── */
   const personDialog = document.querySelector<HTMLDialogElement>('#add-person-dialog')!;
@@ -97,17 +95,36 @@
     } catch (error) {
       console.error('Unable to load city details:', error);
     }
-    const store = Alpine.store('peopleList') as PeopleListStore;
-    const failure = personEditingId
-      ? store.update(personEditingId, { name, birth_date, birth_time, birth_city, birth_city_id, birth_city_tz, birth_lat, birth_lon, color: personColorValue })
-      : await store.add({ name, birth_date, birth_time, birth_city, birth_city_id, birth_city_tz, birth_lat, birth_lon, color: personColorValue });
-    if (failure) {
-      personError.textContent = failure;
+    const payload = { name, birth_date, birth_time, birth_city, birth_city_id, birth_city_tz, birth_lat, birth_lon, color: personColorValue };
+    const response = personEditingId
+      ? await fetch(`/api/people/${encodeURIComponent(personEditingId)}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+          credentials: 'include',
+        })
+      : await fetch('/api/people', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+          credentials: 'include',
+        });
+    if (!response.ok) {
+      let message = 'Unable to save person.';
+      try {
+        const result = await response.json();
+        if (result?.error) message = result.error;
+      } catch {
+        // Ignore a non-JSON error body
+      }
+      personError.textContent = message;
       return;
     }
     personForm.reset();
     personCity.clear();
     personDialog.close();
+    // Refresh the server-rendered people list.
+    document.body.dispatchEvent(new Event('people:refresh'));
   });
 
   interface DileColorPickerElement extends HTMLElement {

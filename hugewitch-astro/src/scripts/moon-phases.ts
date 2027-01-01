@@ -5,12 +5,6 @@
 import { addDays } from '../lib/transits';
 import { getMoonIllumination } from 'suncalc';
 
-interface CalendarDay {
-  date: string;
-  phase_name: string;
-  emoji: string;
-}
-
 function localDate(date: Date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
