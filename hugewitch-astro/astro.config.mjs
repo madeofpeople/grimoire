@@ -6,7 +6,7 @@ export default defineConfig({
   adapter: node({ mode: 'standalone' }),
   server: {
     host: '127.0.0.1',
-    allowedHosts: ['astrologue.itztlacoliuhqui.org', 'grimoire.madeofpeople.org', 'grimoire.hugewitch.com']
+    allowedHosts: ['astrologue.itztlacoliuhqui.org']
   },
   vite: {
     server: {
