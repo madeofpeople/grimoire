@@ -1,9 +1,7 @@
 ---
 ---
 
-<header class="chart-person-header" x-data="chartPersonHeader()" x-show="$store.chartPerson.current">
-  <h2 x-text="$store.chartPerson.current?.name"></h2>
-  <p x-text="formatDate($store.chartPerson.current?.birth_date) + ' · ' + $store.chartPerson.current?.birth_time + ' · ' + sunSign($store.chartPerson.current?.birth_date) + ' · ' + moonSign($store.chartPerson.moon_lon) + ' · ' + risingSign($store.chartPerson.asc_lon) + ' · ' + $store.chartPerson.current?.birth_city + ($store.chartPerson.current?.birth_city_tz ? ' · ' + $store.chartPerson.current?.birth_city_tz : '')"></p>
+<div class="chart-controls" x-data="chartPersonHeader()" x-show="$store.chartPerson.current">
   <!-- Chart mode toggle -->
   <div class="chart-mode-control" role="group" aria-labelledby="chart-mode-legend">
     <span class="chart-mode-legend" id="chart-mode-legend">Transit lines represent </span>
@@ -11,11 +9,11 @@
       name="chart-mode"
       aria-labelledby="chart-mode-legend"
       usereactivelabels
-      checkedlabel="Natal  "
+      checkedlabel="Natal  "
       uncheckedlabel="Heaven"
       id="chart-mode-switch">
     </dile-switch>
   </div>
   <p class="biwheel-caption">Inner: Natal Chart | Outer: Transits</p>
   <time class="biwheel-time" x-text="$store.biwheelObservation.dateTime"></time>
-</header>
+</div>

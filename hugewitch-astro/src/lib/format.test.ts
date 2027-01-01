@@ -1,11 +1,35 @@
 import { describe, it, expect } from 'vitest';
-import { formatDateRange, formatDegree, formatDuration, formatPeak } from './format';
+import { formatDateRange, formatDegree, formatDisplayDate, formatDuration, formatPeak, formatTime12Hour } from './format';
 
 describe('formatDegree', () => {
   it('renders degrees and arcminutes', () => {
     expect(formatDegree(0)).toBe('0°00′');
     expect(formatDegree(0.5)).toBe('0°30′');
     expect(formatDegree(1.25)).toBe('1°15′');
+  });
+});
+
+describe('formatDisplayDate', () => {
+  it('renders a YYYY-MM-DD date in UTC', () => {
+    expect(formatDisplayDate('2026-03-04')).toBe('Mar 4, 2026');
+  });
+
+  it('returns an unparsable value unchanged', () => {
+    expect(formatDisplayDate('')).toBe('');
+    expect(formatDisplayDate('not-a-date')).toBe('not-a-date');
+  });
+
+  it('returns an empty string for a missing value', () => {
+    // The chart header template formats birth_date before the person loads.
+    expect(formatDisplayDate(undefined)).toBe('');
+    expect(formatDisplayDate(null)).toBe('');
+  });
+});
+
+describe('formatTime12Hour', () => {
+  it('renders a 12-hour clock with AM/PM', () => {
+    expect(formatTime12Hour(14, 5)).toBe('02:05 PM');
+    expect(formatTime12Hour(0, 0)).toBe('12:00 AM');
   });
 });
 

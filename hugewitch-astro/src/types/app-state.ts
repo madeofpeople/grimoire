@@ -39,18 +39,6 @@ export interface Observation {
   place: ObservationPlace | null;
 }
 
-// Person identity is the PocketBase record ID.
-export interface PersonId {
-  id: string; // PocketBase record ID
-}
-
-export interface ChartSelection { personId: string | null; }
-export interface PeopleSelection { personIds: string[]; }  // canonical order = PocketBase order
-export interface SelectionState {
-  chart: ChartSelection;
-  people: PeopleSelection;
-}
-
 // DOM id mapping (canonical tab -> DOM button id)
 export const TAB_DOM_IDS: Record<CanonicalTab, string> = {
   chart: 'chart-tab',

@@ -234,7 +234,7 @@
         h2 {
             margin-bottom: 1rem;
         }
-        margin-bottom: 3rem;
+        margin-bottom: 1rem;
     }
 }
 
@@ -470,13 +470,37 @@
   font-variant-numeric: tabular-nums;
 }
 
-// The color picker swatch in the people list and the bulk editor.
+// Native colour input drawn as a round swatch. Used in the people list and the
+// bulk editor. The element itself is the click target; the bulk editor sizes it
+// up to a 24px target in _bulk-people.scss.
 .people-color-picker {
-  --dile-color-picker-swatch-size: 10px;
-  --dile-color-picker-swatch-border-radius: 50%;
-  --dile-color-picker-swatch-border-width: 0;
-  --dile-color-picker-swatch-border-color: transparent;
+  appearance: none;
+  -webkit-appearance: none;
+  width: 10px;
+  height: 10px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
   margin-bottom: 0;
+
+  &::-webkit-color-swatch-wrapper {
+    padding: 0;
+  }
+  &::-webkit-color-swatch {
+    border: 0;
+    border-radius: 50%;
+  }
+  &::-moz-color-swatch {
+    border: 0;
+    border-radius: 50%;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
 }
 
 .people-row {

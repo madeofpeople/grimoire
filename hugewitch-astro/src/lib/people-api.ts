@@ -3,6 +3,8 @@
 import type { serverPb } from './pb-server';
 import { cityLabel, getCityIndex } from './cities';
 import { formatPeopleCsv } from './people-csv';
+import { personFromRecord } from './people';
+import { pathWithParams } from './url-params';
 import type { PeopleFragmentPerson } from '../types/people';
 
 export async function loadPeople(
@@ -15,39 +17,26 @@ export async function loadPeople(
   });
   const cities = await getCityIndex();
   return records.map((record) => {
-    const cityId = (record.birth_city_id as string) || undefined;
-    const city = cityId ? cities.get(cityId) : undefined;
-    return {
-      id: record.id as string,
-      name: record.Name as string,
-      color: (record.color as string) || undefined,
-      birth_date: (record.birth_date as string) || undefined,
-      birth_time: (record.birth_time as string) || undefined,
-      birth_city: (record.birth_city as string) || undefined,
-      birth_city_id: cityId,
-      // "City, Region, Country" — the label the date wheel's location field
-      // shows, so the bulk editor's select reads the same.
-      birth_city_label: city ? cityLabel(city) : undefined,
-    };
+    const person = personFromRecord(record);
+    const city = person.birth_city_id ? cities.get(person.birth_city_id) : undefined;
+    // "City, Region, Country" — the label the date wheel's location field
+    // shows, so the bulk editor's select reads the same.
+    return city ? { ...person, birth_city_label: cityLabel(city) } : person;
   });
 }
 
 /**
- * Render the people list as the settings CSV text field. The place label is
- * rebuilt from GeoNames so an export can be pasted straight back in.
+ * Render the people list as the settings CSV text field. The place label was
+ * rebuilt from GeoNames when the list loaded, so an export can be pasted
+ * straight back in.
  */
-export async function peopleCsvText(people: PeopleFragmentPerson[]): Promise<string> {
-  const byId = await getCityIndex();
-
-  return formatPeopleCsv(people.map((person) => {
-    const city = person.birth_city_id ? byId.get(person.birth_city_id) : undefined;
-    return {
-      name: person.name,
-      birth_date: person.birth_date ?? '',
-      birth_time: person.birth_time ?? '',
-      birth_city: city ? cityLabel(city) : (person.birth_city ?? ''),
-    };
-  }));
+export function peopleCsvText(people: PeopleFragmentPerson[]): string {
+  return formatPeopleCsv(people.map((person) => ({
+    name: person.name,
+    birth_date: person.birth_date ?? '',
+    birth_time: person.birth_time ?? '',
+    birth_city: person.birth_city_label ?? person.birth_city ?? '',
+  })));
 }
 
 export function parseSelection(values: string[]): string[] {
@@ -65,19 +54,11 @@ export function parseSelection(values: string[]): string[] {
 }
 
 export function withPeopleParam(current: URL, ids: string[]): string {
-  const url = new URL(current.toString());
-  url.searchParams.set('people', ids.join(','));
-  return url.pathname + url.search;
+  return pathWithParams(current, { people: ids.join(',') });
 }
 
 export function withPersonParam(current: URL, id: string | null): string {
-  const url = new URL(current.toString());
-  if (id) {
-    url.searchParams.set('person', id);
-  } else {
-    url.searchParams.delete('person');
-  }
-  return url.pathname + url.search;
+  return pathWithParams(current, { person: id || null });
 }
 
 // Mutations return 204 and fire `people:refresh`; the lists re-fetch their

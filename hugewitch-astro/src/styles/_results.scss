@@ -82,9 +82,35 @@
   text-align: center;
 }
 
+.chart-type-tabs {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 1rem;
+
+  .chart-type-tab {
+    padding: 8px 16px;
+    border: 1px solid var(--color-border);
+    border-radius: 4px;
+    background: var(--color-transparent);
+    color: var(--color-primary);
+    font: 600 var(--font-size-button) system-ui, sans-serif;
+    cursor: pointer;
+
+    &[aria-selected="true"] {
+      background: var(--color-border);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--color-primary);
+      outline-offset: 2px;
+    }
+  }
+}
+
 .natal-data {
   table {
-    margin-bottom: 3rem;
+    margin-bottom: 1rem;
     width: 100%;
     border-collapse: collapse;
   }
@@ -124,7 +150,6 @@
     margin: 0;
 
     svg {
-        border: 3px #0af solid;
       display: block;
       // width: 100%;
       // height: auto;
@@ -197,13 +222,21 @@
 
 
 .chart-person-header {
-  margin: 0 0 1rem;
-
-  h2 {
-    margin: 0 0 4px;
-  }
+  margin: 0;
 
   p {
+    margin: 0;
+    color: var(--color-hint);
+    font-size: var(--font-size-description);
+  }
+}
+
+// Chart-type specific controls (mode switch, caption, wheel time). They live in
+// chart-header.astro so their styles must be global.
+.chart-controls {
+  margin: 0 0 1rem;
+
+  .biwheel-caption {
     margin: 0;
     color: var(--color-hint);
     font-size: var(--font-size-description);

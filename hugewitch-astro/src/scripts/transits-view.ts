@@ -7,7 +7,8 @@
 
 import { observationStore } from './observation-state';
 import { activeTab } from './tab-state';
-import { applyTab, setViewParam } from './url-state';
+import { setActiveTab } from './tabs';
+import { setViewParam } from './url-state';
 import { openTooltip } from './tooltip';
 import { createCitySelect } from '../lib/city-select';
 import { resolvePlaceForResolver } from '../lib/observation-place';
@@ -55,7 +56,7 @@ function writeOpenPlanets(open: Set<string>): void {
  * refetch a window the user is leaving.
  */
 function goToChart(span: TransitSpan): void {
-  applyTab('chart-tab');
+  setActiveTab('chart');
   observationStore().setInstant(span.peakUtc);
 }
 

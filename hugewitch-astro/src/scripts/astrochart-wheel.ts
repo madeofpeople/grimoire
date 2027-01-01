@@ -4,7 +4,7 @@
 // after the htmx fragment swaps in the payload.
 
 import { formatDegree } from '../lib/format';
-import { ASPECT_DEGREES, ASPECT_COLORS, ASTRO_SYMBOL_NAMES, SIGNS } from '../utils/astrology';
+import { ASPECT_ANGLE, ASTRO_SYMBOL_NAMES, DISPLAY_NAMES, SIGNS, aspectColor } from '../lib/astrology';
 
 export interface StarluckPlanet {
   lon: number;
@@ -40,15 +40,6 @@ export interface BiwheelPayload {
 }
 
 export type AspectMode = 'natal' | 'transit';
-
-// Use shared SYMBOLS and ASTRO_SYMBOL_NAMES from utils/astrology.
-// SYMBOL_NAMES maps Starluck names to astrochart keys.
-const SYMBOL_NAMES = ASTRO_SYMBOL_NAMES;
-
-// Reverse map for tooltips, so they keep Starluck's vocabulary.
-const DISPLAY_NAMES = Object.fromEntries(
-  Object.entries(SYMBOL_NAMES).map(([starluck, astrochart]) => [astrochart, starluck]),
-);
 
 const SIZE = 800;
 
@@ -105,7 +96,7 @@ interface AstrochartGlobal {
 function toWheelData(chart: StarluckChart): WheelData {
   const planets: Record<string, [number, number]> = {};
   for (const [name, planet] of Object.entries(chart.planets)) {
-    planets[SYMBOL_NAMES[name] ?? name] = [planet.lon, planet.retro ? -1 : 1];
+    planets[ASTRO_SYMBOL_NAMES[name] ?? name] = [planet.lon, planet.retro ? -1 : 1];
   }
   return {
     planets,
@@ -122,13 +113,13 @@ function formedAspect(
   precision: number,
 ): FormedAspect {
   return {
-    point: { name: SYMBOL_NAMES[from.name] ?? from.name, position: from.position },
-    toPoint: { name: SYMBOL_NAMES[to.name] ?? to.name, position: to.position },
+    point: { name: ASTRO_SYMBOL_NAMES[from.name] ?? from.name, position: from.position },
+    toPoint: { name: ASTRO_SYMBOL_NAMES[to.name] ?? to.name, position: to.position },
     aspect: {
       name: aspect,
-      degree: ASPECT_DEGREES[aspect] ?? 0,
+      degree: ASPECT_ANGLE[aspect] ?? 0,
       orbit,
-      color: ASPECT_COLORS[aspect] ?? '#e5e7eb',
+      color: aspectColor(aspect),
     },
     precision: String(precision),
   };
@@ -170,7 +161,7 @@ function attachPlanetTooltips(rootId: string, wheel: 'radix' | 'transit', chart:
   if (!wrapper) return;
   const bySymbol = new Map<string, { name: string; planet: StarluckPlanet }>();
   for (const [name, planet] of Object.entries(chart.planets)) {
-    bySymbol.set(SYMBOL_NAMES[name] ?? name, { name, planet });
+    bySymbol.set(ASTRO_SYMBOL_NAMES[name] ?? name, { name, planet });
   }
   const prefix = wrapper.id + '-';
   for (const glyph of Array.from(wrapper.children)) {

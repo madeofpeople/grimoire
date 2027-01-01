@@ -4,7 +4,6 @@
 import DateWheelBar from '../date-wheel-bar/date-wheel-bar.astro';
 import PeopleFieldset from '../people-fieldset/people-fieldset.astro';
 import ChartHeader from './chart-header.astro';
-import BiwheelFigure from './biwheel-figure.astro';
 import NatalDataTables from './natal-data-tables.astro';
 import DayPanel from './day-panel.astro';
 
@@ -24,9 +23,29 @@ const isLoadingPeople = Astro.props.isLoadingPeople ?? false;
         <span class="chart-loader-spinner" aria-hidden="true"></span>
       </div>
 
-    <ChartHeader />
-    <BiwheelFigure />
-    <NatalDataTables />
+    {/* Identity of the active person: name plus birth data line. Sits above the
+        chart-type tabs because it applies to every chart view. */}
+    <header class="chart-person-header" x-data="chartPersonHeader()" x-show="$store.chartPerson.current">
+      <h2 x-text="$store.chartPerson.current?.name"></h2>
+      <p x-text="formatDate($store.chartPerson.current?.birth_date) + ' · ' + $store.chartPerson.current?.birth_time + ' · ' + sunSign($store.chartPerson.current?.birth_date) + ' · ' + moonSign($store.chartPerson.moon_lon) + ' · ' + risingSign($store.chartPerson.asc_lon) + ' · ' + $store.chartPerson.current?.birth_city + ($store.chartPerson.current?.birth_city_tz ? ' · ' + $store.chartPerson.current?.birth_city_tz : '')"></p>
+    </header>
+
+    <div class="chart-type-tabs" role="tablist" aria-label="Chart types">
+      <button type="button" role="tab" id="chart-type-natal-tab" class="chart-type-tab" data-chart-type="natal" aria-selected="false" aria-controls="chart-panel-natal" tabindex="-1">Natal</button>
+      <button type="button" role="tab" id="chart-type-transit-tab" class="chart-type-tab" data-chart-type="transit" aria-selected="false" aria-controls="chart-panel-transit" tabindex="-1">Transit</button>
+      <button type="button" role="tab" id="chart-type-biwheel-tab" class="chart-type-tab" data-chart-type="biwheel" aria-selected="true" aria-controls="chart-panel-biwheel" tabindex="0">Biwheel</button>
+    </div>
+    <div id="chart-panel-natal" class="chart-type-panel" role="tabpanel" aria-labelledby="chart-type-natal-tab" hidden>
+      <p>Natal chart coming soon.</p>
+    </div>
+    <div id="chart-panel-transit" class="chart-type-panel" role="tabpanel" aria-labelledby="chart-type-transit-tab" hidden>
+      <p>Transit chart coming soon.</p>
+    </div>
+    <div id="chart-panel-biwheel" class="chart-type-panel" role="tabpanel" aria-labelledby="chart-type-biwheel-tab">
+      <ChartHeader />
+      <div id="biwheel-figure" class="biwheel-figure"></div>
+      <NatalDataTables />
+    </div>
   </main>
   <aside>
     <DayPanel />
@@ -38,56 +57,25 @@ const isLoadingPeople = Astro.props.isLoadingPeople ?? false;
         min-width: 600px;
         min-height: 600px;
         padding: 3rem;
-        overflow: visible !important;
-        svg {
-            overflow: visible !important;
-        }
     }
-
-    .chart-person-header {
-        border: 1px #f00 solid;
-        h2 {
-            font-size: 2.5rem;
-        }
-
-        .chart-mode-control,
-        .biwheel-time,
-        .biwheel-caption {
-            line-height: 1.3;
-            font-size: 0.8rem;
-        }
-        .chart-mode-legend {
-            margin-right: 0.5rem;
-        }
-        .chart-mode-control {
-            vertical-align: baseline;
-            line-height: 2;
-            dile-switch {
-                position: relative;
-                top: 0.33rem;
-            }
-        }
-
-    }
-
 </style>
 
 <script>
   import Alpine from 'alpinejs';
-  import { formatDegree, formatDisplayDate } from '../../lib/format';
+  import { formatDegree, formatDisplayDate, formatTime12Hour } from '../../lib/format';
   import { createCitySelect } from '../../lib/city-select';
   import { observationStore, subscribe as subscribeObservation } from '../../scripts/observation-state';
   import { instantToWall, wallToInstant } from '../../lib/observation-time';
   import { resolvePlace } from '../../lib/observation-place';
   import { notify } from '../../scripts/notifications';
-  import { formatTime12Hour } from '../../utils/date';
   import {
-    ASPECT_DEGREES,
+    ASPECT_ANGLE,
     SYMBOLS,
     ASTRO_SYMBOL_NAMES,
     DISPLAY_NAMES,
     signOf,
-  } from '../../utils/astrology';
+    aspectColor,
+  } from '../../lib/astrology';
   import { toTransitAspects, type TransitHit } from '../../scripts/astrochart-wheel';
   import { isSameBody } from '../../lib/transits';
   // Register dile-switch web component
@@ -267,9 +255,9 @@ const isLoadingPeople = Astro.props.isLoadingPeople ?? false;
       toPoint: { name: a.p2, position: chart.planets[a.p2].lon },
       aspect: {
         name: a.aspect,
-        degree: ASPECT_DEGREES[a.aspect] ?? 0,
+        degree: ASPECT_ANGLE[a.aspect] ?? 0,
         orbit: Math.abs(a.off),
-        color: `var(--color-aspect-${a.aspect}, #5b6470)`,
+        color: aspectColor(a.aspect),
       },
       precision: String(Math.abs(a.off)),
     }));
@@ -562,7 +550,12 @@ const isLoadingPeople = Astro.props.isLoadingPeople ?? false;
       return;
     }
     const { Chart } = astrochart;
-    const chart = new Chart('biwheel-figure', 600, 600, {
+    const chart = new Chart('biwheel-figure', 640, 640, {
+      // astrochart places the transit (outer) glyphs at radius + radius/8 + PADDING.
+      // With the default MARGIN of 50 the outer ring plus glyph extents overflows
+      // the paper, so the wheel is clipped by the SVG viewport. MARGIN 70 on a 640
+      // paper puts the outer glyphs ~6px inside the viewBox.
+      MARGIN: 70,
       SHOW_DIGNITIES_TEXT: true,
       COLOR_BACKGROUND: 'transparent',
       POINTS_COLOR: 'var(--color-accent)',
@@ -578,10 +571,6 @@ const isLoadingPeople = Astro.props.isLoadingPeople ?? false;
       CUSPS_STROKE: 1,
       CUSPS_FONT_COLOR: 'var(--color-accent)',
     });
-    const svgEl = chart.paper.root;
-    svgEl.setAttribute('viewBox', '0 0 600 600');
-    svgEl.setAttribute('preserveAspectRatio', 'xMidYMid meet');
-    svgEl.style.overflow = 'visible !important;'
 
     // Update time element with observation date/time - outer wheel always shows transits
     const timeEl = document.querySelector('.biwheel-time');

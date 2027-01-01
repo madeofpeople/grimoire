@@ -10,7 +10,7 @@ const auth = requireUser(Astro.request);
 if (!auth.ok) return auth.response;
 
 const people = await loadPeople(auth.pb, auth.user.id);
-const text = await peopleCsvText(people);
+const text = peopleCsvText(people);
 ---
 
 <PeopleCsvEditor text={text} />

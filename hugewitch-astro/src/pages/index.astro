@@ -5,7 +5,7 @@ import Notifications from '../components/notifications.astro';
 import BiwheelChart from '../components/biwheel-chart/biwheel-chart.astro';
 import PeopleBulkTab from '../components/PeopleBulkTab.astro';
 import CalendarView from '../components/CalendarView.astro';
-import TransitsView from '../components/TransitsView.astro';
+import TransitsTab from '../components/TransitsTab.astro';
 import Footer from '../components/Footer.astro';
 import { TAB_DOM_IDS, CANONICAL_TABS, isCanonicalTab } from '../types/app-state';
 import '../styles/index.scss';
@@ -53,7 +53,7 @@ const tabs = CANONICAL_TABS.map((canonicalId) => ({
           tabs={tabs}
           activeTab={activeTab}
         />
-        <section id="chart" class="chart" role="tabpanel" aria-labelledby={TAB_DOM_IDS.chart} tabindex="0" aria-live="polite">
+        <section id="chart" class="chart" role="tabpanel" aria-labelledby={TAB_DOM_IDS.chart} tabindex="0">
           <form
             id="chart-day"
             hidden
@@ -65,7 +65,7 @@ const tabs = CANONICAL_TABS.map((canonicalId) => ({
           <BiwheelChart />
         </section>
         <CalendarView />
-        <TransitsView />
+        <TransitsTab />
         <PeopleBulkTab />
       </section>
       <AddPersonDialog />
@@ -94,6 +94,7 @@ const tabs = CANONICAL_TABS.map((canonicalId) => ({
   import { registerNotifications } from '../scripts/notifications';
   import { registerChartPerson } from '../scripts/chart-person';
   import { registerObservationStore } from '../scripts/observation-state';
+  import { initTabBar } from '../scripts/tabs';
   import '../scripts/bulkRow';
   import '../styles/index.scss';
 
@@ -140,4 +141,26 @@ const message = document.querySelector<HTMLElement>('#form-message')!;
   document.addEventListener('tab-changing', () => {
     // Outgoing tabs abort in-flight requests here
   });
+
+  // Chart type sub-tabs (Natal / Transit / Biwheel)
+  const chartTypeTablist = document.querySelector<HTMLElement>('.chart-type-tabs');
+  const chartTypeTabs = () => Array.from(document.querySelectorAll<HTMLButtonElement>('.chart-type-tab'));
+  const chartTypePanels = document.querySelectorAll<HTMLElement>('.chart-type-panel');
+
+  function activateChartType(tab: HTMLButtonElement): void {
+    const type = tab.dataset.chartType;
+    if (!type) return;
+    chartTypeTabs().forEach((t) => {
+      const isActive = t === tab;
+      t.setAttribute('aria-selected', isActive ? 'true' : 'false');
+      t.setAttribute('tabindex', isActive ? '0' : '-1');
+    });
+    chartTypePanels.forEach((panel) => {
+      panel.hidden = panel.id !== `chart-panel-${type}`;
+    });
+  }
+
+  if (chartTypeTablist) {
+    initTabBar(chartTypeTablist, { tabs: chartTypeTabs, activate: activateChartType });
+  }
 </script>

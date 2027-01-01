@@ -6,8 +6,8 @@ interface Props {
 const { tabs, activeTab } = Astro.props;
 ---
 
-<div class="result-tabs" role="tablist" aria-label="Results">
-  <div class="result-tabs__tabs">
+<div class="result-tabs">
+  <div class="result-tabs__tabs" role="tablist" aria-label="Results">
     {tabs.map(tab => (
       <button
         type="button"
@@ -31,48 +31,18 @@ const { tabs, activeTab } = Astro.props;
 
 <script>
   import { pb, logout } from '../../lib/pb';
-  (function() {
-    const tabsElement = document.querySelector('.result-tabs');
-    const buttons = document.querySelectorAll('.result-tabs .result-tab');
+  import { initTabBar, setActiveTab, tabKeyOf } from '../../scripts/tabs';
 
-    // The panels are exactly the tabs, so the list is derived from the tab bar
-    // instead of being hardcoded. A new tab needs no change here.
-    const panelIds = Array.from(buttons).map(b => b.getAttribute('data-tab')).filter((id): id is string => Boolean(id));
-
-    let currentTab = document.querySelector('.result-tabs .result-tab[aria-selected="true"]')?.getAttribute('data-tab');
-
-    tabsElement?.addEventListener('click', (event) => {
-      const target = (event.target as HTMLElement)?.closest('.result-tab');
-      if (!target) return;
-
-      const tabId = target.getAttribute('data-tab') as string;
-
-      // Notify outgoing tab to abort in-flight requests
-      document.dispatchEvent(new CustomEvent('tab-changing', { detail: { fromTab: currentTab, toTab: tabId } }));
-
-      // Hide all panels
-      panelIds.forEach(id => {
-        const el = document.getElementById(id);
-        if (el) el.hidden = true;
-      });
-
-      // Show selected panel
-      const panel = document.getElementById(tabId);
-      if (panel) panel.hidden = false;
-
-      // Update ARIA states
-      buttons.forEach(b => {
-        const isActive = b.getAttribute('data-tab') === tabId;
-        b.setAttribute('aria-selected', isActive ? 'true' : 'false');
-        b.setAttribute('tabindex', isActive ? '0' : '-1');
-      });
-
-      currentTab = tabId;
-
-      // Notify listeners (e.g. tab-scoped state init)
-      document.dispatchEvent(new CustomEvent('tab-changed', { detail: { tabId } }));
+  const tablist = document.querySelector<HTMLElement>('.result-tabs__tabs');
+  if (tablist) {
+    initTabBar(tablist, {
+      tabs: () => Array.from(document.querySelectorAll<HTMLButtonElement>('.result-tabs .result-tab')),
+      activate: (tab) => {
+        const key = tabKeyOf(tab);
+        if (key) setActiveTab(key);
+      },
     });
-  })();
+  }
 
   // User email and logout
   if (!pb.authStore.isValid) window.location.replace('/login');

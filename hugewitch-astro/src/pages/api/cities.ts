@@ -1,5 +1,6 @@
 import type { APIRoute } from 'astro';
 import { getCities, searchCities } from '../../lib/cities';
+import { jsonError } from '../../lib/http';
 
 export const GET: APIRoute = async ({ url }) => {
   try {
@@ -11,6 +12,6 @@ export const GET: APIRoute = async ({ url }) => {
     return Response.json(await searchCities(url.searchParams.get('q') ?? ''));
   } catch (error) {
     console.error('Unable to search the GeoNames dataset:', error);
-    return Response.json({ error: 'City data is unavailable. Check the server setup.' }, { status: 500 });
+    return jsonError('City data is unavailable. Check the server setup.', 500);
   }
 };

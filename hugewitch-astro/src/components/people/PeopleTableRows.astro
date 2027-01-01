@@ -36,7 +36,7 @@ const { people } = Astro.props;
         <select x-ref="city" aria-label={`Location for ${person.name}`}></select>
       </td>
       <td>
-        <dile-color-picker class="people-color-picker" value={color} @overlay-closed="setColor($event.target.value)"></dile-color-picker>
+        <input type="color" class="people-color-picker" value={color} aria-label={`Color for ${person.name}`} @change="setColor($event.target.value)" />
       </td>
       <td>
         <button type="button" class="icon-button people-remove" aria-label={`Remove ${person.name}`} hx-delete={`/api/people/${person.id}`} hx-confirm={`Remove ${person.name}?`}>

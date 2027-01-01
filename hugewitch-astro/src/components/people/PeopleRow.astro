@@ -26,13 +26,15 @@ const birthCityId = person.birth_city_id ?? '';
     <input type={inputType} name={inputName} value={person.id} checked={checked} />
     <span>{person.name}</span>
   </label>
-  <dile-color-picker
+  <input
+    type="color"
     class="people-color-picker"
     value={color}
+    aria-label={`Color for ${person.name}`}
     hx-patch={`/api/people/${person.id}`}
-    hx-trigger="overlay-closed"
+    hx-trigger="change"
     hx-vals="js:{color: this.value}"
-  ></dile-color-picker>
+  />
   <button
     type="button"
     class="icon-button people-edit-row"

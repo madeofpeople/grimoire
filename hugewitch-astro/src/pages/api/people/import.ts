@@ -1,7 +1,8 @@
 import type { APIRoute } from 'astro';
-import { requireUser } from '../../../lib/pb-server';
 import { cityLabel, resolveCity, type CityMatch } from '../../../lib/cities';
 import { parsePeopleCsv } from '../../../lib/people-csv';
+import { DEFAULT_PERSON_COLOR } from '../../../lib/people';
+import { jsonError, readBody, withUser } from '../../../lib/http';
 
 // POST /api/people/import - apply the settings CSV text field.
 //
@@ -13,7 +14,6 @@ import { parsePeopleCsv } from '../../../lib/people-csv';
 // The response is 204 and fires `people:refresh` (the bulk table and calendars
 // reload) plus a `notify` toast with the summary.
 
-const DEFAULT_COLOR = '#ff14af';
 const MAX_REPORTED_ISSUES = 4;
 
 function summarize(created: number, updated: number, issues: string[]): string {
@@ -45,24 +45,12 @@ function asciiJson(value: unknown): string {
   );
 }
 
-export const POST: APIRoute = async ({ request }) => {
-  const auth = requireUser(request);
-  if (!auth.ok) return auth.response;
-  const { pb, user } = auth;
+export const POST: APIRoute = withUser(async ({ request, pb, user }) => {
+  const body = await readBody(request);
+  if (!body) return jsonError('Invalid request.', 400);
 
-  let text = '';
-  try {
-    const contentType = request.headers.get('content-type') ?? '';
-    if (contentType.includes('application/json')) {
-      const body = (await request.json()) as { text?: unknown };
-      text = typeof body.text === 'string' ? body.text : '';
-    } else {
-      const form = await request.formData();
-      text = String(form.get('people_csv') ?? '');
-    }
-  } catch {
-    return Response.json({ error: 'Invalid request.' }, { status: 400 });
-  }
+  // JSON (add-person dialog's import) or a form post (the settings textarea).
+  const text = typeof body.text === 'string' ? body.text : String(body.people_csv ?? '');
 
   const parsed = parsePeopleCsv(text);
   const issues = parsed.errors.map((error) => `Line ${error.line}: ${error.error}`);
@@ -109,7 +97,7 @@ export const POST: APIRoute = async ({ request }) => {
         const record = await pb.collection('people').create({
           Name: row.name,
           ...payload,
-          color: DEFAULT_COLOR,
+          color: DEFAULT_PERSON_COLOR,
           user: user.id,
         });
         byName.set(row.name, record);
@@ -138,6 +126,6 @@ export const POST: APIRoute = async ({ request }) => {
   } catch (error) {
     console.error('Unable to import people:', error);
     const detail = error instanceof Error ? error.message : String(error);
-    return Response.json({ error: `Unable to import people: ${detail}` }, { status: 500 });
+    return jsonError(`Unable to import people: ${detail}`, 500);
   }
-};
+});

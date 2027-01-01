@@ -7,6 +7,7 @@
 import type PocketBase from 'pocketbase';
 import { postStarluck } from './starluck';
 import { buildCacheKey, hashChart } from './forecast-key';
+import { cacheGet, cachePut } from './pb-cache';
 
 const CACHE_COLLECTION = 'transit_cache';
 
@@ -35,48 +36,6 @@ function serializeForecast<T>(task: () => Promise<T>): Promise<T> {
     () => undefined,
   );
   return run;
-}
-
-// A cache read must never fail the request: no row and an unavailable
-// PocketBase both mean "compute it".
-async function readCache(pb: PocketBase, userId: string, key: string): Promise<unknown[] | null> {
-  try {
-    const row = await pb
-      .collection(CACHE_COLLECTION)
-      .getFirstListItem(pb.filter('user = {:user} && key = {:key}', { user: userId, key }));
-    return Array.isArray(row.hits) ? row.hits : null;
-  } catch {
-    return null;
-  }
-}
-
-// Best-effort write. A unique-index violation on a concurrent miss is
-// expected, and the response has already been computed.
-async function writeCache(
-  pb: PocketBase,
-  userId: string,
-  key: string,
-  chart: Record<string, unknown>,
-  start: string,
-  days: number,
-  stepHours: number,
-  timezone: string,
-  transits: unknown[],
-): Promise<void> {
-  try {
-    await pb.collection(CACHE_COLLECTION).create({
-      user: userId,
-      key,
-      natal_hash: hashChart(chart),
-      window_start: start,
-      timezone,
-      days,
-      step_hours: stepHours,
-      hits: transits,
-    });
-  } catch {
-    // Ignored: the caller already has the forecast.
-  }
 }
 
 // Ensure all planets in the natal chart have a house field.
@@ -124,7 +83,7 @@ export async function getForecast(
   // the inputs Starluck is given rather than on derived house numbers.
   const key = buildCacheKey(chart, start, days, stepHours, timezone);
 
-  const cached = await readCache(pb, userId, key);
+  const cached = await cacheGet<unknown[]>(pb, CACHE_COLLECTION, userId, key, 'hits');
   if (cached) {
     return { transits: cached, cache: 'HIT', key };
   }
@@ -147,7 +106,16 @@ export async function getForecast(
   const data = await response.json();
   const transits = Array.isArray(data?.transits) ? data.transits : [];
 
-  await writeCache(pb, userId, key, chart, start, days, stepHours, timezone, transits);
+  await cachePut(pb, CACHE_COLLECTION, {
+    user: userId,
+    key,
+    natal_hash: hashChart(chart),
+    window_start: start,
+    timezone,
+    days,
+    step_hours: stepHours,
+    hits: transits,
+  });
 
   return { transits, cache: 'MISS', key };
 }

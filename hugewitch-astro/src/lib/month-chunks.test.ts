@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { daysInMonth, monthChunks } from './month-chunks';
+import { monthChunks } from './month-chunks';
 
 describe('monthChunks', () => {
   it('splits a window into calendar months from the start day', () => {
@@ -33,14 +33,5 @@ describe('monthChunks', () => {
 
   it('returns nothing for a zero-month window', () => {
     expect(monthChunks({ year: 2026, month: 1, day: 1 }, 0)).toEqual([]);
-  });
-});
-
-describe('daysInMonth', () => {
-  it('returns the month length', () => {
-    expect(daysInMonth(2026, 1)).toBe(31);
-    expect(daysInMonth(2026, 2)).toBe(28);
-    expect(daysInMonth(2028, 2)).toBe(29);
-    expect(daysInMonth(2026, 4)).toBe(30);
   });
 });

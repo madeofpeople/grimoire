@@ -1,6 +1,7 @@
 import type { APIRoute } from 'astro';
-import { requireUser } from '../../../lib/pb-server';
 import { loadPeople } from '../../../lib/people-api';
+import { DEFAULT_PERSON_COLOR, pickPersonFields } from '../../../lib/people';
+import { jsonError, readJsonObject, withUser } from '../../../lib/http';
 
 // GET /api/people
 //
@@ -10,11 +11,7 @@ import { loadPeople } from '../../../lib/people-api';
 // The HTML fragments live in /fragments/people-list, /fragments/people-table
 // and /fragments/people-csv.
 
-export const GET: APIRoute = async ({ request, url }) => {
-  const auth = requireUser(request);
-  if (!auth.ok) return auth.response;
-  const { pb, user } = auth;
-
+export const GET: APIRoute = withUser(async ({ url, pb, user }) => {
   try {
     const people = await loadPeople(pb, user.id);
 
@@ -22,32 +19,22 @@ export const GET: APIRoute = async ({ request, url }) => {
       return Response.json({ people });
     }
 
-    return Response.json({ error: 'Unsupported request.' }, { status: 400 });
+    return jsonError('Unsupported request.', 400);
   } catch (error) {
     console.error('Unable to load people:', error);
-    return Response.json({ error: 'Unable to load people.' }, { status: 500 });
+    return jsonError('Unable to load people.', 500);
   }
-};
+});
 
 // POST /api/people - create a person from the add-person dialog.
-export const POST: APIRoute = async ({ request }) => {
-  const auth = requireUser(request);
-  if (!auth.ok) return auth.response;
-  const { pb, user } = auth;
+export const POST: APIRoute = withUser(async ({ request, pb, user }) => {
+  const input = await readJsonObject(request);
+  if (!input) return jsonError('Invalid request.', 400);
 
-  let input: Record<string, unknown>;
-  try {
-    input = await request.json();
-  } catch {
-    return Response.json({ error: 'Invalid request.' }, { status: 400 });
-  }
-
-  const name = typeof input.name === 'string' ? input.name.trim() : '';
-  const birthDate = typeof input.birth_date === 'string' ? input.birth_date : '';
-  const birthTime = typeof input.birth_time === 'string' ? input.birth_time : '';
-  const birthCityId = typeof input.birth_city_id === 'string' ? input.birth_city_id : '';
+  const fields = pickPersonFields(input);
+  const { Name: name, birth_date: birthDate, birth_time: birthTime, birth_city_id: birthCityId } = fields;
   if (!name || !birthDate || !birthTime || !birthCityId) {
-    return Response.json({ error: 'Please fill in a name, birth date and time, and city.' }, { status: 400 });
+    return jsonError('Please fill in a name, birth date and time, and city.', 400);
   }
 
   try {
@@ -56,19 +43,16 @@ export const POST: APIRoute = async ({ request }) => {
       sort: 'created',
     });
     if (existing.some((record) => record.Name === name)) {
-      return Response.json({ error: 'A person with that name already exists.' }, { status: 409 });
+      return jsonError('A person with that name already exists.', 409);
     }
 
     const record = await pb.collection('people').create({
-      Name: name,
-      birth_date: birthDate,
-      birth_time: birthTime,
-      birth_city: typeof input.birth_city === 'string' ? input.birth_city : '',
-      birth_city_id: birthCityId,
-      birth_city_tz: typeof input.birth_city_tz === 'string' ? input.birth_city_tz : null,
-      birth_lat: typeof input.birth_lat === 'number' ? input.birth_lat : null,
-      birth_lon: typeof input.birth_lon === 'number' ? input.birth_lon : null,
-      color: typeof input.color === 'string' ? input.color : '#ff14af',
+      ...fields,
+      birth_city: fields.birth_city ?? '',
+      birth_city_tz: fields.birth_city_tz ?? null,
+      birth_lat: fields.birth_lat ?? null,
+      birth_lon: fields.birth_lon ?? null,
+      color: fields.color ?? DEFAULT_PERSON_COLOR,
       user: user.id,
     });
 
@@ -76,6 +60,6 @@ export const POST: APIRoute = async ({ request }) => {
   } catch (error) {
     console.error('Unable to save person to PocketBase:', error);
     const detail = error instanceof Error ? error.message : String(error);
-    return Response.json({ error: `Unable to save person to PocketBase: ${detail}` }, { status: 500 });
+    return jsonError(`Unable to save person to PocketBase: ${detail}`, 500);
   }
-};
+});

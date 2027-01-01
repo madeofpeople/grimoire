@@ -1,6 +1,7 @@
 import type { APIRoute } from 'astro';
-import { requireUser } from '../../../lib/pb-server';
 import { refreshResponse } from '../../../lib/people-api';
+import { pickPersonFields } from '../../../lib/people';
+import { jsonError, readBody, withUser } from '../../../lib/http';
 
 // PATCH /api/people/:id - update a person (color picker, edit dialog).
 // DELETE /api/people/:id - remove a person.
@@ -8,55 +9,31 @@ import { refreshResponse } from '../../../lib/people-api';
 // Both return 204 and fire `people:refresh`; the lists re-fetch their
 // fragments from /fragments/people-list and /fragments/people-table.
 
-export const PATCH: APIRoute = async ({ request, params }) => {
-  const auth = requireUser(request);
-  if (!auth.ok) return auth.response;
-  const { pb } = auth;
-
+export const PATCH: APIRoute = withUser(async ({ request, params, pb }) => {
   const id = params.id;
-  if (!id) return Response.json({ error: 'A person id is required.' }, { status: 400 });
+  if (!id) return jsonError('A person id is required.', 400);
+
+  const input = await readBody(request);
+  if (!input) return jsonError('Invalid request.', 400);
+
+  const update = pickPersonFields(input);
+  if (Object.keys(update).length === 0) {
+    return jsonError('No fields to update.', 400);
+  }
 
   try {
-    let input: Record<string, unknown>;
-    const contentType = request.headers.get('content-type') ?? '';
-    if (contentType.includes('application/json')) {
-      input = await request.json();
-    } else {
-      const form = await request.formData();
-      input = Object.fromEntries(form.entries());
-    }
-
-    const update: Record<string, unknown> = {};
-    if (typeof input.name === 'string') update.Name = input.name.trim();
-    if (typeof input.birth_date === 'string') update.birth_date = input.birth_date;
-    if (typeof input.birth_time === 'string') update.birth_time = input.birth_time;
-    if (typeof input.birth_city === 'string') update.birth_city = input.birth_city;
-    if (typeof input.birth_city_id === 'string') update.birth_city_id = input.birth_city_id;
-    if (typeof input.birth_city_tz === 'string') update.birth_city_tz = input.birth_city_tz;
-    if (typeof input.birth_lat === 'number') update.birth_lat = input.birth_lat;
-    if (typeof input.birth_lon === 'number') update.birth_lon = input.birth_lon;
-    if (typeof input.color === 'string') update.color = input.color;
-
-    if (Object.keys(update).length === 0) {
-      return Response.json({ error: 'No fields to update.' }, { status: 400 });
-    }
-
     await pb.collection('people').update(id, update);
     return refreshResponse();
   } catch (error) {
     console.error('Unable to update person in PocketBase:', error);
     const detail = error instanceof Error ? error.message : String(error);
-    return Response.json({ error: `Unable to update person: ${detail}` }, { status: 500 });
+    return jsonError(`Unable to update person: ${detail}`, 500);
   }
-};
+});
 
-export const DELETE: APIRoute = async ({ request, params }) => {
-  const auth = requireUser(request);
-  if (!auth.ok) return auth.response;
-  const { pb } = auth;
-
+export const DELETE: APIRoute = withUser(async ({ params, pb }) => {
   const id = params.id;
-  if (!id) return Response.json({ error: 'A person id is required.' }, { status: 400 });
+  if (!id) return jsonError('A person id is required.', 400);
 
   try {
     await pb.collection('people').delete(id);
@@ -64,6 +41,6 @@ export const DELETE: APIRoute = async ({ request, params }) => {
   } catch (error) {
     console.error('Unable to delete person from PocketBase:', error);
     const detail = error instanceof Error ? error.message : String(error);
-    return Response.json({ error: `Unable to delete person: ${detail}` }, { status: 500 });
+    return jsonError(`Unable to delete person: ${detail}`, 500);
   }
-};
+});

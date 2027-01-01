@@ -1,6 +1,6 @@
 import type TomSelect from 'tom-select';
 import { createCitySelect } from '../lib/city-select';
-import type { PersonRecord } from './people-data';
+import type { PersonRecord } from '../lib/people';
 
 interface BulkRowRefs {
     datetime?: HTMLInputElement;
@@ -87,8 +87,8 @@ export function bulkRow(person: PersonRecord) {
             this.commit();
         },
         setColor(value: string) {
-            // The picker fires `element-changed` on its first render too; only
-            // commit when the color actually changed.
+            // Only commit when the colour actually changed: the event fires with
+            // the current value too.
             if (!value || value === this.draft.color) return;
             this.draft.color = value;
             this.commit();

@@ -113,6 +113,14 @@
     margin: 4px 0 0;
   }
 
+  .people-color-picker {
+    // 24px so the swatch is a usable target in the row; the 44px inputs put it
+    // 10px in from the top to sit on their line.
+    width: 24px;
+    height: 24px;
+    margin-top: 10px;
+  }
+
   .people-remove {
     margin-top: 14px;
     color: var(--color-error);

@@ -5,25 +5,17 @@
 // Nothing scrapes the DOM to find out which tab is active.
 
 import { isCanonicalTab, type CanonicalTab } from '../types/app-state';
+import { createStore } from '../lib/store';
 
 const TAB_CHANGED_EVENT = 'tab-changed';
 
-let current: CanonicalTab = 'chart';
-const subscribers = new Set<(tab: CanonicalTab) => void>();
-
-function setTab(tab: CanonicalTab): void {
-  if (tab === current) return;
-  current = tab;
-  for (const listener of subscribers) {
-    listener(tab);
-  }
-}
+const store = createStore<CanonicalTab>('chart');
 
 /**
  * The canonical active tab.
  */
 export function activeTab(): CanonicalTab {
-  return current;
+  return store.get();
 }
 
 /**
@@ -31,11 +23,7 @@ export function activeTab(): CanonicalTab {
  * current tab, then on every change.
  */
 export function subscribeToTab(listener: (tab: CanonicalTab) => void): () => void {
-  subscribers.add(listener);
-  listener(current);
-  return () => {
-    subscribers.delete(listener);
-  };
+  return store.subscribe(listener);
 }
 
 /**
@@ -46,6 +34,6 @@ export function registerTabState(): void {
   document.addEventListener(TAB_CHANGED_EVENT, (event) => {
     const detail = (event as CustomEvent<{ tabId?: string }>).detail;
     const tabId = detail?.tabId;
-    if (isCanonicalTab(tabId)) setTab(tabId);
+    if (isCanonicalTab(tabId)) store.set(tabId);
   });
 }

@@ -1,12 +1,11 @@
 import type { APIRoute } from 'astro';
-import { z } from 'zod';
 import { getCities } from '../../lib/cities';
-import { requireUser } from '../../lib/pb-server';
 import { instantToWall } from '../../lib/observation-time';
 import { isValidTimezone } from '../../lib/timezone';
 import { getObservationChart } from '../../lib/observation-chart-service';
 import { NatalChartError } from '../../lib/natal-chart-service';
 import { ObservationChartSchema } from '../../lib/api-schemas';
+import { jsonError, readJson, withCacheHeaders, withUser } from '../../lib/http';
 
 // The natal chart for the observation place and instant.
 //
@@ -16,38 +15,17 @@ import { ObservationChartSchema } from '../../lib/api-schemas';
 // converts the UTC instant to the city's wall time, and asks Starluck for
 // the chart.
 
-function withCacheHeaders(res: Response, status: 'HIT' | 'MISS', key: string): Response {
-  res.headers.set('X-Cache', status);
-  res.headers.set('X-Cache-Key', key);
-  return res;
-}
+export const POST: APIRoute = withUser(async ({ request, pb, user }) => {
+  const body = await readJson(request, ObservationChartSchema, 'Invalid request parameters.');
+  if (!body.ok) return body.response;
 
-export const POST: APIRoute = async ({ request }) => {
-  const auth = requireUser(request);
-  if (!auth.ok) return auth.response;
-
-  let input: unknown;
-  try {
-    input = await request.json();
-  } catch {
-    return Response.json({ error: 'Invalid request.' }, { status: 400 });
-  }
-
-  const result = ObservationChartSchema.safeParse(input);
-  if (!result.success) {
-    return Response.json({ 
-      error: 'Invalid request parameters.',
-      details: z.treeifyError(result.error)
-    }, { status: 400 });
-  }
-
-  const { instantUtc, placeId } = result.data;
+  const { instantUtc, placeId } = body.data;
 
   try {
     const city = (await getCities()).find((item) => item.id === placeId);
-    if (!city) return Response.json({ error: 'Unknown observation place.' }, { status: 400 });
+    if (!city) return jsonError('Unknown observation place.', 400);
     if (!isValidTimezone(city.timezone)) {
-      return Response.json({ error: 'Unknown observation place timezone.' }, { status: 400 });
+      return jsonError('Unknown observation place timezone.', 400);
     }
 
     // The chart is cast for the wall time at the observation place, so the
@@ -57,7 +35,8 @@ export const POST: APIRoute = async ({ request }) => {
     const wallTime = `${String(wall.hour).padStart(2, '0')}:${String(wall.minute).padStart(2, '0')}`;
 
     const { chart, cache, key } = await getObservationChart(
-      auth.pb,
+      pb,
+      user.id,
       wallDate,
       wallTime,
       city.timezone,
@@ -68,9 +47,9 @@ export const POST: APIRoute = async ({ request }) => {
     return withCacheHeaders(Response.json({ chart }), cache, key);
   } catch (error) {
     if (error instanceof NatalChartError) {
-      return Response.json({ error: error.message }, { status: 502 });
+      return jsonError(error.message, 502);
     }
     console.error('Unable to generate the observation chart:', error);
-    return Response.json({ error: 'Unable to generate the observation chart. Check the API and server logs.' }, { status: 500 });
+    return jsonError('Unable to generate the observation chart. Check the API and server logs.', 500);
   }
-};
+});

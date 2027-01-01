@@ -12,40 +12,54 @@ import { TAB_DOM_IDS } from '../types/app-state';
 interface TabButton {
   id: string;
   dataset: { tab: string };
-  ariaSelected: string;
   listeners: Map<string, Array<() => void>>;
+  setAttribute(name: string, value: string): void;
+  getAttribute(name: string): string | null;
   addEventListener(type: string, handler: () => void): void;
   click(): void;
+}
+
+interface Panel {
+  id: string;
+  hidden: boolean;
 }
 
 let currentHref = 'http://localhost:4321/';
 let replaceStateCalls: Array<{ state: unknown; url: string }> = [];
 let sessionStore = new Map<string, string>();
-let activeTabId = TAB_DOM_IDS.chart;
 let documentListeners = new Map<string, Array<(event: unknown) => void>>();
 
 function installDom(url: string): void {
   currentHref = url;
   replaceStateCalls = [];
   sessionStore = new Map<string, string>();
-  activeTabId = TAB_DOM_IDS.chart;
   documentListeners = new Map();
 
   const buttons = new Map<string, TabButton>();
   for (const [canonical, domId] of Object.entries(TAB_DOM_IDS)) {
+    const attributes = new Map<string, string>([
+      ['aria-selected', canonical === 'chart' ? 'true' : 'false'],
+      ['tabindex', canonical === 'chart' ? '0' : '-1'],
+    ]);
     const button: TabButton = {
       id: domId,
       dataset: { tab: canonical },
-      ariaSelected: canonical === 'chart' ? 'true' : 'false',
       listeners: new Map(),
+      setAttribute(name: string, value: string) {
+        attributes.set(name, value);
+      },
+      getAttribute(name: string) {
+        return attributes.get(name) ?? null;
+      },
       addEventListener(type: string, handler: () => void) {
         const handlers = button.listeners.get(type) ?? [];
         handlers.push(handler);
         button.listeners.set(type, handlers);
       },
       click() {
-        activeTabId = domId;
-        button.ariaSelected = 'true';
+        for (const other of buttons.values()) {
+          other.setAttribute('aria-selected', other === button ? 'true' : 'false');
+        }
         for (const handler of button.listeners.get('click') ?? []) handler();
         // The real tab bar dispatches "tab-changed" after switching panels.
         // tab-state.ts is the only reader of that event.
@@ -57,6 +71,12 @@ function installDom(url: string): void {
     };
     buttons.set(domId, button);
   }
+
+  // The tab panels: one section per canonical tab, keyed by the tab key.
+  const panels: Panel[] = Object.keys(TAB_DOM_IDS).map((canonical) => ({
+    id: canonical,
+    hidden: canonical !== 'chart',
+  }));
 
   const location = new URL(currentHref);
 
@@ -94,9 +114,14 @@ function installDom(url: string): void {
   g.document = {
     querySelector(selector: string) {
       if (selector.includes('aria-selected="true"')) {
-        return buttons.get(activeTabId) ?? null;
+        return [...buttons.values()].find((b) => b.getAttribute('aria-selected') === 'true') ?? null;
       }
       return null;
+    },
+    querySelectorAll(selector: string) {
+      if (selector === '.result-tabs .result-tab') return [...buttons.values()];
+      if (selector === '#results > [role="tabpanel"]') return panels;
+      return [];
     },
     getElementById(id: string) {
       return buttons.get(id) ?? null;

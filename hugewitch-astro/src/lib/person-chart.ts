@@ -7,22 +7,10 @@
 import type PocketBase from 'pocketbase';
 import { getCities } from './cities';
 import { computeNatalChart, NatalChartError } from './natal-chart-service';
-
-export interface ChartPerson {
-  id: string;
-  name: string;
-  birth_date: string;
-  birth_time: string;
-  birth_city: string;
-  birth_city_id: string;
-  birth_city_tz?: string;
-  birth_lat?: number;
-  birth_lon?: number;
-  color?: string;
-}
+import { personFromRecord, type PersonRecord } from './people';
 
 export interface PersonChart {
-  person: ChartPerson;
+  person: PersonRecord;
   chart: Record<string, unknown>;
 }
 
@@ -33,24 +21,9 @@ export class ChartError extends Error {
   }
 }
 
-function toPerson(record: Record<string, unknown>): ChartPerson {
-  return {
-    id: record.id as string,
-    name: record.Name as string,
-    birth_date: record.birth_date as string,
-    birth_time: record.birth_time as string,
-    birth_city: record.birth_city as string,
-    birth_city_id: record.birth_city_id as string,
-    birth_city_tz: (record.birth_city_tz as string) ?? undefined,
-    birth_lat: (record.birth_lat as number) ?? undefined,
-    birth_lon: (record.birth_lon as number) ?? undefined,
-    color: (record.color as string) || undefined,
-  };
-}
-
 export async function loadPersonChart(pb: PocketBase, personId: string): Promise<PersonChart> {
   const record = await pb.collection('people').getOne(personId);
-  const person = toPerson(record);
+  const person = personFromRecord(record);
   const birthHash = `${person.birth_date}|${person.birth_time}|${person.birth_city_id}`;
 
   if (record.chart && record.chart_birth_hash === birthHash) {

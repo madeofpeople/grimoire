@@ -1,5 +1,10 @@
 import { Temporal } from 'temporal-polyfill';
 
+/** Days in a month for the given year (1-indexed month). */
+export function daysInMonth(year: number, month: number): number {
+  return new Date(year, month, 0).getDate();
+}
+
 /**
  * Format a Date as YYYY-MM-DD in the system local timezone.
  */

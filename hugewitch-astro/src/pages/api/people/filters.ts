@@ -1,6 +1,6 @@
 import type { APIRoute } from 'astro';
-import { requireUser } from '../../../lib/pb-server';
 import { currentPageUrl } from '../../../lib/htmx';
+import { jsonError, readBody, withUser } from '../../../lib/http';
 import {
   serializePeopleFilters,
   togglePeopleFilter,
@@ -19,15 +19,14 @@ import {
 //             "motion:Direct", or "mundaneTransits"
 //   checked - present ("true") when the checkbox is now checked
 
-export const POST: APIRoute = async ({ request }) => {
-  const auth = requireUser(request);
-  if (!auth.ok) return auth.response;
+export const POST: APIRoute = withUser(async ({ request }) => {
+  const body = await readBody(request);
+  if (!body) return jsonError('Invalid request.', 400);
+
+  const filter = String(body.filter ?? '');
+  const checked = body.checked === 'true';
 
   try {
-    const form = await request.formData();
-    const filter = String(form.get('filter') ?? '');
-    const checked = form.get('checked') === 'true';
-
     const current = currentPageUrl(request);
 
     const rawFilters = current.searchParams.get('people_filters');
@@ -44,6 +43,6 @@ export const POST: APIRoute = async ({ request }) => {
     });
   } catch (error) {
     console.error('Unable to update people filters:', error);
-    return Response.json({ error: 'Unable to update people filters.' }, { status: 500 });
+    return jsonError('Unable to update people filters.', 500);
   }
-};
+});

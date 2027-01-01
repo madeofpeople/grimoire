@@ -16,7 +16,7 @@ import { formatLocalDate } from '../lib/observation-time';
 import { buildPaddedUtcRange } from '../lib/utc-range';
 import 'temporal-polyfill/global';
 
-export const personColorToken = (index: number) => `--color-person-${(index % 6) + 1}`;
+const personColorToken = (index: number) => `--color-person-${(index % 6) + 1}`;
 
 function eventColor(person: Person, index: number): string {
   return person.color || `var(${personColorToken(index)})`;
@@ -34,7 +34,7 @@ function personTextColor(bg: string): string {
   return luma > 128 ? '#222' : '#eee';
 }
 
-export async function postJson(url: string, body: unknown, signal: AbortSignal, failure: string) {
+async function postJson(url: string, body: unknown, signal: AbortSignal, failure: string) {
   const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal, credentials: 'include' });
   const result = await response.json();
   if (!response.ok) throw new Error(result.error || failure);
@@ -587,8 +587,4 @@ export function initPeopleCalendar(el: HTMLElement, errorsEl: HTMLElement) {
   // People records arrive from the server; refresh when they load or change.
   subscribePeople(refresh);
   void loadPeople();
-}
-
-export function getSyncFetches(): (() => void) | null {
-  return null; // No longer exposed globally; use observation store instead
 }

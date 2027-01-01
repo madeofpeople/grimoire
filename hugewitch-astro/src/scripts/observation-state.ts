@@ -1,9 +1,6 @@
 import type { Observation, ObservationPlace } from '../types/app-state';
 import { changePlaceKeepingWallTime, parseInstantToUtc } from '../lib/observation-time';
-
-let _instantUtc: string | null = null;
-let _place: ObservationPlace | null = null;
-const _subscribers = new Set<(observation: Observation) => void>();
+import { createStore } from '../lib/store';
 
 /**
  * The observation store interface.
@@ -17,31 +14,36 @@ export interface ObservationStore {
   subscribe(listener: (observation: Observation) => void): () => void;
 }
 
-function normalizeInstant(instantUtc: string): string | null {
-  const parsed = parseInstantToUtc(instantUtc);
-  if (!parsed) return null;
-  return parsed;
+/** Second precision: the canonical URL format is 'YYYY-MM-DDTHH:mm:ssZ'. */
+function nowInstantUtc(): string {
+  return new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
 }
 
-function notify(): void {
-  const observation: Observation = {
-    instantUtc: _instantUtc!,
-    place: _place,
-  };
-  for (const listener of _subscribers) {
-    listener(observation);
-  }
+// The instant starts as the current browser instant, created on the first read
+// so importing this module never freezes a timestamp.
+const store = createStore<Observation>(() => ({ instantUtc: nowInstantUtc(), place: null }));
+
+function normalizeInstant(instantUtc: string): string | null {
+  return parseInstantToUtc(instantUtc);
+}
+
+function samePlace(a: ObservationPlace | null, b: ObservationPlace | null): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    a.id === b.id &&
+    a.label === b.label &&
+    a.latitude === b.latitude &&
+    a.longitude === b.longitude &&
+    a.timezone === b.timezone
+  );
 }
 
 /**
  * Get the current observation.
  */
 export function getObservation(): Observation {
-  if (!_instantUtc) {
-    // Default to current browser instant in UTC
-    _instantUtc = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
-  }
-  return { instantUtc: _instantUtc, place: _place };
+  return store.get();
 }
 
 /**
@@ -50,10 +52,10 @@ export function getObservation(): Observation {
 export function observationStore(): ObservationStore {
   return {
     get instantUtc() {
-      return getObservation().instantUtc;
+      return store.get().instantUtc;
     },
     get place() {
-      return getObservation().place;
+      return store.get().place;
     },
     setInstant,
     setPlace,
@@ -67,10 +69,8 @@ export function observationStore(): ObservationStore {
  * Must be called before any consumer reads the observation.
  */
 export function registerObservationStore(): void {
-  // Initialize with default instant if not already set
-  if (!_instantUtc) {
-    _instantUtc = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
-  }
+  // Read eagerly so the default instant exists before the first consumer asks.
+  store.get();
 }
 
 /**
@@ -83,16 +83,18 @@ function setInstant(instantUtc: string): void {
     console.warn('[observation-store] Invalid instant rejected:', instantUtc);
     return;
   }
-  _instantUtc = normalized;
-  notify();
+  const current = store.get();
+  if (current.instantUtc === normalized) return;
+  store.set({ ...current, instantUtc: normalized });
 }
 
 /**
  * Set the observation place directly (used for initial load).
  */
 function setPlace(place: ObservationPlace): void {
-  _place = place;
-  notify();
+  const current = store.get();
+  if (samePlace(current.place, place)) return;
+  store.set({ ...current, place });
 }
 
 /**
@@ -100,10 +102,9 @@ function setPlace(place: ObservationPlace): void {
  * Implements the DST handling: rejects spring-forward gaps, uses later occurrence for ambiguity.
  */
 function changePlace(place: ObservationPlace): { ok: boolean; ambiguous: boolean } {
-  const current = getObservation();
+  const current = store.get();
   if (!current.place) {
-    _place = place;
-    notify();
+    store.set({ ...current, place });
     return { ok: true, ambiguous: false };
   }
 
@@ -114,9 +115,7 @@ function changePlace(place: ObservationPlace): { ok: boolean; ambiguous: boolean
     return { ok: false, ambiguous: false };
   }
 
-  _place = place;
-  _instantUtc = result.instantUtc;
-  notify();
+  store.set({ instantUtc: result.instantUtc, place });
   return { ok: true, ambiguous: result.ambiguous };
 }
 
@@ -125,12 +124,7 @@ function changePlace(place: ObservationPlace): { ok: boolean; ambiguous: boolean
  * Immediately delivers the current observation to the new subscriber.
  */
 export function subscribe(listener: (observation: Observation) => void): () => void {
-  _subscribers.add(listener);
-  // Immediately deliver current observation
-  listener(getObservation());
-  return () => {
-    _subscribers.delete(listener);
-  };
+  return store.subscribe(listener);
 }
 
 /**

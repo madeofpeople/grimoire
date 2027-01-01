@@ -86,7 +86,7 @@ export function groupByAspect(spans: TransitSpan[]): AspectSpans[] {
   });
 }
 
-export interface TransitsViewParams {
+export interface TransitsParams {
   personId: string | null;
   instantUtc: string | null;
   placeId: string | null;
@@ -109,7 +109,7 @@ function clamp(raw: string | null, fallback: number, min: number, max: number, r
  * sent. The controls write the URL and ask for a refresh, so the request
  * usually carries no parameters of its own.
  */
-export function parseTransitsParams(requestUrl: URL, pageUrl: URL): TransitsViewParams {
+export function parseTransitsParams(requestUrl: URL, pageUrl: URL): TransitsParams {
   const param = (name: string) => requestUrl.searchParams.get(name) ?? pageUrl.searchParams.get(name);
   const rawFilters = param('transit_filters');
 
@@ -129,7 +129,7 @@ export function parseTransitsParams(requestUrl: URL, pageUrl: URL): TransitsView
 export async function loadTransitsData(
   pb: PocketBase,
   userId: string,
-  params: TransitsViewParams,
+  params: TransitsParams,
 ): Promise<TransitsResult> {
   if (!params.personId) {
     return { ok: false, message: 'Choose a person to see their transits.' };

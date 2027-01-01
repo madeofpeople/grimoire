@@ -9,8 +9,6 @@ export const ObservationChartSchema = z.object({
   placeId: z.string().min(1),
 });
 
-export type ObservationChartRequest = z.infer<typeof ObservationChartSchema>;
-
 /**
  * Schema for the natal chart request (raw birth data).
  * Used by POST /api/chart
@@ -21,14 +19,12 @@ export const ChartRequestSchema = z.object({
   birth_city_id: z.string().min(1),
 });
 
-export type ChartRequest = z.infer<typeof ChartRequestSchema>;
-
 /**
  * Schema for the transit forecast request.
  * Used by POST /api/forecast
  */
 export const ForecastRequestSchema = z.object({
-  chart: z.object({
+  chart: z.looseObject({
     location: z.object({
       lat: z.number(),
       lon: z.number(),
@@ -39,5 +35,3 @@ export const ForecastRequestSchema = z.object({
   step_hours: z.number().int().positive().default(1),
   timezone: z.string().default('UTC'),
 });
-
-export type ForecastRequest = z.infer<typeof ForecastRequestSchema>;

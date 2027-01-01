@@ -1,7 +1,9 @@
-import { TAB_DOM_IDS, FALLBACK_PLACE_ID, AppLifecycle } from '../types/app-state';
+import { FALLBACK_PLACE_ID, AppLifecycle } from '../types/app-state';
 import { buildCanonicalUrl, resolveUrlState, defaultPeopleFilters, parsePeopleFilters, type CanonicalUrlInput, type PeopleFilterState, type ResolvedState } from '../lib/url-resolver';
+import { withParams } from '../lib/url-params';
 import { observationStore } from './observation-state';
 import { activeTab, registerTabState, subscribeToTab } from './tab-state';
+import { setActiveTab } from './tabs';
 import { notify } from './notifications';
 
 // Debounce flag for coalescing syncUrl calls
@@ -26,10 +28,7 @@ export function syncUrl(): void {
   queueMicrotask(() => {
     syncUrlScheduled = false;
     try {
-      const currentUrl = new URL(window.location.href);
-      const state = currentCanonicalState();
-      const canonicalUrl = buildCanonicalUrl(currentUrl, state);
-      window.history.replaceState(history.state, '', canonicalUrl.toString());
+      writeHistory(buildCanonicalUrl(new URL(window.location.href), currentCanonicalState()));
     } catch (error) {
       console.error('Unable to update URL:', error);
     }
@@ -45,12 +44,11 @@ export function syncUrl(): void {
 export function setViewParam(name: string, value: string | null): void {
   // window is not available on the server (SSR)
   if (typeof window === 'undefined') return;
-  const url = new URL(window.location.href);
-  if (value === null) {
-    url.searchParams.delete(name);
-  } else {
-    url.searchParams.set(name, value);
-  }
+  writeHistory(withParams(new URL(window.location.href), { [name]: value }));
+}
+
+/** The single history.replaceState call. The URL is the state, nothing else writes it. */
+function writeHistory(url: URL): void {
   window.history.replaceState(history.state, '', url.toString());
 }
 
@@ -182,34 +180,10 @@ function writeCanonicalUrl(state: CanonicalUrlInput): void {
   // window is not available on the server (SSR)
   if (typeof window === 'undefined') return;
   try {
-    const currentUrl = new URL(window.location.href);
-    const canonicalUrl = buildCanonicalUrl(currentUrl, state);
-    window.history.replaceState(history.state, '', canonicalUrl.toString());
+    writeHistory(buildCanonicalUrl(new URL(window.location.href), state));
   } catch (error) {
     console.error('Unable to update URL:', error);
   }
-}
-
-/**
- * Apply a tab by directly updating the DOM and dispatching tab-changed.
- * This doesn't rely on the ResultTabs click handler being attached yet.
- */
-export function applyTab(tabButtonId: string): void {
-  if (typeof document === 'undefined') return;
-  const tabKey = tabButtonId.replace(/-tab$/, '');
-
-  if (typeof document.querySelectorAll === 'function') {
-    document.querySelectorAll<HTMLElement>('[role="tabpanel"]').forEach((panel) => {
-      panel.hidden = panel.id !== tabKey;
-    });
-    document.querySelectorAll<HTMLElement>('.result-tabs .result-tab').forEach((button) => {
-      const isActive = button.getAttribute('data-tab') === tabKey;
-      button.setAttribute('aria-selected', isActive ? 'true' : 'false');
-      button.setAttribute('tabindex', isActive ? '0' : '-1');
-    });
-  }
-
-  document.dispatchEvent(new CustomEvent('tab-changed', { detail: { tabId: tabKey } }));
 }
 
 /**
@@ -217,7 +191,7 @@ export function applyTab(tabButtonId: string): void {
  */
 async function applyResolvedState(resolved: ResolvedState): Promise<void> {
   // Apply tab
-  applyTab(TAB_DOM_IDS[resolved.tab]);
+  setActiveTab(resolved.tab);
 
   // Apply observation
   const obsStore = observationStore();

@@ -58,9 +58,9 @@ describe('PeopleList', () => {
     const html = await container.renderToString(PeopleList, {
       props: { people, mode: 'checkbox', selectedIds: [] },
     });
-    expect(html).toContain('hx-trigger="overlay-closed"');
+    expect(html).toContain('hx-trigger="change"');
     expect(html).toContain('hx-vals="js:{color: this.value}"');
-    expect(html).not.toContain('hx-trigger="element-changed"');
+    expect(html).not.toContain('hx-trigger="input"');
   });
 
   it('uses a custom id prefix so several lists can coexist', async () => {
@@ -88,10 +88,10 @@ describe('PeopleTableRows', () => {
     expect(html).toContain('&quot;birth_city_label&quot;:&quot;Paris, Île-de-France, France&quot;');
   });
 
-  it('renders a color picker per row that commits the new color on close', async () => {
+  it('renders a color input per row that commits the new color on change', async () => {
     const html = await container.renderToString(PeopleTableRows, { props: { people } });
-    expect(html).toContain('<dile-color-picker');
+    expect(html).toContain('type="color"');
     expect(html).toContain('value="#ff0000"');
-    expect(html).toContain('@overlay-closed="setColor($event.target.value)"');
+    expect(html).toContain('@change="setColor($event.target.value)"');
   });
 });
