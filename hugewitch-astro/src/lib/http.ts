@@ -49,7 +49,9 @@ export type JsonBody<T> = { ok: true; data: T } | { ok: false; response: Respons
  */
 export async function readJson<T>(
   request: Request,
-  schema: z.ZodType<T>,
+  // Input is `unknown` so T is the schema's *output* type: a field with a
+  // `.default()` is required after parsing even though it is optional on input.
+  schema: z.ZodType<T, z.ZodTypeDef, unknown>,
   message: string,
 ): Promise<JsonBody<T>> {
   let input: unknown;
@@ -61,7 +63,8 @@ export async function readJson<T>(
 
   const result = schema.safeParse(input);
   if (!result.success) {
-    return { ok: false, response: jsonError(message, 400, z.treeifyError(result.error)) };
+    // zod v3: `treeifyError` is a v4 API and is undefined here.
+    return { ok: false, response: jsonError(message, 400, result.error.flatten()) };
   }
 
   return { ok: true, data: result.data };

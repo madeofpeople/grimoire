@@ -1,6 +1,6 @@
 import type { APIRoute } from 'astro';
 import { EmbedTokenSchema } from '../../lib/api-schemas';
-import { embedSecret, signEmbedToken } from '../../lib/embed-token';
+import { embedOrigin, embedSecret, signEmbedToken } from '../../lib/embed-token';
 import { jsonError, readJson, withUser } from '../../lib/http';
 
 // POST /api/embed-token
@@ -30,7 +30,7 @@ export const POST: APIRoute = withUser(async ({ request, url }) => {
     secret,
   );
 
-  const embedUrl = new URL('/embed/chart', url.origin);
+  const embedUrl = new URL('/embed/chart', embedOrigin(request, url));
   embedUrl.searchParams.set('t', token);
 
   return Response.json({ url: embedUrl.toString() });

@@ -19,6 +19,12 @@ services:
       # Migrations are plain JS files and are safe on a bind mount. Keeping
       # them in the repository makes the schema reproducible from scratch.
       - ./hugewitch-astro/pb_migrations:/pb/pb_migrations:ro
+    environment:
+      # The embed superuser migration reads these. Same values as the app's
+      # PB_ADMIN_*, so the account it creates is the one the app authenticates
+      # with. Unset on a fresh clone: the migration then skips.
+      PB_ADMIN_EMAIL: "${PB_ADMIN_EMAIL:-}"
+      PB_ADMIN_PASSWORD: "${PB_ADMIN_PASSWORD:-}"
     healthcheck:
       test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8080/api/health"]
       interval: 10s
@@ -65,6 +71,10 @@ services:
       EMBED_TOKEN_SECRET: "${EMBED_TOKEN_SECRET:-}"
       PB_ADMIN_EMAIL: "${PB_ADMIN_EMAIL:-}"
       PB_ADMIN_PASSWORD: "${PB_ADMIN_PASSWORD:-}"
+      # The public origin copied embed URLs point at. Without it the URL is
+      # built from the request, which behind a proxy is the container's own
+      # address (http://localhost:4321).
+      PUBLIC_APP_URL: "${PUBLIC_APP_URL:-}"
     volumes:
       - ./data:/app/data:ro
     depends_on:

@@ -57,7 +57,7 @@ async function hmacKey(secret: string): Promise<CryptoKey> {
  * is rejected rather than silently weakening every token.
  */
 export function embedSecret(): string | null {
-  const secret = process.env.EMBED_TOKEN_SECRET ?? import.meta.env.EMBED_TOKEN_SECRET;
+  const secret = process.env.EMBED_TOKEN_SECRET ?? import.meta.env?.EMBED_TOKEN_SECRET;
   return typeof secret === 'string' && secret.length >= 16 ? secret : null;
 }
 
@@ -65,6 +65,26 @@ export async function signEmbedToken(payload: EmbedPayload, secret: string): Pro
   const body = base64url(encoder.encode(JSON.stringify(payload)));
   const signature = await crypto.subtle.sign('HMAC', await hmacKey(secret), encoder.encode(body));
   return `${body}.${base64url(new Uint8Array(signature))}`;
+}
+
+/**
+ * The origin a copied embed URL should point at.
+ *
+ * Behind a reverse proxy the request origin is the container's internal
+ * address (http://localhost:4321), which is useless in a wiki. PUBLIC_APP_URL
+ * is the explicit answer; the forwarded headers cover proxies that set them.
+ */
+export function embedOrigin(request: Request, requestUrl: URL): string {
+  const configured = process.env.PUBLIC_APP_URL ?? import.meta.env?.PUBLIC_APP_URL;
+  if (configured) return configured.replace(/\/+$/, '');
+
+  const forwardedHost = request.headers.get('x-forwarded-host');
+  if (forwardedHost) {
+    const proto = request.headers.get('x-forwarded-proto') ?? 'https';
+    return `${proto}://${forwardedHost}`;
+  }
+
+  return requestUrl.origin;
 }
 
 /** The payload when the signature is valid and unexpired, otherwise null. */

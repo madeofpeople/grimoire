@@ -8,7 +8,7 @@ const HouseSystemSchema = z.enum(HOUSE_SYSTEMS).optional();
  * Used by POST /api/observation-chart
  */
 export const ObservationChartSchema = z.object({
-  instantUtc: z.iso.datetime({ offset: true }), // Handles 'Z' or offset
+  instantUtc: z.string().datetime({ offset: true }), // Handles 'Z' or offset
   placeId: z.string().min(1),
   house_system: HouseSystemSchema,
 });
@@ -29,12 +29,14 @@ export const ChartRequestSchema = z.object({
  * Used by POST /api/forecast
  */
 export const ForecastRequestSchema = z.object({
-  chart: z.looseObject({
-    location: z.object({
-      lat: z.number(),
-      lon: z.number(),
-    }),
-  }),
+  chart: z
+    .object({
+      location: z.object({
+        lat: z.number(),
+        lon: z.number(),
+      }),
+    })
+    .passthrough(),
   start: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Must be YYYY-MM-DD'),
   days: z.number().int().min(1).max(365),
   step_hours: z.number().int().positive().default(1),
