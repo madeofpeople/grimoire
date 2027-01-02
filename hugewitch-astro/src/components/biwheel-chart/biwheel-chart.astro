@@ -13,8 +13,9 @@ import { TRAIL_BODIES, TRAIL_COLORS, parseTrailBodies } from '../../lib/trail';
 const isLoadingPeople = Astro.props.isLoadingPeople ?? false;
 
 // The active chart sub-view comes from ?chart_type=; unknown values fall back
-// to the biwheel, matching the URL resolver.
-const chartTypeParam = Astro.url.searchParams.get('chart_type');
+// to the biwheel, matching the URL resolver. The embed route passes the type
+// from its signed token instead, since its URL carries only the token.
+const chartTypeParam = Astro.props.chartType ?? Astro.url.searchParams.get('chart_type');
 const CHART_TYPE_VALUES = ['natal', 'transit', 'biwheel', 'trail', 'ephemeris', 'table'];
 const chartType = chartTypeParam && CHART_TYPE_VALUES.includes(chartTypeParam) ? chartTypeParam : 'biwheel';
 const isChartType = (type: string) => chartType === type;
@@ -1320,8 +1321,9 @@ const trailBodies = parseTrailBodies(Astro.url.searchParams.get('trail_bodies'))
   async function renderEphemeris(bundle: ChartBundle): Promise<void> {
     const container = document.getElementById('ephemeris-figure');
     if (!container) return;
-    const selected = new Set(trailBodies());
-    const bodies = TRAIL_BODIES.filter((name) => selected.has(name) && bundle.outer.planets[name]);
+    // The ephemeris is a table, not a lane chart: it has room for every body, so
+    // the trail panel's body filter does not apply here.
+    const bodies = TRAIL_BODIES.filter((name) => bundle.outer.planets[name]);
     if (bodies.length === 0) {
       container.innerHTML = '<p>No bodies to show.</p>';
       return;

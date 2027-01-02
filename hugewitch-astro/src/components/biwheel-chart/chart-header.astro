@@ -49,7 +49,7 @@ const {
         <button type="button" role="menuitem" class="chart-export-item" :disabled="busy" @click="downloadSvg()">Download SVG</button>
         <button type="button" role="menuitem" class="chart-export-item" :disabled="busy" @click="downloadPng()">Download PNG</button>
         <button type="button" role="menuitem" class="chart-export-item" x-show="canEmbed()" @click="copyEmbed()" x-text="copied ? 'Copied' : 'Copy embed URL'"></button>
-        <p class="chart-export-hint" x-show="canEmbed()">Anyone with this link can view the chart for 30 days.</p>
+        <p class="chart-export-hint" x-show="canEmbed()">Anyone with this link can view the chart.</p>
         <p class="chart-export-error" role="status" x-show="error" x-text="error"></p>
       </div>
     </div>
