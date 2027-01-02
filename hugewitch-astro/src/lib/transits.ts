@@ -1,39 +1,42 @@
 import { signOf } from './astrology';
 
-export interface TransitHit {
-  when_utc: string;
-  transit: string;
-  natal: string;
+/** One Kerykeion transit event, enriched by the sidecar. */
+export interface TransitEvent {
+  p1_name: string;
+  p2_name: string;
   aspect: string;
-  orb_diff: number;
+  applying_start: string | null;
+  exact_moment: string;
+  separating_end: string | null;
+  min_orb: number;
+  orb_rate: number | null;
   is_retrograde: boolean;
-  /** The natal/second body's retrograde flag (natal chart retro, or the second transiting body's motion). */
-  natal_retrograde?: boolean;
+  natal_retrograde: boolean;
   is_combust: boolean;
-  natal_house: number;
-  speed?: number; // degrees/day of transit planet
+  natal_house: string | null;
+  speed: number | null;
+  clamped: boolean;
 }
 
 export interface TransitSpan {
   transit: string;
   natal: string;
   aspect: string;
-  natalHouse: number;
+  natalHouse: string | null;
   firstDate: string;
   lastDate: string;
   firstUtc: string;
   lastUtc: string;
-  peakUtc: string;           // exact peak timestamp (interpolated) or closest hit
-  peakOrb: number;           // orb at peak (0 if zero crossing, else closest orb_diff)
-  maxOrb: number;            // max |orb_diff| in this span
-  speed: number;             // transit planet speed (°/day)
+  peakUtc: string;
+  peakOrb: number;
+  speed: number;
   /** Zodiac sign of the transiting body at the peak. Absent when the
    *  positions series did not cover the span. */
   sign?: string;
-  closest: TransitHit & { date: string };
+  closest: TransitEvent & { date: string };
 }
 
-/** One body's position series, structure of arrays (Starluck `/positions`). */
+/** One body's position series, structure of arrays. */
 export interface BodySeries {
   /** Epoch seconds, UTC. */
   t: number[];
@@ -62,8 +65,8 @@ const DAY_MS = 86_400_000;
  * A transiting body aspecting its own natal position (Sun trine Sun) is a
  * calendar marker, not a transit. Every view drops these.
  */
-export function isSameBody(hit: { transit: string; natal: string }): boolean {
-  return hit.transit === hit.natal;
+export function isSameBody(event: { p1_name: string; p2_name: string }): boolean {
+  return event.p1_name === event.p2_name;
 }
 
 export function addDays(date: string, days: number) {
@@ -106,9 +109,9 @@ export function longitudeAt(series: BodySeries, iso: string): number | null {
 }
 
 /**
- * Label each span with the transiting body's sign at its peak. Starluck's
- * forecast hits carry no longitude, so the sign comes from the positions
- * series. Spans whose body is missing from the series keep no sign.
+ * Label each span with the transiting body's sign at its peak. Forecast events
+ * carry no longitude, so the sign comes from the positions series. Spans whose
+ * body is missing from the series keep no sign.
  */
 export function attachSigns(
   spans: TransitSpan[],
@@ -124,103 +127,42 @@ export function attachSigns(
   });
 }
 
-/** Interpolate exact peak time between two hits where orb crosses zero */
-function interpolatePeak(a: TransitHit, b: TransitHit): string {
-  const t = a.orb_diff / (a.orb_diff - b.orb_diff); // 0..1 between a and b
-  const peakMs = new Date(a.when_utc).getTime() + t * (new Date(b.when_utc).getTime() - new Date(a.when_utc).getTime());
-  return new Date(peakMs).toISOString();
-}
-
+/**
+ * Turn Kerykeion transit events into display spans. Each event is one pass:
+ * `applying_start`/`separating_end` are the orb-window bounds, `exact_moment`
+ * is the peak, and `min_orb` is the orb at the peak.
+ */
 export function groupTransits(
-  hits: TransitHit[],
+  events: TransitEvent[],
   timeZone: string,
-  include: (hit: TransitHit) => boolean,
-  maxOrbDeg: number = 3
+  include: (event: TransitEvent) => boolean,
+  maxOrbDeg: number = 3,
 ): TransitSpan[] {
   const toDate = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' });
-  const byType = new Map<string, (TransitHit & { date: string })[]>();
-
-  // Group by transit/aspect/natal. The orb filter is applied after sorting so
-  // the samples that bracket a sign crossing can be kept even when the orb
-  // limit is tighter than the hourly sample step.
-  for (const hit of hits) {
-    if (!include(hit)) continue;
-    const key = `${hit.transit}|${hit.aspect}|${hit.natal}`;
-    const list = byType.get(key) ?? [];
-    list.push({ ...hit, date: toDate.format(new Date(hit.when_utc)) });
-    byType.set(key, list);
-  }
-
   const spans: TransitSpan[] = [];
-  for (const list of byType.values()) {
-    list.sort((a, b) => new Date(a.when_utc).getTime() - new Date(b.when_utc).getTime());
 
-    // Keep the samples that bracket a sign crossing (the peak) even when the
-    // orb limit is tighter than the hourly sample step; otherwise a tight orb
-    // would drop the peak and the span would disappear.
-    const keep = new Set<number>();
-    for (let i = 0; i < list.length - 1; i++) {
-      if (list[i].orb_diff * list[i + 1].orb_diff < 0) {
-        keep.add(i);
-        keep.add(i + 1);
-      }
-    }
-    const kept = list.filter((hit, i) => Math.abs(hit.orb_diff) <= maxOrbDeg || keep.has(i));
+  for (const event of events) {
+    if (!include(event)) continue;
+    if (event.min_orb > maxOrbDeg) continue;
 
-    // Group same-day and consecutive-day hits into continuous spans
-    const groups: (TransitHit & { date: string })[][] = [];
-    for (const hit of kept) {
-      const prevGroup = groups[groups.length - 1];
-      const prevDate = prevGroup?.[prevGroup.length - 1].date;
-      if (prevGroup && (hit.date === prevDate || hit.date === addDays(prevDate, 1))) {
-        prevGroup.push(hit);
-      } else {
-        groups.push([hit]);
-      }
-    }
+    const firstUtc = event.applying_start ?? event.exact_moment;
+    const lastUtc = event.separating_end ?? event.exact_moment;
+    const peakDate = toDate.format(new Date(event.exact_moment));
 
-    // Compute peak, bounds, and closest hit independently for each span
-    for (const group of groups) {
-      let closest = group[0];
-      let maxOrb = Math.abs(group[0].orb_diff);
-
-      for (const hit of group) {
-        maxOrb = Math.max(maxOrb, Math.abs(hit.orb_diff));
-        if (Math.abs(hit.orb_diff) < Math.abs(closest.orb_diff)) {
-          closest = hit;
-        }
-      }
-
-      let peakUtc = closest.when_utc;
-      let peakOrb = closest.orb_diff;
-      if (closest.orb_diff !== 0) {
-        for (let i = 0; i < group.length - 1; i++) {
-          const a = group[i];
-          const b = group[i + 1];
-          if (a.orb_diff * b.orb_diff < 0) {
-            peakUtc = interpolatePeak(a, b);
-            peakOrb = 0;
-            break;
-          }
-        }
-      }
-
-      spans.push({
-        transit: closest.transit,
-        natal: closest.natal,
-        aspect: closest.aspect,
-        natalHouse: closest.natal_house,
-        firstDate: group[0].date,
-        lastDate: group[group.length - 1].date,
-        firstUtc: group[0].when_utc,
-        lastUtc: group[group.length - 1].when_utc,
-        peakUtc,
-        peakOrb,
-        maxOrb,
-        speed: closest.speed ?? group[0].speed ?? 1,
-        closest,
-      });
-    }
+    spans.push({
+      transit: event.p1_name,
+      natal: event.p2_name,
+      aspect: event.aspect,
+      natalHouse: event.natal_house,
+      firstDate: toDate.format(new Date(firstUtc)),
+      lastDate: toDate.format(new Date(lastUtc)),
+      firstUtc,
+      lastUtc,
+      peakUtc: event.exact_moment,
+      peakOrb: event.min_orb,
+      speed: event.speed ?? 1,
+      closest: { ...event, date: peakDate },
+    });
   }
   return spans;
 }

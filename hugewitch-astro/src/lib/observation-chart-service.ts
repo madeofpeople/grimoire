@@ -9,15 +9,16 @@ import type PocketBase from 'pocketbase';
 import { computeNatalChart } from './natal-chart-service';
 import { cacheGet, cacheKey, cachePut } from './pb-cache';
 import { DEFAULT_HOUSE_SYSTEM, type HouseSystem } from './house-system';
+import type { KerykeionChart } from '../types/chart';
 
 const CACHE_COLLECTION = 'natal_cache';
 
-// Bump when Starluck's aspect set, orbs, or response shape changes. Cached
+// Bump when Kerykeion's aspect set, orbs, or response shape changes. Cached
 // charts are keyed by this, so a bump invalidates every row.
-const CACHE_VERSION = 'v2';
+const CACHE_VERSION = 'v3';
 
 export interface ObservationChartResult {
-  chart: Record<string, unknown>;
+  chart: KerykeionChart;
   cache: 'HIT' | 'MISS';
   key: string;
 }
@@ -40,7 +41,7 @@ export async function getObservationChart(
   const inputs = `${wallDate}|${wallTime}|${timezone}|${lat}|${lon}|${houseSystem}`;
   const key = cacheKey(CACHE_VERSION, inputs);
 
-  const cachedChart = await cacheGet<Record<string, unknown>>(pb, CACHE_COLLECTION, userId, key, 'chart');
+  const cachedChart = await cacheGet<KerykeionChart>(pb, CACHE_COLLECTION, userId, key, 'chart');
   if (cachedChart) {
     return { chart: cachedChart, cache: 'HIT', key };
   }

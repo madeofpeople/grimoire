@@ -1,43 +1,17 @@
-// Client-side biwheel rendering for the Chart tab. Starluck supplies the
+// Client-side biwheel rendering for the Chart tab. Kerykeion supplies the
 // positions and aspect lists; @astrodraw/astrochart (vendored UMD bundle at
 // /vendor/astrochart.js) only draws them. index.astro calls renderBiwheel()
 // after the htmx fragment swaps in the payload.
 
 import { aspectPhrase, formatDegree } from '../lib/format';
-import { ASPECT_ANGLE, ASTRO_SYMBOL_NAMES, SIGNS, aspectColor, pointLabel } from '../lib/astrology';
-
-export interface StarluckPlanet {
-  lon: number;
-  retro?: boolean;
-}
-
-export interface StarluckAspect {
-  p1: string;
-  p2: string;
-  aspect: string;
-  orb?: number;
-  off: number;
-}
-
-export interface StarluckChart {
-  planets: Record<string, StarluckPlanet>;
-  angles: { ASC: number; MC: number };
-  houses?: number[];
-  aspects?: StarluckAspect[];
-}
-
-export interface TransitHit {
-  transit: string;
-  natal: string;
-  aspect: string;
-  orb_diff: number;
-  is_retrograde?: boolean;
-}
+import { ANGLE_POINTS, ASPECT_ANGLE, ASTRO_SYMBOL_NAMES, SIGNS, aspectColor, pointLabel } from '../lib/astrology';
+import type { KerykeionChart, KerykeionPoint } from '../types/chart';
+import type { TransitEvent } from '../lib/transits';
 
 export interface BiwheelPayload {
-  natal: StarluckChart;
-  transit: StarluckChart;
-  hits: TransitHit[];
+  natal: KerykeionChart;
+  transit: KerykeionChart;
+  hits: TransitEvent[];
 }
 
 export type AspectMode = 'natal' | 'transit';
@@ -91,20 +65,22 @@ interface AstrochartGlobal {
   Chart: new (id: string, width: number, height: number, settings?: Record<string, unknown>) => AstrochartChart;
 }
 
-// Starluck returns the 12 house cusps for the requested house system. Fall
+// Kerykeion returns the 12 house cusps for the requested house system. Fall
 // back to equal 30° cusps from the ASC only when they are missing.
-function toWheelData(chart: StarluckChart): WheelData {
+function toWheelData(chart: KerykeionChart): WheelData {
   const planets: Record<string, [number, number]> = {};
-  for (const [name, planet] of Object.entries(chart.planets)) {
-    planets[ASTRO_SYMBOL_NAMES[name] ?? name] = [planet.lon, planet.retro ? -1 : 1];
+  for (const [name, point] of Object.entries(chart.subject.points)) {
+    if ((ANGLE_POINTS as readonly string[]).includes(name)) continue;
+    planets[ASTRO_SYMBOL_NAMES[name] ?? name] = [point.abs_pos, point.retrograde ? -1 : 1];
   }
-  const cusps = chart.houses && chart.houses.length === 12
-    ? chart.houses
-    : Array.from({ length: 12 }, (_, index) => (chart.angles.ASC + index * 30) % 360);
+  const asc = chart.subject.points.Ascendant?.abs_pos ?? 0;
+  const cusps = chart.subject.houses.length === 12
+    ? chart.subject.houses
+    : Array.from({ length: 12 }, (_, index) => (asc + index * 30) % 360);
   return {
     planets,
     cusps,
-    angles: { MC: chart.angles.MC },
+    angles: { MC: chart.subject.points.Medium_Coeli?.abs_pos ?? 0 },
   };
 }
 
@@ -128,23 +104,23 @@ function formedAspect(
   };
 }
 
-function toNatalAspects(chart: StarluckChart): FormedAspect[] {
+function toNatalAspects(chart: KerykeionChart): FormedAspect[] {
   return (chart.aspects ?? []).flatMap((item) => {
-    const from = chart.planets[item.p1];
-    const to = chart.planets[item.p2];
+    const from = chart.subject.points[item.p1_name];
+    const to = chart.subject.points[item.p2_name];
     if (!from || !to) return [];
-    return [formedAspect({ name: item.p1, position: from.lon }, { name: item.p2, position: to.lon }, item.aspect, item.orb ?? 0, Math.abs(item.off))];
+    return [formedAspect({ name: item.p1_name, position: from.abs_pos }, { name: item.p2_name, position: to.abs_pos }, item.aspect, item.orbit, Math.abs(item.diff))];
   });
 }
 
-// Transit lines come from Starluck's forecast hits, never from astrochart's
-// own aspect calculator: the hit list is the same data the day panel shows.
+// Transit lines come from the forecast hits, never from astrochart's own aspect
+// calculator: the hit list is the same data the day panel shows.
 export function toTransitAspects({ natal, transit, hits }: BiwheelPayload): FormedAspect[] {
   return hits.flatMap((hit) => {
-    const from = transit.planets[hit.transit];
-    const to = natal.planets[hit.natal];
+    const from = transit.subject.points[hit.p1_name];
+    const to = natal.subject.points[hit.p2_name];
     if (!from || !to) return [];
-    return [formedAspect({ name: hit.transit, position: from.lon }, { name: hit.natal, position: to.lon }, hit.aspect, 0, hit.orb_diff)];
+    return [formedAspect({ name: hit.p1_name, position: from.abs_pos }, { name: hit.p2_name, position: to.abs_pos }, hit.aspect, 0, hit.min_orb)];
   });
 }
 
@@ -154,17 +130,17 @@ function addTitle(element: Element, label: string): void {
   element.prepend(title);
 }
 
-function planetLabel(name: string, planet: StarluckPlanet): string {
-  const lon = ((planet.lon % 360) + 360) % 360;
-  return `${pointLabel(name)} · ${formatDegree(lon % 30)} ${SIGNS[Math.floor(lon / 30)]}${planet.retro ? ' ℞' : ''}`;
+function planetLabel(name: string, point: KerykeionPoint): string {
+  const lon = ((point.abs_pos % 360) + 360) % 360;
+  return `${pointLabel(name)} · ${formatDegree(lon % 30)} ${SIGNS[Math.floor(lon / 30)]}${point.retrograde ? ' ℞' : ''}`;
 }
 
-function attachPlanetTooltips(rootId: string, wheel: 'radix' | 'transit', chart: StarluckChart): void {
+function attachPlanetTooltips(rootId: string, wheel: 'radix' | 'transit', chart: KerykeionChart): void {
   const wrapper = document.getElementById(`${rootId}-${wheel}-planets`);
   if (!wrapper) return;
-  const bySymbol = new Map<string, { name: string; planet: StarluckPlanet }>();
-  for (const [name, planet] of Object.entries(chart.planets)) {
-    bySymbol.set(ASTRO_SYMBOL_NAMES[name] ?? name, { name, planet });
+  const bySymbol = new Map<string, { name: string; point: KerykeionPoint }>();
+  for (const [name, point] of Object.entries(chart.subject.points)) {
+    bySymbol.set(ASTRO_SYMBOL_NAMES[name] ?? name, { name, point });
   }
   const prefix = wrapper.id + '-';
   for (const glyph of Array.from(wrapper.children)) {
@@ -173,7 +149,7 @@ function attachPlanetTooltips(rootId: string, wheel: 'radix' | 'transit', chart:
     if (!entry) continue;
     // Glyph paths are unfilled, so widen the hover target first.
     glyph.setAttribute('style', 'pointer-events: all; cursor: help;');
-    addTitle(glyph, planetLabel(entry.name, entry.planet));
+    addTitle(glyph, planetLabel(entry.name, entry.point));
   }
 }
 

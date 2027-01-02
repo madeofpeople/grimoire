@@ -9,10 +9,11 @@ import { getCities } from './cities';
 import { computeNatalChart, NatalChartError } from './natal-chart-service';
 import { personFromRecord, type PersonRecord } from './people';
 import { DEFAULT_HOUSE_SYSTEM, type HouseSystem } from './house-system';
+import type { KerykeionChart } from '../types/chart';
 
 export interface PersonChart {
   person: PersonRecord;
-  chart: Record<string, unknown>;
+  chart: KerykeionChart;
 }
 
 /** A chart failure that maps to an HTTP status. */
@@ -32,7 +33,7 @@ export async function loadPersonChart(
   const birthHash = `${person.birth_date}|${person.birth_time}|${person.birth_city_id}|${houseSystem}`;
 
   if (record.chart && record.chart_birth_hash === birthHash) {
-    return { person, chart: record.chart as Record<string, unknown> };
+    return { person, chart: record.chart as KerykeionChart };
   }
 
   const city = (await getCities()).find((item) => item.id === person.birth_city_id);

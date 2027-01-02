@@ -77,10 +77,8 @@ describe('aspectPhrase', () => {
     expect(aspectPhrase('Conjunction')).toBe('conjunct');
     expect(aspectPhrase('opposition')).toBe('opposite');
     expect(aspectPhrase('quincunx')).toBe('inconjunct');
-    expect(aspectPhrase('semisquare')).toBe('semi-square');
+    expect(aspectPhrase('semi-square')).toBe('semi-square');
     expect(aspectPhrase('sesquiquadrate')).toBe('sesquisquare');
-    expect(aspectPhrase('decile')).toBe('semi-quintile');
-    expect(aspectPhrase('tredecile')).toBe('sesquiquintile');
   });
 
   it('leaves other aspects unchanged', () => {
@@ -93,7 +91,7 @@ describe('transitLabel', () => {
   it('uses the display aspect phrase and point labels', () => {
     expect(transitLabel('Mars', 'conjunction', 'Sun', false)).toBe('Mars conjunct Sun');
     expect(transitLabel('Mars', 'opposition', 'Sun', false)).toBe('Mars opposite Sun');
-    expect(transitLabel('TrueNode', 'conjunction', 'PartOfFortune', false)).toBe('North Node conjunct Part of Fortune');
+    expect(transitLabel('True_North_Lunar_Node', 'conjunction', 'Pars_Fortunae', false)).toBe('North Node conjunct Part of Fortune');
   });
 });
 

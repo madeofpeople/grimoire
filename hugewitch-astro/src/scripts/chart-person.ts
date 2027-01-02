@@ -80,13 +80,13 @@ async function loadChart(personId: string, houseSystem: HouseSystem): Promise<vo
 
     const { person, chart } = result as {
       person: Person & { id: string };
-      chart: { planets?: Record<string, { lon?: number }>; angles?: { ASC?: number } };
+      chart: { subject?: { points?: Record<string, { abs_pos?: number }> } };
     };
 
     const store = chartPersonStore();
     store.current = person;
-    store.moon_lon = chart?.planets?.Moon?.lon ?? null;
-    store.asc_lon = chart?.angles?.ASC ?? null;
+    store.moon_lon = chart?.subject?.points?.Moon?.abs_pos ?? null;
+    store.asc_lon = chart?.subject?.points?.Ascendant?.abs_pos ?? null;
 
     onChartCallback?.(JSON.stringify(chart));
   } catch (error) {

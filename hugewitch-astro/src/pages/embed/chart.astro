@@ -66,9 +66,7 @@ try {
     city.longitude,
     houseSystem,
   );
-  // getForecast fills in planet houses on the chart object it is given. Pass a
-  // copy so the inlined bundle is exactly what loadPersonChart returned.
-  const { transits } = await getForecast(pb, ownerId, structuredClone(inner), wallDate, 1, 1, city.timezone);
+  const { transits } = await getForecast(pb, ownerId, inner, wallDate, 1, 1, city.timezone);
 
   bundle = { person, inner, outer, transitHits: transits, wallDate, wallTime, place, instantUtc, chartType: payload.c };
 } catch (error) {
@@ -137,8 +135,8 @@ const bundleJson = JSON.stringify(bundle).replace(/</g, '\\u003c');
     // Stands in for registerChartPerson, which fetches /api/chart.
     Alpine.store('chartPerson', {
       current: bundle.person,
-      moon_lon: bundle.inner?.planets?.Moon?.lon ?? null,
-      asc_lon: bundle.inner?.angles?.ASC ?? null,
+      moon_lon: bundle.inner?.subject?.points?.Moon?.abs_pos ?? null,
+      asc_lon: bundle.inner?.subject?.points?.Ascendant?.abs_pos ?? null,
     });
 
     Alpine.start();

@@ -9,7 +9,7 @@ import { type Person } from '../lib/people';
 import { getPeople, personKey, loadPeople, subscribePeople } from './people-data';
 import { parsePeopleFilters, defaultPeopleFilters, type PeopleFilterState } from '../lib/url-resolver';
 import { parseHouseSystem } from '../lib/house-system';
-import { addDays, attachSigns, groupTransits, isSameBody, type PositionsResponse, type TransitHit, type TransitSpan } from '../lib/transits';
+import { addDays, attachSigns, groupTransits, isSameBody, type PositionsResponse, type TransitEvent, type TransitSpan } from '../lib/transits';
 import { createTooltipOptions, closeTooltip } from './tooltip';
 import { createMoonPhaseMarker } from './moon-phases';
 import { observationStore, subscribe as subscribeObservation } from './observation-state';
@@ -53,35 +53,28 @@ async function getJson(url: string, signal: AbortSignal, failure: string) {
 
 // R2: Build a padded UTC range from the local observation range
 
-function spanToEvent(span: TransitSpan, spanIndex: number, person: Person, index: number, result: { tz: string; hits: TransitHit[] }, isMonthView: boolean, peakOnly = false) {
+function spanToEvent(span: TransitSpan, spanIndex: number, person: Person, index: number, result: { tz: string; hits: TransitEvent[] }, isMonthView: boolean, mundane = false) {
   if (isMonthView) {
-    // Mundane rows are anchored to the exact peak (the orb sign crossing), not
-    // the full orb window: a slow pair's 0.8° window can span several days.
-    const start = peakOnly ? formatLocalDate(span.peakUtc, result.tz) : span.firstDate;
-    const end = peakOnly ? addDays(start, 1) : addDays(span.lastDate, 1);
     return {
       id: `${index}-${spanIndex}`,
       title: `${transitLabel(span.transit, span.aspect, span.natal, span.closest.is_retrograde, span.closest.natal_retrograde)}`,
-      start,
-      end,
+      start: span.firstDate,
+      end: addDays(span.lastDate, 1),
       allDay: true,
       color: eventColor(person, index),
       contrastColor: personTextColor(eventColor(person, index)),
-      extendedProps: { span, person: person.name, tz: result.tz, mundane: peakOnly },
+      extendedProps: { span, person: person.name, tz: result.tz, mundane },
     };
   } else {
-    const end = peakOnly
-      ? new Date(Date.parse(span.peakUtc) + 3_600_000).toISOString()
-      : span.lastUtc;
     return {
       id: `${index}-${spanIndex}`,
       title: `${person.name}: ${transitLabel(span.transit, span.aspect, span.natal, span.closest.is_retrograde, span.closest.natal_retrograde)}`,
-      start: peakOnly ? span.peakUtc : span.firstUtc,
-      end,
+      start: span.firstUtc,
+      end: span.lastUtc,
       allDay: false,
       color: eventColor(person, index),
       contrastColor: personTextColor(eventColor(person, index)),
-      extendedProps: { span, person: person.name, tz: result.tz, mundane: peakOnly },
+      extendedProps: { span, person: person.name, tz: result.tz, mundane },
     };
   }
 }
@@ -93,7 +86,7 @@ export function initPeopleCalendar(el: HTMLElement, errorsEl: HTMLElement) {
   // Each result is tied to the request it was loaded for (visible range plus
   // step size). A result from another range must never be rendered and must
   // never suppress a refetch.
-  const results = new Map<string, { tz: string; hits: TransitHit[]; key: string }>();
+  const results = new Map<string, { tz: string; hits: TransitEvent[]; key: string }>();
   // Transiting-body signs come from the positions series, which does not depend
   // on the person: one series per visible range serves every row.
   const positions = new Map<string, PositionsResponse>();
@@ -313,8 +306,8 @@ export function initPeopleCalendar(el: HTMLElement, errorsEl: HTMLElement) {
         if (rangeKey && result.key !== rangeKey) return [];
         const spans = attachSigns(
           groupTransits(result.hits, result.tz,
-            (hit) => Boolean(!isSameBody(hit) && current.natal[hit.natal] && current.aspect[hit.aspect]
-              && current.motion[hit.is_retrograde ? 'Retrograde' : 'Direct']),
+            (event) => Boolean(!isSameBody(event) && current.natal[event.p2_name] && current.aspect[event.aspect]
+              && current.motion[event.is_retrograde ? 'Retrograde' : 'Direct']),
             orbThreshold
           ),
           positionsForRange(),
@@ -325,14 +318,14 @@ export function initPeopleCalendar(el: HTMLElement, errorsEl: HTMLElement) {
       // Add mundane transits if checkbox is checked
       const showMundane = current.mundaneTransits ?? false;
       if (showMundane) {
-        const mundaneResult = results.get('mundane') as { tz: string; hits: TransitHit[]; key: string } | undefined;
+        const mundaneResult = results.get('mundane') as { tz: string; hits: TransitEvent[]; key: string } | undefined;
         if (mundaneResult && (!rangeKey || mundaneResult.key === rangeKey)) {
           // Mundane pairs have no natal chart: both bodies are transiting, so
           // the "Natal points" filter group does not gate them.
           // A pair is Retrograde when either body is retrograde; Direct when
-          // neither is. Both per-body flags stay on the hit for the label/tooltip.
-          const include = (hit: TransitHit) => Boolean(!isSameBody(hit) && current.aspect[hit.aspect]
-            && current.motion[(hit.is_retrograde || hit.natal_retrograde) ? 'Retrograde' : 'Direct']);
+          // neither is. Both per-body flags stay on the event for the label/tooltip.
+          const include = (event: TransitEvent) => Boolean(!isSameBody(event) && current.aspect[event.aspect]
+            && current.motion[(event.is_retrograde || event.natal_retrograde) ? 'Retrograde' : 'Direct']);
           const filtered = attachSigns(
             groupTransits(mundaneResult.hits, mundaneResult.tz, include, orbThreshold),
             positionsForRange(),
@@ -341,8 +334,7 @@ export function initPeopleCalendar(el: HTMLElement, errorsEl: HTMLElement) {
           const mundanePerson = { name: 'Mundane', color: '#444' } as Person;
           // Use a high index so mundane events appear on top
           const mundaneIndex = getPeople().length + 100;
-          const peakOnly = !current.mundaneSpan;
-          const mundaneEvents = filtered.map((span: TransitSpan, spanIndex: number) => spanToEvent(span, spanIndex, mundanePerson, mundaneIndex, mundaneResult, isMonthView, peakOnly));
+          const mundaneEvents = filtered.map((span: TransitSpan, spanIndex: number) => spanToEvent(span, spanIndex, mundanePerson, mundaneIndex, mundaneResult, isMonthView, true));
           events.push(...mundaneEvents);
         }
       }

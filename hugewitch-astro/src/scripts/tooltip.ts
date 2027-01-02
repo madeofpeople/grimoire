@@ -1,7 +1,7 @@
 // Vanilla click-tooltip for transit entries. One tooltip at a time; closes on
 // Escape or an outside click.
 
-import { aspectPhrase, formatDegree, formatDisplayDate } from '../lib/format';
+import { aspectPhrase, formatDegree, formatDisplayDate, houseLabel } from '../lib/format';
 import { pointLabel } from '../lib/astrology';
 import { signLabel } from '../lib/glyphs';
 import type { TransitSpan } from '../lib/transits';
@@ -89,21 +89,21 @@ export function openTooltip(span: TransitSpan, anchor: HTMLElement, options: Too
   const peakRows: [string, string][] = span.peakOrb === 0
     ? [
         ['Peak', `${formatPeakDate(span.peakUtc)} · ${formatTime(span.peakUtc)} ${timeZone} · orb ${formatDegree(span.peakOrb)}`],
-        ['Closest', `${formatDate(span.closest.date)} · orb ${formatDegree(span.closest.orb_diff)}`],
+        ['Closest', `${formatDate(span.closest.date)} · orb ${formatDegree(span.closest.min_orb)}`],
       ]
     : [
         ['Closest in range', `${formatPeakDate(span.peakUtc)} · ${formatTime(span.peakUtc)} ${timeZone} · orb ${formatDegree(span.peakOrb)}`],
       ];
 
   const detailRows: [string, string][] = compact
-    ? [['Natal house', String(span.natalHouse)]]
+    ? [['Natal house', houseLabel(span.natalHouse)]]
     : [
         ...(span.sign ? [['Transiting sign', signLabel(span.sign)] as [string, string]] : []),
         ['Dates', span.firstDate === span.lastDate
           ? formatDate(span.firstDate)
           : `${formatDate(span.firstDate)} – ${formatDate(span.lastDate)}`],
         ...peakRows,
-        ['Natal house', String(span.natalHouse)],
+        ['Natal house', houseLabel(span.natalHouse)],
         ['Retrograde', span.closest.is_retrograde ? 'Yes' : 'No'],
         [mundane ? 'Other body retrograde' : 'Natal retrograde', span.closest.natal_retrograde ? 'Yes' : 'No'],
         ['Combust', span.closest.is_combust ? 'Yes' : 'No'],

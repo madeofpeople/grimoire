@@ -47,22 +47,32 @@ export function signOf(lon: number): string {
   return SIGNS[idx];
 }
 
-/** Planetary aspect angles, for astrochart's drawing geometry. Orbs come from Starluck. */
-export const ASPECT_ANGLE: Record<string, number> = {
-  conjunction: 0,
-  opposition: 180,
-  trine: 120,
-  square: 90,
-  sextile: 60,
-  semisextile: 30,
-  semisquare: 45,
-  sesquiquadrate: 135,
-  quincunx: 150,
-  decile: 36,
-  tredecile: 108,
-  quintile: 72,
-  biquintile: 144,
+/** Canonical Kerykeion aspect metadata. One table for geometry, phrasing, glyph, and default visibility. */
+export interface AspectMeta {
+  angle: number;
+  phrase: string;
+  symbol: string;
+  major: boolean;
+}
+
+export const ASPECTS: Record<string, AspectMeta> = {
+  conjunction: { angle: 0, phrase: 'conjunct', symbol: '☌', major: true },
+  opposition: { angle: 180, phrase: 'opposite', symbol: '☍', major: true },
+  trine: { angle: 120, phrase: 'trine', symbol: '△', major: true },
+  square: { angle: 90, phrase: 'square', symbol: '□', major: true },
+  sextile: { angle: 60, phrase: 'sextile', symbol: '⚹', major: true },
+  quincunx: { angle: 150, phrase: 'inconjunct', symbol: '⚻', major: false },
+  'semi-sextile': { angle: 30, phrase: 'semi-sextile', symbol: '⚺', major: false },
+  'semi-square': { angle: 45, phrase: 'semi-square', symbol: '∠', major: false },
+  sesquiquadrate: { angle: 135, phrase: 'sesquisquare', symbol: '⚼', major: false },
+  quintile: { angle: 72, phrase: 'quintile', symbol: '⬠', major: false },
+  biquintile: { angle: 144, phrase: 'biquintile', symbol: '±', major: false },
 };
+
+/** Planetary aspect angles, for astrochart's drawing geometry. */
+export const ASPECT_ANGLE: Record<string, number> = Object.fromEntries(
+  Object.entries(ASPECTS).map(([name, meta]) => [name, meta.angle]),
+);
 
 /** Stroke for an aspect with no color token. */
 const ASPECT_COLOR_FALLBACK = '#5b6470';
@@ -76,6 +86,9 @@ export function aspectColor(aspect: string): string {
   return `var(--color-aspect-${aspect}, ${ASPECT_COLOR_FALLBACK})`;
 }
 
+/** The four chart angles, in Kerykeion point names. */
+export const ANGLE_POINTS = ['Ascendant', 'Medium_Coeli', 'Descendant', 'Imum_Coeli'] as const;
+
 /** Glyphs for astrological bodies. */
 export const SYMBOLS: Record<string, string> = {
   Sun: '☉',
@@ -88,35 +101,36 @@ export const SYMBOLS: Record<string, string> = {
   Uranus: '♅',
   Neptune: '♆',
   Pluto: '♇',
-  TrueNode: '☊',
-  SouthNode: '☋',
+  True_North_Lunar_Node: '☊',
+  True_South_Lunar_Node: '☋',
   Chiron: '⚷',
-  PartOfFortune: '⊕',
-  'North Node': '☊',
-  'South Node': '☋',
-  'Part of Fortune': '⊕',
+  Pars_Fortunae: '⊕',
   Ascendant: 'AC',
-  Midheaven: 'MC',
+  Medium_Coeli: 'MC',
   Descendant: 'DC',
-  'Imum Coeli': 'IC',
+  Imum_Coeli: 'IC',
 };
 
-/** Starluck point names to astrochart symbol keys. */
+/** Kerykeion point names to astrochart symbol keys. */
 export const ASTRO_SYMBOL_NAMES: Record<string, string> = {
-  TrueNode: 'NNode',
-  SouthNode: 'SNode',
-  PartOfFortune: 'Fortune',
+  True_North_Lunar_Node: 'NNode',
+  True_South_Lunar_Node: 'SNode',
+  Pars_Fortunae: 'Fortune',
+  Ascendant: 'As',
+  Medium_Coeli: 'Mc',
+  Descendant: 'Ds',
+  Imum_Coeli: 'Ic',
 };
 
-/** Starluck and astrochart point keys to astrology-talk labels. */
+/** Kerykeion and astrochart point keys to astrology-talk labels. */
 const POINT_LABELS: Record<string, string> = {
-  TrueNode: 'North Node',
-  SouthNode: 'South Node',
-  PartOfFortune: 'Part of Fortune',
-  ASC: 'Ascendant',
-  MC: 'Midheaven',
-  DS: 'Descendant',
-  IC: 'Imum Coeli',
+  True_North_Lunar_Node: 'North Node',
+  True_South_Lunar_Node: 'South Node',
+  Pars_Fortunae: 'Part of Fortune',
+  Ascendant: 'Ascendant',
+  Medium_Coeli: 'Midheaven',
+  Descendant: 'Descendant',
+  Imum_Coeli: 'Imum Coeli',
   NNode: 'North Node',
   SNode: 'South Node',
   Fortune: 'Part of Fortune',

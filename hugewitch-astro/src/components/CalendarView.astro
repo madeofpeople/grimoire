@@ -45,7 +45,7 @@ const filters = rawFilters !== null ? parsePeopleFilters(rawFilters) : defaultPe
 const rawOrb = Astro.url.searchParams.get('people_orb');
 const parsedOrb = rawOrb !== null ? Number(rawOrb) : MAX_ORB;
 const orbLimit = Number.isFinite(parsedOrb) ? Math.min(Math.max(parsedOrb, 0.1), MAX_ORB) : MAX_ORB;
-const orbLabel = filters.mundaneSpan ? 'Orb window' : 'Orb limit (filter)';
+const orbLabel = 'Orb limit (filter)';
 
 const calendarNatal = [
   { store: 'peopleFilters', group: 'natal', legend: 'Natal points', names: natalPoints.map((item) => item.name), dots: false, checked: filters.natal },
@@ -90,23 +90,7 @@ const calendarRight = [
           />
           Mundane transits
         </label>
-        <label class="mundane-transits-toggle">
-          <input
-            type="checkbox"
-            checked={filters.mundaneSpan}
-            name="checked"
-            value="true"
-            hx-post="/api/people/filters"
-            hx-trigger="change"
-            hx-target="#people-list-htmx-checkbox"
-            hx-swap="outerHTML"
-            hx-include="this"
-            hx-vals='{"filter":"mundaneSpan"}'
-            hx-push-url="true"
-            data-mundane-span
-          />
-          Show orb window
-        </label>
+
       </fieldset>
       <PeopleFieldset mode="checkbox" />
       {calendarNatal.map((filterGroup) => <FilterFieldset {...filterGroup} />)}</aside>

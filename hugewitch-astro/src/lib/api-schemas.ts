@@ -28,15 +28,19 @@ export const ChartRequestSchema = z.object({
  * Schema for the transit forecast request.
  * Used by POST /api/forecast
  */
+const KerykeionSubjectSchema = z
+  .object({
+    name: z.string(),
+    iso_formatted_utc_datetime: z.string(),
+    lat: z.number(),
+    lng: z.number(),
+    tz_str: z.string(),
+    houses_system_identifier: z.string(),
+  })
+  .passthrough();
+
 export const ForecastRequestSchema = z.object({
-  chart: z
-    .object({
-      location: z.object({
-        lat: z.number(),
-        lon: z.number(),
-      }),
-    })
-    .passthrough(),
+  chart: z.object({ subject: KerykeionSubjectSchema }).passthrough(),
   start: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Must be YYYY-MM-DD'),
   days: z.number().int().min(1).max(365),
   step_hours: z.number().int().positive().default(1),

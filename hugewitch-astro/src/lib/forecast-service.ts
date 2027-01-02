@@ -1,20 +1,21 @@
 // Forecast computation with the PocketBase cache.
 //
 // A forecast is fully determined by its inputs, so the key is a hash of those
-// inputs and the payload is the transit list, stored verbatim. Both
+// inputs and the payload is the transit event list, stored verbatim. Both
 // /api/forecast and /api/transits read forecasts through here.
 
 import type PocketBase from 'pocketbase';
-import { postStarluck, serializeStarluck } from './starluck';
+import { postKerykeion } from './kerykeion';
 import { buildCacheKey, buildMundaneCacheKey, hashChart } from './forecast-key';
 import { cacheGet, cachePut } from './pb-cache';
+import type { KerykeionChart } from '../types/chart';
 
 const CACHE_COLLECTION = 'transit_cache';
 
-/** Starluck responded with a non-2xx status: a 502-worthy upstream failure. */
-export class StarluckHttpError extends Error {
+/** Kerykeion responded with a non-2xx status: a 502-worthy upstream failure. */
+export class KerykeionHttpError extends Error {
   constructor(public status: number) {
-    super(`Starluck forecast request failed: HTTP ${status}`);
+    super(`Kerykeion forecast request failed: HTTP ${status}`);
   }
 }
 
@@ -24,49 +25,15 @@ export interface ForecastResult {
   key: string;
 }
 
-// Ensure all planets in the natal chart have a house field.
-// Starluck's forecast service requires natal_house for each transit hit.
-function ensurePlanetHouses(chart: Record<string, unknown>): void {
-  const planets = chart?.planets as Record<string, Record<string, unknown>> | undefined;
-  const houses = chart?.houses as number[] | undefined;
-  if (!planets) return;
-  for (const planet of Object.values(planets)) {
-    if (planet.house === undefined || planet.house === null) {
-      const lon = planet.lon as number | undefined;
-      if (lon !== undefined && houses && houses.length === 12) {
-        planet.house = calculateHouseFromCusps(lon, houses);
-      } else {
-        planet.house = 1; // fallback
-      }
-    }
-  }
-}
-
-function calculateHouseFromCusps(lon: number, cusps: number[]): number {
-  const normalizedLon = ((lon % 360) + 360) % 360;
-  for (let i = 0; i < 12; i++) {
-    const cuspStart = ((cusps[i] % 360) + 360) % 360;
-    const cuspEnd = ((cusps[(i + 1) % 12] % 360) + 360) % 360;
-    if (cuspStart <= cuspEnd) {
-      if (normalizedLon >= cuspStart && normalizedLon < cuspEnd) return i + 1;
-    } else {
-      if (normalizedLon >= cuspStart || normalizedLon < cuspEnd) return i + 1;
-    }
-  }
-  return 1;
-}
-
 export async function getForecast(
   pb: PocketBase,
   userId: string,
-  chart: Record<string, unknown>,
+  chart: KerykeionChart,
   start: string,
   days: number,
   stepHours: number,
   timezone: string,
 ): Promise<ForecastResult> {
-  // Hash before ensurePlanetHouses mutates the chart, so the key depends on
-  // the inputs Starluck is given rather than on derived house numbers.
   const key = buildCacheKey(chart, start, days, stepHours, timezone);
 
   const cached = await cacheGet<unknown[]>(pb, CACHE_COLLECTION, userId, key, 'hits');
@@ -74,23 +41,26 @@ export async function getForecast(
     return { transits: cached, cache: 'HIT', key };
   }
 
-  ensurePlanetHouses(chart);
-
-  const response = await serializeStarluck(() =>
-    postStarluck('forecast', {
-      natal_chart: chart,
-      timezone,
-      start_date: start,
-      days,
-      step_hours: stepHours,
-    }),
-  );
+  const response = await postKerykeion('forecast', {
+    natal: {
+      name: chart.subject.name,
+      iso_utc_time: chart.subject.iso_formatted_utc_datetime,
+      lat: chart.subject.lat,
+      lng: chart.subject.lng,
+      tz_str: chart.subject.tz_str,
+      houses_system_identifier: chart.subject.houses_system_identifier,
+    },
+    start,
+    days,
+    step_hours: stepHours,
+    timezone,
+  });
   if (!response.ok) {
-    throw new StarluckHttpError(response.status);
+    throw new KerykeionHttpError(response.status);
   }
 
   const data = await response.json();
-  const transits = Array.isArray(data?.transits) ? data.transits : [];
+  const transits = Array.isArray(data?.events) ? data.events : [];
 
   await cachePut(pb, CACHE_COLLECTION, {
     user: userId,
@@ -107,8 +77,8 @@ export async function getForecast(
 }
 
 /**
- * Planet-to-planet (mundane) forecast. No natal chart: Starluck compares the
- * transiting bodies to each other with `targets: "transiting"`.
+ * Planet-to-planet (mundane) forecast. No natal chart: Kerykeion returns exact
+ * aspect perfections between the transiting bodies.
  */
 export async function getMundaneForecast(
   pb: PocketBase,
@@ -125,21 +95,13 @@ export async function getMundaneForecast(
     return { transits: cached, cache: 'HIT', key };
   }
 
-  const response = await serializeStarluck(() =>
-    postStarluck('forecast', {
-      targets: 'transiting',
-      timezone,
-      start_date: start,
-      days,
-      step_hours: stepHours,
-    }),
-  );
+  const response = await postKerykeion('mundane', { start, days, timezone });
   if (!response.ok) {
-    throw new StarluckHttpError(response.status);
+    throw new KerykeionHttpError(response.status);
   }
 
   const data = await response.json();
-  const transits = Array.isArray(data?.transits) ? data.transits : [];
+  const transits = Array.isArray(data?.events) ? data.events : [];
 
   await cachePut(pb, CACHE_COLLECTION, {
     user: userId,

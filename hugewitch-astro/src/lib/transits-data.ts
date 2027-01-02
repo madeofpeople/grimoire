@@ -16,14 +16,14 @@ import {
   searchParam,
   transitingPlanets,
 } from './transit-config';
-import { attachSigns, groupTransits, isSameBody, type PositionsResponse, type TransitHit, type TransitSpan } from './transits';
+import { attachSigns, groupTransits, isSameBody, type PositionsResponse, type TransitEvent, type TransitSpan } from './transits';
 import { postStarluck, serializeStarluck } from './starluck';
 import { instantToWall, parseInstantToUtc } from './observation-time';
 import { monthChunks, type LocalMonthChunk, type WallDate } from './month-chunks';
 import { buildPaddedUtcRange } from './utc-range';
 import { getCities } from './cities';
 import { ChartError, loadPersonChart } from './person-chart';
-import { getForecast, StarluckHttpError } from './forecast-service';
+import { getForecast, KerykeionHttpError } from './forecast-service';
 import { parsePeopleFilters, defaultPeopleFilters, type PeopleFilterState } from './url-resolver';
 import { parseHouseSystem, type HouseSystem } from './house-system';
 
@@ -96,9 +96,9 @@ export function groupByAspect(spans: TransitSpan[]): AspectSpans[] {
 }
 
 /**
- * Body position series for a window. Starluck's forecast hits carry no
- * longitude, so a transit's sign comes from here. No cache: the series is
- * person-independent and a daily one is cheap.
+ * Body position series for a window. Forecast events carry no longitude, so a
+ * transit's sign comes from here. No cache: the series is person-independent
+ * and a daily one is cheap.
  */
 async function getPositions(
   /** Local start date, YYYY-MM-DD, in `timezone`. */
@@ -247,24 +247,22 @@ export async function loadTransitsData(
     // anyway, so parallel chunks would only queue up behind each other. Each
     // chunk is a separate cache row, so a span crossing a month boundary stays
     // whole.
-    const hits: TransitHit[] = [];
+    const events: TransitEvent[] = [];
     for (const chunk of chunks) {
       const result = await getForecast(pb, userId, chart, chunk.utcStart, chunk.utcDays, 1, 'UTC');
-      hits.push(...(result.transits as TransitHit[]));
+      events.push(...(result.transits as TransitEvent[]));
     }
 
-    const include = (hit: TransitHit) => {
-      if (isSameBody(hit)) return false;
-      if (!params.filters.natal[hit.natal]) return false;
-      if (!params.filters.aspect[hit.aspect.toLowerCase()]) return false;
-      if (hit.is_retrograde && !params.filters.motion.Retrograde) return false;
-      if (!hit.is_retrograde && !params.filters.motion.Direct) return false;
+    const include = (event: TransitEvent) => {
+      if (isSameBody(event)) return false;
+      if (!params.filters.natal[event.p2_name]) return false;
+      if (!params.filters.aspect[event.aspect.toLowerCase()]) return false;
+      if (event.is_retrograde && !params.filters.motion.Retrograde) return false;
+      if (!event.is_retrograde && !params.filters.motion.Direct) return false;
       return true;
     };
 
-    // Filter spans, not hits: a pass that never gets close to exact is hidden,
-    // but the passes that remain keep their full bounds.
-    const spans = groupTransits(hits, timeZone, include, ORB_THRESHOLD)
+    const spans = groupTransits(events, timeZone, include, ORB_THRESHOLD)
       .filter((span) => span.peakOrb <= params.orbLimit);
 
     if (spans.length === 0) {
@@ -284,8 +282,8 @@ export async function loadTransitsData(
     if (error instanceof ChartError) {
       return { ok: false, message: error.message };
     }
-    if (error instanceof StarluckHttpError) {
-      console.error(`Starluck forecast request failed: HTTP ${error.status}`);
+    if (error instanceof KerykeionHttpError) {
+      console.error(`Kerykeion forecast request failed: HTTP ${error.status}`);
       return { ok: false, message: `Transit forecast failed (API HTTP ${error.status}).` };
     }
     console.error('Unable to load transits:', error);

@@ -285,6 +285,7 @@ const trailBodies = parseTrailBodies(Astro.url.searchParams.get('trail_bodies'))
   import { resolvePlace } from '../../lib/observation-place';
   import { notify } from '../../scripts/notifications';
   import {
+    ANGLE_POINTS,
     ASPECT_ANGLE,
     SYMBOLS,
     ASTRO_SYMBOL_NAMES,
@@ -292,8 +293,9 @@ const trailBodies = parseTrailBodies(Astro.url.searchParams.get('trail_bodies'))
     signOf,
     aspectColor,
   } from '../../lib/astrology';
-  import { toTransitAspects, type TransitHit } from '../../scripts/astrochart-wheel';
-  import { isSameBody } from '../../lib/transits';
+  import type { KerykeionChart, KerykeionPoint } from '../../types/chart';
+  import { toTransitAspects } from '../../scripts/astrochart-wheel';
+  import { isSameBody, type TransitEvent } from '../../lib/transits';
   import { parseHouseSystem } from '../../lib/house-system';
   import { setViewParam } from '../../scripts/url-state';
   import { CHART_MARGIN, CHART_SIZE, laneRadius, parseTrailBodies, pointOnWheel, serializeTrailBodies, spanDays, steppedRadii, trailBand, trailOuterEdge, trailPath, wheelGeometry, TRAIL_BODIES, TRAIL_COLORS, type WheelGeometry } from '../../lib/trail';
@@ -364,17 +366,7 @@ const trailBodies = parseTrailBodies(Astro.url.searchParams.get('trail_bodies'))
   // let calendarDate = '';  // REMOVED - use observation store
   // let chartTime = '12:00'; // REMOVED - use observation store
 
-  type NatalChart = {
-    planets: Record<string, { lon: number; retro?: boolean; house?: number }>;
-    angles: { ASC: number; MC: number; DS: number; IC: number };
-    houses?: number[];
-    aspects?: Array<{ p1: string; p2: string; aspect: string; orb: number; off: number }>;
-    location: { tz: string; lat: number; lon: number };
-    moon_phase?: { name: string; angle: number };
-    sect?: string;
-    moon_lon?: number;
-    asc_lon?: number;
-  };
+  type NatalChart = KerykeionChart;
 
   interface AstrochartInstance {
     paper: { root: SVGElement };
@@ -403,48 +395,54 @@ const trailBodies = parseTrailBodies(Astro.url.searchParams.get('trail_bodies'))
     }
   }
 
-  function planetRow(name: string, planet: { lon: number; retro?: boolean }) {
-    const [degrees, minutes] = formatDegree(planet.lon % 30).split('°');
+  function planetRow(name: string, point: KerykeionPoint) {
+    const [degrees, minutes] = formatDegree(point.abs_pos % 30).split('°');
     return [
       pointLabel(name),
-      `${signOf(planet.lon)} ${degrees}°`,
+      `${signOf(point.abs_pos)} ${degrees}°`,
       minutes,
-      planet.retro ? '℞' : ''
+      point.retrograde ? '℞' : ''
     ];
   }
 
   function renderNatalData(chart: NatalChart) {
-    const planetRows = Object.entries(chart.planets).map(([name, planet]) => planetRow(name, planet));
+    const points = chart.subject.points;
+    const planetRows = Object.entries(points)
+      .filter(([name]) => !(ANGLE_POINTS as readonly string[]).includes(name))
+      .map(([name, point]) => planetRow(name, point));
     fillRows('planets-data', planetRows);
 
-    const angleRows = Object.entries(chart.angles).map(([name, lon]) => [
-      pointLabel(name),
-      `${signOf(lon)} ${formatDegree(lon % 30)}`,
-      formatDegree(lon)
-    ]);
+    const angleRows = ANGLE_POINTS.map((name) => {
+      const lon = points[name]?.abs_pos ?? 0;
+      return [
+        pointLabel(name),
+        `${signOf(lon)} ${formatDegree(lon % 30)}`,
+        formatDegree(lon),
+      ];
+    });
     fillRows('angles-data', angleRows);
 
-    const houses = chart.houses && chart.houses.length === 12
-      ? chart.houses
-      : Array.from({ length: 12 }, (_, i) => (chart.angles.ASC + i * 30) % 360);
+    const houses = chart.subject.houses.length === 12
+      ? chart.subject.houses
+      : Array.from({ length: 12 }, (_, i) => ((points.Ascendant?.abs_pos ?? 0) + i * 30) % 360);
     const houseRows = houses.map((lon, i) => [
       String(i + 1), `${signOf(lon)} ${formatDegree(lon % 30)}`, formatDegree(lon),
     ]);
     fillRows('houses-data', houseRows);
 
-    const aspectRows = (chart.aspects ?? []).map(a => [
-      `${pointLabel(a.p1)}–${pointLabel(a.p2)}`,
+    const aspectRows = (chart.aspects ?? []).map((a) => [
+      `${pointLabel(a.p1_name)}–${pointLabel(a.p2_name)}`,
       aspectPhrase(a.aspect),
-      formatDegree(Math.abs(a.orb))
+      formatDegree(Math.abs(a.orbit)),
     ]);
     fillRows('aspects-data', aspectRows);
 
     const moonSectBody = document.getElementById('moon-sect-data');
     if (moonSectBody) {
-      const moonPhase = chart.moon_phase;
-      const sect = chart.sect === 'DAY' ? 'Day chart' : chart.sect === 'NIGHT' ? 'Night chart' : chart.sect ?? 'N/A';
+      const moonPhase = chart.subject.lunar_phase;
+      const sect = chart.subject.is_diurnal ? 'Day chart' : 'Night chart';
       moonSectBody.innerHTML = `
-        <tr><th>${moonPhase?.name ?? 'Moon'}</th><td>${moonPhase ? formatDegree(moonPhase.angle) : 'N/A'}</td></tr>
+        <tr><th>${moonPhase?.moon_phase_name ?? 'Moon'}</th><td>${moonPhase ? formatDegree(moonPhase.degrees_between_s_m) : 'N/A'}</td></tr>
         <tr><th>Sect</th><td>${sect}</td></tr>
       `;
     }
@@ -464,59 +462,57 @@ const trailBodies = parseTrailBodies(Astro.url.searchParams.get('trail_bodies'))
     }
   }
 
-  function toAstroPlanets(chart: { planets: Record<string, { lon: number; retro?: boolean }> }) {
+  function toAstroPlanets(chart: NatalChart) {
     const planets: Record<string, [number, number]> = {};
-    for (const [name, p] of Object.entries(chart.planets)) {
-      // Rename to astrochart-compatible symbol names
-      planets[ASTRO_SYMBOL_NAMES[name] ?? name] = [p.lon, p.retro ? -1 : 1];
-    }
-    // South Node is the antipode of TrueNode
-    if (planets.NNode && !planets.SNode) {
-      planets.SNode = [(planets.NNode[0] + 180) % 360, -1];
+    for (const [name, point] of Object.entries(chart.subject.points)) {
+      if ((ANGLE_POINTS as readonly string[]).includes(name)) continue;
+      planets[ASTRO_SYMBOL_NAMES[name] ?? name] = [point.abs_pos, point.retrograde ? -1 : 1];
     }
     return planets;
   }
 
-  function cuspsOf(chart: { angles: { ASC: number }; houses?: number[] }) {
-    return chart.houses && chart.houses.length === 12
-      ? chart.houses
-      : Array.from({ length: 12 }, (_, i) => (chart.angles.ASC + i * 30) % 360);
+  function cuspsOf(chart: NatalChart) {
+    return chart.subject.houses.length === 12
+      ? chart.subject.houses
+      : Array.from({ length: 12 }, (_, i) => ((chart.subject.points.Ascendant?.abs_pos ?? 0) + i * 30) % 360);
   }
 
-  function toAstroData(chart: { planets: Record<string, { lon: number; retro?: boolean }>; angles: { ASC: number }; houses?: number[] }) {
+  function toAstroData(chart: NatalChart) {
     return { planets: toAstroPlanets(chart), cusps: cuspsOf(chart) };
   }
 
   function anglesOf(chart: NatalChart) {
+    const points = chart.subject.points;
     return {
-      As: [chart.angles.ASC],
-      Mc: [chart.angles.MC],
-      Ds: [chart.angles.DS],
-      Ic: [chart.angles.IC],
+      As: [points.Ascendant?.abs_pos ?? 0],
+      Mc: [points.Medium_Coeli?.abs_pos ?? 0],
+      Ds: [points.Descendant?.abs_pos ?? 0],
+      Ic: [points.Imum_Coeli?.abs_pos ?? 0],
     };
   }
 
   function buildAspects(chart: NatalChart) {
     return (chart.aspects ?? []).map((a) => ({
-      point: { name: a.p1, position: chart.planets[a.p1].lon },
-      toPoint: { name: a.p2, position: chart.planets[a.p2].lon },
+      point: { name: a.p1_name, position: chart.subject.points[a.p1_name]?.abs_pos ?? 0 },
+      toPoint: { name: a.p2_name, position: chart.subject.points[a.p2_name]?.abs_pos ?? 0 },
       aspect: {
         name: a.aspect,
         degree: ASPECT_ANGLE[a.aspect] ?? 0,
-        orbit: Math.abs(a.off),
+        orbit: Math.abs(a.orbit),
         color: aspectColor(a.aspect),
       },
-      precision: String(Math.abs(a.off)),
+      precision: String(Math.abs(a.diff)),
     }));
   }
 
-  // Fetch transit hits from Starluck forecast for drawing aspect lines in the biwheel.
-  // The old way (astrochart computing aspects internally) was in commit f0d84b4.
+  // Fetch transit events from the Kerykeion forecast for drawing aspect lines in
+  // the biwheel. The old way (astrochart computing aspects internally) was in
+  // commit f0d84b4.
   async function fetchTransitHits(
-    inner: { planets: Record<string, { lon: number; retro?: boolean }>; angles: { ASC: number } },
+    inner: NatalChart,
     timezone: string,
     date: string
-  ): Promise<TransitHit[]> {
+  ): Promise<TransitEvent[]> {
     try {
       const forecastResp = await fetch('/api/forecast', {
         method: 'POST',
@@ -533,7 +529,7 @@ const trailBodies = parseTrailBodies(Astro.url.searchParams.get('trail_bodies'))
       if (!forecastResp.ok) throw new Error(`Transit forecast failed (HTTP ${forecastResp.status}).`);
 
       const forecastData = await forecastResp.json();
-      return forecastData.transits as TransitHit[];
+      return forecastData.transits as TransitEvent[];
     } catch (error) {
       console.error('Unable to fetch transit hits:', error);
       return [];
@@ -582,16 +578,16 @@ const trailBodies = parseTrailBodies(Astro.url.searchParams.get('trail_bodies'))
     tooltip.style.top = `${y + 12}px`;
   }
 
-  function bodyLabel(name: string, planet: { lon: number; retro?: boolean; house?: number }): string {
-    const lon = ((planet.lon % 360) + 360) % 360;
+  function bodyLabel(name: string, point: KerykeionPoint): string {
+    const lon = ((point.abs_pos % 360) + 360) % 360;
     const label = pointLabel(name);
-    const glyph = SYMBOLS[label] ? `${SYMBOLS[label]} ` : '';
+    const glyph = SYMBOLS[name] ? `${SYMBOLS[name]} ` : '';
     const parts = [
       `${glyph}${label}`,
-      planet.retro ? '℞' : null,
+      point.retrograde ? '℞' : null,
       `${signOf(lon)} ${formatDegree(lon % 30)}`,
       formatDegree(lon),
-      planet.house ? `house ${planet.house}` : null,
+      point.house ? `house ${point.house.replace('_', ' ')}` : null,
     ].filter((part): part is string => part !== null);
     return parts.join(' · ');
   }
@@ -604,34 +600,20 @@ const trailBodies = parseTrailBodies(Astro.url.searchParams.get('trail_bodies'))
     return `${fromGlyph}${from} ${aspectPhrase(aspect)} ${toGlyph}${to} · orb ${formatDegree(orb)}`;
   }
 
-  // Every body in the wheel, in Starluck order: glyph id, position, retrograde.
+  // Every body in the wheel: glyph id, position, retrograde.
   function attachBodyTooltips(rootId: string, wheel: 'radix' | 'transit', chart: NatalChart): void {
     const wrapper = document.getElementById(`${rootId}-${wheel}-planets`);
     if (!wrapper) return;
-    const bySymbol = new Map<string, { name: string; planet: { lon: number; retro?: boolean; house?: number } }>();
-    for (const [name, planet] of Object.entries(chart.planets)) {
-      bySymbol.set(ASTRO_SYMBOL_NAMES[name] ?? name, { name, planet });
-    }
-    // South Node is the North Node's antipode and is drawn by toAstroPlanets,
-    // but Starluck sends only the North Node, so it needs a synthetic entry.
-    const northNode = bySymbol.get('NNode');
-    if (!bySymbol.has('SNode') && northNode) {
-      const { lon, retro, house } = northNode.planet;
-      bySymbol.set('SNode', {
-        name: 'SouthNode',
-        planet: {
-          lon: (lon + 180) % 360,
-          retro,
-          ...(house ? { house: ((house + 5) % 12) + 1 } : {}),
-        },
-      });
+    const bySymbol = new Map<string, { name: string; point: KerykeionPoint }>();
+    for (const [name, point] of Object.entries(chart.subject.points)) {
+      bySymbol.set(ASTRO_SYMBOL_NAMES[name] ?? name, { name, point });
     }
     const prefix = `${rootId}-${wheel}-planets-`;
     for (const glyph of Array.from(wrapper.children) as SVGElement[]) {
       if (!glyph.id.startsWith(prefix)) continue;
       const entry = bySymbol.get(glyph.id.slice(prefix.length));
       if (!entry) continue;
-      const label = bodyLabel(entry.name, entry.planet);
+      const label = bodyLabel(entry.name, entry.point);
       glyph.setAttribute('data-tooltip', label);
       // The glyph paints a 1.8px stroke over a transparent fill, so the pointer
       // has almost nothing to hit. "pointer-events: all" makes the shape's
@@ -755,7 +737,7 @@ const trailBodies = parseTrailBodies(Astro.url.searchParams.get('trail_bodies'))
   interface ChartBundle {
     inner: NatalChart;
     outer: NatalChart;
-    transitHits: TransitHit[];
+    transitHits: TransitEvent[];
     wallDate: string;
     wallTime: string;
     place: { id: string; label: string; latitude: number; longitude: number; timezone: string };
@@ -828,8 +810,9 @@ const trailBodies = parseTrailBodies(Astro.url.searchParams.get('trail_bodies'))
     const outer = chartData?.chart as NatalChart | undefined;
     if (!outer) throw new Error('Outer chart not available.');
 
-    // Transit hits from Starluck forecast feed both the transit aspect lines and
-    // the day panel. This replaces astrochart's internal aspect calculation.
+    // Transit events from the Kerykeion forecast feed both the transit aspect
+    // lines and the day panel. This replaces astrochart's internal aspect
+    // calculation.
     const transitHits = await fetchTransitHits(inner, place.timezone, wallDate);
 
     const bundle: ChartBundle = { inner, outer, transitHits, wallDate, wallTime, place };
@@ -996,7 +979,7 @@ const trailBodies = parseTrailBodies(Astro.url.searchParams.get('trail_bodies'))
   ): Promise<void> {
     const rootId = chart.paper.root.id;
     const selected = new Set(trailBodies());
-    const bodies = TRAIL_BODIES.filter((name) => selected.has(name) && bundle.outer.planets[name]);
+    const bodies = TRAIL_BODIES.filter((name) => selected.has(name) && bundle.outer.subject.points[name]);
     if (bodies.length === 0) return;
 
     const days = spanDays(trailSpanMonths());
@@ -1185,7 +1168,7 @@ const trailBodies = parseTrailBodies(Astro.url.searchParams.get('trail_bodies'))
     }
   }
 
-  // Natal: one radix wheel with Starluck's natal aspects.
+  // Natal: one radix wheel with Kerykeion's natal aspects.
   function renderNatalWheel(bundle: ChartBundle): void {
     const container = document.getElementById('natal-figure');
     if (!container) return;
@@ -1194,7 +1177,7 @@ const trailBodies = parseTrailBodies(Astro.url.searchParams.get('trail_bodies'))
     if (!chart) { showAstrochartMissing(container); return; }
 
     const radix = chart.radix(toAstroData(bundle.inner));
-    // Only angles go in addPointsOfInterest — TrueNode/SouthNode are already planets
+    // Only angles go in addPointsOfInterest — the lunar nodes are already points
     // via toAstroData() and render with proper glyphs (☊ ☋). addPointsOfInterest
     // renders them as simple placeholder dots instead.
     radix.addPointsOfInterest(anglesOf(bundle.inner));
@@ -1204,7 +1187,7 @@ const trailBodies = parseTrailBodies(Astro.url.searchParams.get('trail_bodies'))
   }
 
   // Transit: transiting planets placed in the natal houses/angles, with
-  // transit-to-natal aspect lines from Starluck's forecast hits.
+  // transit-to-natal aspect lines from the Kerykeion forecast events.
   function renderTransitWheel(bundle: ChartBundle): void {
     const container = document.getElementById('transit-figure');
     if (!container) return;
@@ -1271,7 +1254,7 @@ const trailBodies = parseTrailBodies(Astro.url.searchParams.get('trail_bodies'))
 
     // Draw aspects based on mode
     if (mode === 'transit') {
-      // Transit mode: draw transit aspects from Starluck forecast
+      // Transit mode: draw transit aspects from the Kerykeion forecast
       transit.aspects(toTransitAspects({ natal: bundle.inner, transit: bundle.outer, hits: bundle.transitHits }));
     } else {
       // Natal mode: draw natal aspects (keep outer wheel visible)
@@ -1323,7 +1306,7 @@ const trailBodies = parseTrailBodies(Astro.url.searchParams.get('trail_bodies'))
     if (!container) return;
     // The ephemeris is a table, not a lane chart: it has room for every body, so
     // the trail panel's body filter does not apply here.
-    const bodies = TRAIL_BODIES.filter((name) => bundle.outer.planets[name]);
+    const bodies = TRAIL_BODIES.filter((name) => bundle.outer.subject.points[name]);
     if (bodies.length === 0) {
       container.innerHTML = '<p>No bodies to show.</p>';
       return;
@@ -1375,23 +1358,23 @@ const trailBodies = parseTrailBodies(Astro.url.searchParams.get('trail_bodies'))
 
   /* ──► BiwheelChart.astro ── populateDayPanel (moon phase + transits) ────────── */
     async function populateDayPanel(
-    inner: { planets: Record<string, { lon: number; retro?: boolean }>; angles: { ASC: number } },
+    inner: NatalChart,
     timezone: string,
     date: string,
-    preFetchedHits?: TransitHit[]
+    preFetchedHits?: TransitEvent[]
   ) {
     const dayPanel = document.getElementById('day-panel');
     if (!dayPanel) return;
     const panel = dayPanel;
 
-    let hits: TransitHit[];
+    let hits: TransitEvent[];
 
     if (preFetchedHits) {
       // Use pre-fetched hits (from biwheel render) to avoid duplicate API call
-      const sorted = [...preFetchedHits].sort((a, b) => a.orb_diff - b.orb_diff);
+      const sorted = [...preFetchedHits].sort((a, b) => a.min_orb - b.min_orb);
       const seen = new Set<string>();
       hits = sorted.filter((hit) => {
-        const key = `${hit.transit}-${hit.aspect}-${hit.natal}`;
+        const key = `${hit.p1_name}-${hit.aspect}-${hit.p2_name}`;
         if (seen.has(key)) return false;
         seen.add(key);
         return true;
@@ -1414,10 +1397,10 @@ const trailBodies = parseTrailBodies(Astro.url.searchParams.get('trail_bodies'))
         if (!forecastResp.ok) throw new Error(`Transit forecast failed (HTTP ${forecastResp.status}).`);
 
         const forecastData = await forecastResp.json();
-        const sorted = [...(forecastData.transits as TransitHit[])].sort((a, b) => a.orb_diff - b.orb_diff);
+        const sorted = [...(forecastData.transits as TransitEvent[])].sort((a, b) => a.min_orb - b.min_orb);
         const seen = new Set<string>();
         hits = sorted.filter((hit) => {
-          const key = `${hit.transit}-${hit.aspect}-${hit.natal}`;
+          const key = `${hit.p1_name}-${hit.aspect}-${hit.p2_name}`;
           if (seen.has(key)) return false;
           seen.add(key);
           return true;
@@ -1436,14 +1419,14 @@ const trailBodies = parseTrailBodies(Astro.url.searchParams.get('trail_bodies'))
       // Get orb threshold from Alpine component on dayPanel
       const orbThreshold = (panel as unknown as { __x?: { $data?: { orbThreshold?: number } } }).__x?.$data?.orbThreshold ?? 3;
 
-      const filteredHits = hits.filter((hit) => Math.abs(hit.orb_diff) <= orbThreshold);
+      const filteredHits = hits.filter((hit) => hit.min_orb <= orbThreshold);
 
       const rows = filteredHits.map((hit) =>
         `<tr>
-          <td>${SYMBOLS[hit.transit] ?? pointLabel(hit.transit)}${hit.is_retrograde ? ' ℞' : ''}</td>
+          <td>${SYMBOLS[hit.p1_name] ?? pointLabel(hit.p1_name)}${hit.is_retrograde ? ' ℞' : ''}</td>
           <td>${aspectPhrase(hit.aspect)}</td>
-          <td>${SYMBOLS[hit.natal] ?? pointLabel(hit.natal)}</td>
-          <td>${formatDegree(hit.orb_diff)}</td>
+          <td>${SYMBOLS[hit.p2_name] ?? pointLabel(hit.p2_name)}</td>
+          <td>${formatDegree(hit.min_orb)}</td>
         </tr>`
       ).join('');
 

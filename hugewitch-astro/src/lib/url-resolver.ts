@@ -26,8 +26,6 @@ export interface PeopleFilterState {
   aspect: Record<string, boolean>;
   motion: Record<string, boolean>;
   mundaneTransits: boolean;
-  /** Show the full orb window for mundane rows instead of the peak day. */
-  mundaneSpan: boolean;
 }
 
 export function defaultPeopleFilters(): PeopleFilterState {
@@ -36,7 +34,6 @@ export function defaultPeopleFilters(): PeopleFilterState {
     aspect: Object.fromEntries([...majorAspects, ...minorAspects].map((item) => [item.name, item.on])),
     motion: { Direct: true, Retrograde: true },
     mundaneTransits: true,
-    mundaneSpan: false,
   };
 }
 
@@ -50,15 +47,10 @@ export function parsePeopleFilters(raw: string): PeopleFilterState {
     for (const name of Object.keys(state[group])) state[group][name] = false;
   }
   state.mundaneTransits = false;
-  state.mundaneSpan = false;
 
   for (const token of raw.split(URL_PEOPLE_SEPARATOR).map((t) => t.trim()).filter(Boolean)) {
     if (token === 'mundaneTransits') {
       state.mundaneTransits = true;
-      continue;
-    }
-    if (token === 'mundaneSpan') {
-      state.mundaneSpan = true;
       continue;
     }
     const [group, ...rest] = token.split(':');
@@ -81,7 +73,6 @@ export function serializePeopleFilters(state: PeopleFilterState): string {
     }
   }
   if (state.mundaneTransits) tokens.push('mundaneTransits');
-  if (state.mundaneSpan) tokens.push('mundaneSpan');
   return tokens.join(URL_PEOPLE_SEPARATOR);
 }
 
@@ -119,11 +110,6 @@ export function togglePeopleFilter(
 
   if (token === 'mundaneTransits') {
     state.mundaneTransits = checked;
-    return state;
-  }
-
-  if (token === 'mundaneSpan') {
-    state.mundaneSpan = checked;
     return state;
   }
 

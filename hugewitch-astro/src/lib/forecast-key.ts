@@ -1,8 +1,11 @@
 import { shortHash } from './pb-cache';
+import type { KerykeionChart } from '../types/chart';
 
-// Bump when Starluck's aspect set, orbs, or response shape changes. Cached
+type ChartLike = KerykeionChart | Record<string, unknown>;
+
+// Bump when Kerykeion's aspect set, orbs, or response shape changes. Cached
 // forecasts are keyed by this, so a bump invalidates every row.
-const CACHE_VERSION = 'v1';
+const CACHE_VERSION = 'v2';
 
 /**
  * Deterministic hash of the chart fields Starluck's forecast depends on.
@@ -11,35 +14,27 @@ const CACHE_VERSION = 'v1';
  * fills it in after hashing. Key order is normalized by sorting, so the hash
  * does not depend on object property order.
  */
-export function hashChart(chart: Record<string, unknown>): string {
+export function hashChart(chart: ChartLike): string {
   const canonical: Record<string, unknown> = {};
+  const subject = (chart as Record<string, unknown>)?.subject as Record<string, unknown> | undefined;
 
-  const planets = chart?.planets as Record<string, Record<string, unknown>> | undefined;
-  if (planets) {
-    const sortedPlanets: Record<string, unknown> = {};
-    for (const [name, data] of Object.entries(planets).sort(([a], [b]) => a.localeCompare(b))) {
-      sortedPlanets[name] = { lon: data.lon, retro: data.retro };
+  const points = subject?.points as Record<string, Record<string, unknown>> | undefined;
+  if (points) {
+    const sortedPoints: Record<string, unknown> = {};
+    for (const [name, data] of Object.entries(points).sort(([a], [b]) => a.localeCompare(b))) {
+      sortedPoints[name] = { abs_pos: data.abs_pos, retrograde: data.retrograde };
     }
-    canonical.planets = sortedPlanets;
+    canonical.points = sortedPoints;
   }
 
-  const houses = chart?.houses as number[] | undefined;
+  const houses = subject?.houses as number[] | undefined;
   if (houses) canonical.houses = houses;
-
-  const angles = chart?.angles as Record<string, unknown> | undefined;
-  if (angles) {
-    const sortedAngles: Record<string, unknown> = {};
-    for (const [name, value] of Object.entries(angles).sort(([a], [b]) => a.localeCompare(b))) {
-      sortedAngles[name] = value;
-    }
-    canonical.angles = sortedAngles;
-  }
 
   return shortHash(JSON.stringify(canonical));
 }
 
 export function buildCacheKey(
-  chart: Record<string, unknown>,
+  chart: ChartLike,
   start: string,
   days: number,
   stepHours: number,

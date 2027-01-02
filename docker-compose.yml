@@ -48,6 +48,22 @@ services:
     volumes:
       - ./data/ephe:/app/ephe:ro
 
+  kerykeion:
+    build:
+      context: .
+      dockerfile: Dockerfile.kerykeion
+    container_name: kerykeion
+    restart: unless-stopped
+    networks:
+      - mop_internal
+    ports:
+      - "127.0.0.1:8004:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
   astologue:
     # Deploy artifact only. Local dev runs the app on the host (`just dev`).
     profiles: ["prod"]
@@ -64,6 +80,7 @@ services:
     environment:
       PB_INTERNAL_URL: "http://astrologue_pb:8080"
       STARLUCK_API_URL: "http://starluck2:8000/api/v1"
+      KERYKEION_API_URL: "http://kerykeion:8000"
       # Iframe embeds. EMBED_TOKEN_SECRET signs the capability URLs the chart
       # drawer mints (16+ chars). PB_ADMIN_* let /embed/chart read a person
       # without a session; that client bypasses every collection rule, so keep
@@ -81,6 +98,8 @@ services:
       astrologue_pb:
         condition: service_healthy
       starluck2:
+        condition: service_started
+      kerykeion:
         condition: service_started
 volumes:
   astrologue_pb_data:

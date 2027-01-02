@@ -7,12 +7,13 @@ import { buildCacheKey, buildMundaneCacheKey, hashChart } from './forecast-key';
  */
 
 const baseChart = () => ({
-  planets: {
-    Sun: { lon: 12.5, retro: false, house: 1 },
-    Moon: { lon: 200.25, retro: true, house: 7 },
+  subject: {
+    points: {
+      Sun: { abs_pos: 12.5, retrograde: false, house: 'First_House' },
+      Moon: { abs_pos: 200.25, retrograde: true, house: 'Seventh_House' },
+    },
+    houses: [0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330],
   },
-  houses: [0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330],
-  angles: { ASC: 0, MC: 270 },
 });
 
 describe('hashChart', () => {
@@ -20,50 +21,47 @@ describe('hashChart', () => {
     expect(hashChart(baseChart())).toMatch(/^[0-9a-f]{16}$/);
   });
 
-  it('does not depend on chart, planet or angle key order', () => {
+  it('does not depend on chart or point key order', () => {
     const reordered = {
-      angles: { MC: 270, ASC: 0 },
-      houses: baseChart().houses,
-      planets: {
-        Moon: { lon: 200.25, retro: true, house: 7 },
-        Sun: { lon: 12.5, retro: false, house: 1 },
+      subject: {
+        houses: baseChart().subject.houses,
+        points: {
+          Moon: { abs_pos: 200.25, retrograde: true, house: 'Seventh_House' },
+          Sun: { abs_pos: 12.5, retrograde: false, house: 'First_House' },
+        },
       },
     };
     expect(hashChart(reordered)).toBe(hashChart(baseChart()));
   });
 
-  it('excludes the derived house field, which is filled in after hashing', () => {
+  it('excludes the house field', () => {
     const withHouses = baseChart();
-    delete (withHouses.planets.Sun as Record<string, unknown>).house;
-    delete (withHouses.planets.Moon as Record<string, unknown>).house;
+    delete (withHouses.subject.points.Sun as Record<string, unknown>).house;
+    delete (withHouses.subject.points.Moon as Record<string, unknown>).house;
     expect(hashChart(withHouses)).toBe(hashChart(baseChart()));
   });
 
-  it('hashes only lon and retro per planet', () => {
+  it('hashes only abs_pos and retrograde per point', () => {
     const extra = baseChart();
-    (extra.planets.Sun as Record<string, unknown>).speed = 1.02;
-    (extra.planets.Sun as Record<string, unknown>).sign = 'Aries';
+    (extra.subject.points.Sun as Record<string, unknown>).speed = 1.02;
+    (extra.subject.points.Sun as Record<string, unknown>).sign = 'Ari';
     expect(hashChart(extra)).toBe(hashChart(baseChart()));
   });
 
-  it('changes when a position, a retrograde flag, a house cusp or an angle changes', () => {
+  it('changes when a position, a retrograde flag or a house cusp changes', () => {
     const base = hashChart(baseChart());
 
     const moved = baseChart();
-    moved.planets.Sun.lon = 12.6;
+    moved.subject.points.Sun.abs_pos = 12.6;
     expect(hashChart(moved)).not.toBe(base);
 
     const direct = baseChart();
-    direct.planets.Moon.retro = false;
+    direct.subject.points.Moon.retrograde = false;
     expect(hashChart(direct)).not.toBe(base);
 
     const shifted = baseChart();
-    shifted.houses[1] = 31;
+    shifted.subject.houses[1] = 31;
     expect(hashChart(shifted)).not.toBe(base);
-
-    const tilted = baseChart();
-    tilted.angles.ASC = 1;
-    expect(hashChart(tilted)).not.toBe(base);
   });
 
   it('is stable for the same chart', () => {
@@ -74,7 +72,7 @@ describe('hashChart', () => {
 describe('buildCacheKey', () => {
   it('is version, chart hash, then the forecast window', () => {
     const key = buildCacheKey(baseChart(), '2026-01-01', 30, 1, 'UTC');
-    expect(key).toBe(`v1:${hashChart(baseChart())}:2026-01-01:30:1:UTC`);
+    expect(key).toBe(`v2:${hashChart(baseChart())}:2026-01-01:30:1:UTC`);
   });
 
   it('changes with every window parameter', () => {
@@ -88,7 +86,7 @@ describe('buildCacheKey', () => {
 
 describe('buildMundaneCacheKey', () => {
   it('is version, mundane, then the forecast window', () => {
-    expect(buildMundaneCacheKey('2026-01-01', 30, 1, 'UTC')).toBe('v1:mundane:2026-01-01:30:1:UTC');
+    expect(buildMundaneCacheKey('2026-01-01', 30, 1, 'UTC')).toBe('v2:mundane:2026-01-01:30:1:UTC');
   });
 
   it('changes with every window parameter', () => {

@@ -507,7 +507,7 @@ describe('buildCanonicalUrl', () => {
 
 describe('people filters URL param', () => {
   it('parses enabled filter tokens and ignores unknown ones', () => {
-    const state = parsePeopleFilters('natal:Sun,aspect:trine,motion:Direct,mundaneTransits,mundaneSpan,bogus:Nope');
+    const state = parsePeopleFilters('natal:Sun,aspect:trine,motion:Direct,mundaneTransits,bogus:Nope');
     expect(state.natal.Sun).toBe(true);
     expect(state.natal.Moon).toBe(false);
     expect(state.aspect.trine).toBe(true);
@@ -515,7 +515,6 @@ describe('people filters URL param', () => {
     expect(state.motion.Direct).toBe(true);
     expect(state.motion.Retrograde).toBe(false);
     expect(state.mundaneTransits).toBe(true);
-    expect(state.mundaneSpan).toBe(true);
   });
 
   it('round-trips through serialize/parse', () => {
@@ -556,12 +555,6 @@ describe('people filters URL param', () => {
       expect(state).toEqual(defaultPeopleFilters());
     });
 
-    it('toggles mundaneSpan', () => {
-      const on = togglePeopleFilter(null, 'mundaneSpan', true);
-      expect(on.mundaneSpan).toBe(true);
-      const off = togglePeopleFilter(serializePeopleFilters(on), 'mundaneSpan', false);
-      expect(off.mundaneSpan).toBe(false);
-    });
   });
 
   describe('setPeopleFilterGroup', () => {

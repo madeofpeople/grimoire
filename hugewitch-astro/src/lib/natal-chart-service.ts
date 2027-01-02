@@ -1,21 +1,23 @@
 // Natal chart computation.
 //
-// This service is a pure wrapper around Starluck's natal endpoint.
+// This service is a pure wrapper around the Kerykeion sidecar's natal endpoint.
 // It does not handle caching or database updates; it only performs the computation.
 
-import { postStarluck } from './starluck';
-import { DEFAULT_HOUSE_SYSTEM, type HouseSystem } from './house-system';
+import { postKerykeion } from './kerykeion';
+import { DEFAULT_HOUSE_SYSTEM, HOUSE_SYSTEM_IDENTIFIERS, type HouseSystem } from './house-system';
+import { wallToInstantCompatible } from './observation-time';
+import type { KerykeionChart } from '../types/chart';
 
-/** Starluck responded with a non-2xx status: a 502-worthy upstream failure. */
+/** Kerykeion responded with a non-2xx status: a 502-worthy upstream failure. */
 export class NatalChartError extends Error {
-  constructor(public status: number) {
-    super(`Starluck natal request failed: HTTP ${status}`);
+  constructor(public status: number, message?: string) {
+    super(message ?? `Kerykeion natal request failed: HTTP ${status}`);
   }
 }
 
 /**
  * Computes a natal chart from raw birth data.
- * 
+ *
  * @param birth_date - YYYY-MM-DD
  * @param birth_time - HH:mm
  * @param timezone - IANA timezone name
@@ -30,12 +32,24 @@ export async function computeNatalChart(
   lat: number,
   lon: number,
   houseSystem: HouseSystem = DEFAULT_HOUSE_SYSTEM,
-): Promise<Record<string, unknown>> {
-  const natal = await postStarluck('natal', {
-    datetime_local: `${birth_date} ${birth_time}`,
+): Promise<KerykeionChart> {
+  const [year, month, day] = birth_date.split('-').map(Number);
+  const [hour, minute] = birth_time.split(':').map(Number);
+  const resolved = wallToInstantCompatible(
+    { year, month, day, hour, minute, second: 0 },
     timezone,
-    location: { lat, lon },
-    house_system: houseSystem,
+  );
+  if (!resolved.ok) {
+    throw new NatalChartError(400, 'That local time does not exist in the selected timezone.');
+  }
+
+  const natal = await postKerykeion('natal', {
+    name: 'Chart',
+    iso_utc_time: resolved.instantUtc,
+    lat,
+    lng: lon,
+    tz_str: timezone,
+    houses_system_identifier: HOUSE_SYSTEM_IDENTIFIERS[houseSystem],
   });
 
   if (!natal.ok) {

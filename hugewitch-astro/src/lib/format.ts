@@ -4,7 +4,7 @@
 // chart re-render on every filter change, and constructing a formatter per
 // call is the expensive part.
 
-import { pointLabel } from './astrology';
+import { ASPECTS, pointLabel } from './astrology';
 
 const SHORT_DATE_FMT = new Intl.DateTimeFormat('en-US', {
   month: 'short',
@@ -72,18 +72,29 @@ export function aspectName(aspect: string) {
 }
 
 // Aspect names as used in a sentence: "Mars conjunct Sun", "Mars opposite Sun".
-const ASPECT_PHRASES: Record<string, string> = {
-  conjunction: 'conjunct',
-  opposition: 'opposite',
-  quincunx: 'inconjunct',
-  semisquare: 'semi-square',
-  sesquiquadrate: 'sesquisquare',
-  decile: 'semi-quintile',
-  tredecile: 'sesquiquintile',
+export function aspectPhrase(aspect: string) {
+  return ASPECTS[aspect.toLowerCase()]?.phrase ?? aspect;
+}
+
+const HOUSE_LABELS: Record<string, string> = {
+  First_House: '1st',
+  Second_House: '2nd',
+  Third_House: '3rd',
+  Fourth_House: '4th',
+  Fifth_House: '5th',
+  Sixth_House: '6th',
+  Seventh_House: '7th',
+  Eighth_House: '8th',
+  Ninth_House: '9th',
+  Tenth_House: '10th',
+  Eleventh_House: '11th',
+  Twelfth_House: '12th',
 };
 
-export function aspectPhrase(aspect: string) {
-  return ASPECT_PHRASES[aspect.toLowerCase()] ?? aspect;
+/** Kerykeion house name ("Ninth_House") to a short ordinal ("9th"). */
+export function houseLabel(house: string | null | undefined): string {
+  if (!house) return '';
+  return HOUSE_LABELS[house] ?? house;
 }
 
 // "Saturn ℞ trine Sun" — retrograde is marked, direct is implied.

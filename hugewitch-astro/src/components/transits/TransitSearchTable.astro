@@ -2,7 +2,7 @@
 // The Transit search table: every span is one row, sorted by peak, with no
 // grouping by transiting body. The search box filters these rows client-side,
 // so each row carries the text it can be matched on in `data-search`.
-import { aspectPhrase, formatDateRange, formatDegree, formatDuration, formatPeak } from '../../lib/format';
+import { aspectPhrase, formatDateRange, formatDegree, formatDuration, formatPeak, houseLabel } from '../../lib/format';
 import { aspectSymbols, natalSymbols, signLabel } from '../../lib/glyphs';
 import { pointLabel } from '../../lib/astrology';
 import type { TransitSpan } from '../../lib/transits';
@@ -60,7 +60,7 @@ const { spans, timeZone, canExtend } = Astro.props;
         <td>{formatDuration(span.firstDate, span.lastDate)}</td>
         <td class="transit-peak">{formatPeak(span.peakUtc, timeZone)}</td>
         <td>{formatDegree(span.peakOrb)}</td>
-        <td>{span.natalHouse}</td>
+        <td>{houseLabel(span.natalHouse)}</td>
         <td>{span.closest.is_retrograde ? '℞' : ''}</td>
         <td>{span.closest.is_combust ? 'C' : ''}</td>
       </tr>

@@ -15,13 +15,12 @@ This document is the single source of truth for application architecture. All ch
 | People-tab selection set | URL params `?people=pb_id1,pb_id2` + HTMX fetch to `/api/people` | No session storage |
 | People records | PocketBase `people` collection | Server-owned via HTMX; no local cache |
 | Profile default place | PocketBase `profile.default_observation_place` | Fallback: `FALLBACK_PLACE_ID` (NYC) |
-| Natal chart data | Starluck `natal` endpoint | Cached on the person record (`people.chart` + `chart_birth_hash`) |
-| Observation chart | Starluck `natal` via `/api/observation-chart` | Cached in PocketBase `natal_cache` |
-| Transit forecast | Starluck `forecast` via `/api/forecast` | Cached in PocketBase `transit_cache` |
-| Mundane forecast | Starluck `forecast` with `targets=transiting` via `/api/mundane` | Cached in PocketBase `transit_cache` |
-| Transiting body sign | Starluck `positions` via `/api/positions` | Daily samples, interpolated at the span peak; no cache (person-independent) |
+| Natal chart data | Kerykeion `natal` endpoint | Cached on the person record (`people.chart` + `chart_birth_hash`) |
+| Observation chart | Kerykeion `natal` via `/api/observation-chart` | Cached in PocketBase `natal_cache` |
+| Transit forecast | Kerykeion `forecast` via `/api/forecast` | Cached in PocketBase `transit_cache` |
+| Mundane forecast | Kerykeion `mundane` via `/api/mundane` | Cached in PocketBase `transit_cache` |
 
-**Astrology provider (provisional):** Starluck is the current source of truth for chart data. We reserve the right to switch providers — upstream's CLA assigns all contribution IP to MythLabs S.R.L. and permits relicensing, which we do not accept. The provider sits behind the `/api/*` routes and is not part of the frontend contract.
+**Astrology provider:** Kerykeion is the source of truth for natal, observation, forecast, and mundane data. Positions/stations still use Starluck until Phase 3 of the swap. The provider sits behind the `/api/*` routes and is not part of the frontend contract.
 
 ---
 
@@ -108,10 +107,10 @@ For each parameter, the resolver picks the first valid value in this order:
 ### `GET /api/chart?person=pb_id` — Natal chart for a person (Chart tab)
 **Response (200):**
 ```json
-{ "person": { /* PocketBase people record */ }, "chart": { /* Starluck natal response */ } }
+{ "person": { /* PocketBase people record */ }, "chart": { /* Kerykeion natal response: { subject, aspects } */ } }
 ```
-**Caching:** the chart is cached on the person record (`people.chart` + `chart_birth_hash`). On a cache hit the server returns the stored chart; on a miss it calls Starluck natal and stores the result.
-**Errors:** 400 (missing person id), 401 (unauthenticated), 404 (unknown person), 502 (Starluck HTTP error), 500 (exception)
+**Caching:** the chart is cached on the person record (`people.chart` + `chart_birth_hash`). On a cache hit the server returns the stored chart; on a miss it calls Kerykeion natal and stores the result.
+**Errors:** 400 (missing person id), 401 (unauthenticated), 404 (unknown person), 502 (Kerykeion HTTP error), 500 (exception)
 **Auth:** Cookie-based (credentials: include)
 
 ### `POST /api/chart` — Natal chart for raw birth data (People calendar)
@@ -125,9 +124,9 @@ For each parameter, the resolver picks the first valid value in this order:
 ```
 **Response (200):**
 ```json
-{ "chart": { /* Starluck natal response */ } }
+{ "chart": { /* Kerykeion natal response: { subject, aspects } */ } }
 ```
-**Errors:** 400 (validation), 502 (Starluck HTTP error), 500 (exception)
+**Errors:** 400 (validation), 502 (Kerykeion HTTP error), 500 (exception)
 **Auth:** Cookie-based (credentials: include)
 
 ### `POST /api/observation-chart` — Chart for observation instant + place
@@ -135,7 +134,7 @@ For each parameter, the resolver picks the first valid value in this order:
 ```json
 { "instantUtc": "ISO-UTC", "placeId": "geonames_id" }
 ```
-**Response (200):** `{ "chart": { /* Starluck natal response */ } }`
+**Response (200):** `{ "chart": { /* Kerykeion natal response: { subject, aspects } */ } }`
 **Caching:** `natal_cache` in PocketBase. `X-Cache: HIT|MISS` and `X-Cache-Key` headers.
 **Errors:** 400 (validation), 502, 500
 **Auth:** Cookie-based
@@ -151,14 +150,14 @@ For each parameter, the resolver picks the first valid value in this order:
   "timezone": "IANA" (optional, default UTC)
 }
 ```
-**Response (200):** Starluck forecast response (array of transit hits). Each hit carries `is_retrograde` (the transiting body), `natal_retrograde` (the natal body's fixed retro flag), and `speed` (the transiting body's longitude speed, degrees/day, negative = retrograde).
+**Response (200):** `{ "transits": [ /* Kerykeion transit events */ ] }`. Each event carries `p1_name`, `p2_name`, `aspect`, `applying_start`, `exact_moment`, `separating_end`, `min_orb`, `orb_rate`, `is_retrograde`, `natal_retrograde`, `is_combust`, `natal_house`, `speed`, `clamped`.
 **Caching:** `transit_cache` in PocketBase. `X-Cache: HIT|MISS` and `X-Cache-Key` headers.
 **Errors:** 400 (validation), 502, 500
 **Auth:** Cookie-based
 
 ### `GET /api/mundane?start=&days=&step_hours=` — Planet-to-planet (mundane) forecast
 **Query:** `start` (YYYY-MM-DD), `days` (1..365), `step_hours` (optional, default 1)
-**Response (200):** `{ "transits": [ /* Starluck TransitHit[] */ ] }` — `transit`/`natal` are the two bodies of the pair; `natal_house` is `0`; `is_retrograde` is the `transit` body's flag and `natal_retrograde` is the `natal` body's flag. The People calendar's motion filter treats a pair as Retrograde when either body is retrograde. The People calendar's `people_orb` and `mundaneSpan` are display controls; they do not change the API request.
+**Response (200):** `{ "transits": [ /* Kerykeion transit events */ ] }` — `p1_name`/`p2_name` are the two bodies of the pair; `natal_house` is `null`; `is_retrograde` is the `p1_name` body's flag and `natal_retrograde` is the `p2_name` body's flag. The People calendar's motion filter treats a pair as Retrograde when either body is retrograde. The People calendar's `people_orb` is a display control; it does not change the API request.
 **Caching:** `transit_cache` in PocketBase, key `v1:mundane:<start>:<days>:<step_hours>:<timezone>`. `X-Cache: HIT|MISS` and `X-Cache-Key` headers.
 **Errors:** 400 (validation), 502, 500
 **Auth:** Cookie-based
@@ -249,13 +248,13 @@ No Astro route exposes this yet.
 | Cache | Key | Invalidation | Max Age | Location |
 |-------|-----|--------------|---------|----------|
 | Natal chart (person) | `chart_birth_hash = `${birth_date}\|${birth_time}\|${birth_city_id}`` | Birth data change → hash mismatch → recompute | N/A (stored on the person record) | PocketBase `people.chart` |
-| Observation chart | `v1:<hash of wallDate\|wallTime\|timezone\|lat\|lon>` | Input change → key mismatch → recompute | N/A | PocketBase `natal_cache` |
-| Transit forecast | `v1:<chart hash>:<start>:<days>:<step_hours>:<timezone>` | Input change → key mismatch → recompute | N/A | PocketBase `transit_cache` |
-| Mundane forecast | `v1:mundane:<start>:<days>:<step_hours>:<timezone>` | Input change → key mismatch → recompute | N/A | PocketBase `transit_cache` |
+| Observation chart | `v3:<hash of wallDate\|wallTime\|timezone\|lat\|lon>` | Input change → key mismatch → recompute | N/A | PocketBase `natal_cache` |
+| Transit forecast | `v2:<chart hash>:<start>:<days>:<step_hours>:<timezone>` | Input change → key mismatch → recompute | N/A | PocketBase `transit_cache` |
+| Mundane forecast | `v2:mundane:<start>:<days>:<step_hours>:<timezone>` | Input change → key mismatch → recompute | N/A | PocketBase `transit_cache` |
 | People list | PocketBase record ID | Server-owned via HTMX | N/A (authoritative) | Server (no client cache) |
 | Observation place | GeoNames ID | N/A (resolved via `/api/cities`) | N/A | In-memory `observation-state.ts` |
 
-**Rule:** Starluck is the source of truth for all astrology. The frontend never computes aspects, houses, or planetary positions. Aspect orbs are defined server-side in Starluck's `ASPECTS_DEG`; do not duplicate. The People calendar's `people_orb` is a display filter over the server-returned hits; it does not redefine the aspect orb.
+**Rule:** Kerykeion is the source of truth for natal, observation, forecast, and mundane data (positions/stations still Starluck until Phase 3). The frontend never computes aspects, houses, or planetary positions. Aspect orbs are defined server-side in Kerykeion's `active_aspects`; do not duplicate. The People calendar's `people_orb` is a display filter over the server-returned events; it does not redefine the aspect orb.
 
 ---
 
@@ -265,7 +264,7 @@ No Astro route exposes this yet.
 |-----------|----------------|-------------|-------|
 | `index.astro` | Layout, tab bar, store registration, bootstrap | — | Only page; all components are islands |
 | `BiwheelChart` | Chart sub-views: Natal (single radix wheel), Transit (transiting planets in natal houses/angles), Biwheel (inner natal + outer observation), Trail (transiting bodies over natal houses with motion trails and station markers from `/api/positions` + `/api/stations`, no aspect lines), Ephemeris (grid of the same bodies over the `trail_span` window from the same two endpoints, stations highlighted), Table (the natal tables alone, single instance); aspect lines, tooltips, day panel | Inner: `/api/chart?person=pb_id` (JSON; person selected via URL param `?person=pb_id`), Outer: `/api/observation-chart` (instant+place), Day panel: `/api/forecast` | Uses vendored `astrochart` UMD global. One fetch bundle (inner + outer + forecast hits) is cached client-side and shared by all three sub-views; switching `chart_type` re-renders from cache. |
-| `PeopleView` | People list rendered server-side via HTMX; add/edit/delete/bulk actions | People selection via URL params `?people=pb_id1,pb_id2`; calendar filters via URL param `?people_filters=` (no Alpine store); Calendar uses `/api/forecast` per person and `/api/mundane` for the mundane layer; orb slider via `?people_orb=`; `mundaneSpan` toggle |
+| `PeopleView` | People list rendered server-side via HTMX; add/edit/delete/bulk actions | People selection via URL params `?people=pb_id1,pb_id2`; calendar filters via URL param `?people_filters=` (no Alpine store); Calendar uses `/api/forecast` per person and `/api/mundane` for the mundane layer; orb slider via `?people_orb=` |
 | `ProfileSettings` | Auth, profile default place, sign out | PocketBase auth, `/api/cities` for place picker | |
 | `PeopleBulkTab` | Bulk people table + CSV import/export field | `/api/people?view=table`, `/api/people?view=csv`, `/api/people/import` | The CSV field is a **projection** of `people`, not a store: the server renders it from PocketBase and the import route writes back through the people API |
 | `Header` | Date/time pickers, place picker, tab indicator | `observationStore()`, `tab-state.ts` | |
@@ -281,19 +280,19 @@ No Astro route exposes this yet.
 
 Both transit tabs share one view script, `src/scripts/transit-view.ts`. `initTransitView(config)` takes the tab key, URL prefix, element ids and refresh event, so the window wheel, orb slider, filter fieldsets, location select, row tooltip and (for the search tab) the client-side query filter are written once. The Transits tab passes `accordions: true`; the search tab passes `queryId`.
 
-**Transit signs:** Starluck's forecast hits carry no longitude, so a span's `sign` is the transiting body's sign at its peak, read from the `positions` series (`attachSigns` in `src/lib/transits.ts`). The series is sampled daily and interpolated, which is accurate to ~0.05° for the fastest body. Signs are decoration: a failed positions call leaves the list intact, unsigned.
+**Transit signs:** Forecast events carry no longitude, so a span's `sign` is the transiting body's sign at its peak, read from the `positions` series (`attachSigns` in `src/lib/transits.ts`). The series is sampled daily and interpolated, which is accurate to ~0.05° for the fastest body. Signs are decoration: a failed positions call leaves the list intact, unsigned.
 
 **Legacy fragment path:** `/api/people` still returns HTML built by string concatenation in `src/lib/people-fragment.ts`. New fragments belong in `src/pages/fragments`.
 
 **Data flow for Chart tab:**
 ```
-person selected via URL param `?person=pb_id` → chart-person.ts fetches `/api/chart?person=pb_id` → server resolves person + cached chart (Starluck on miss) → { person, chart } → chartPerson Alpine store (header projection) + onChart(chartJson) → BiwheelChart.renderChartTab() → chart:person-loaded event
+person selected via URL param `?person=pb_id` → chart-person.ts fetches `/api/chart?person=pb_id` → server resolves person + cached chart (Kerykeion on miss) → { person, chart } → chartPerson Alpine store (header projection) + onChart(chartJson) → BiwheelChart.renderChartTab() → chart:person-loaded event
 observation change → observationStore.subscribe() → syncUrl() → BiwheelChart.observationUnsubscribe → renderBiwheel() → POST /api/observation-chart → outer chart → POST /api/forecast → day panel
 ```
 
 **Data flow for People tab:**
 ```
-People selection via URL params `?people=pb_id1,pb_id2` → HTMX fetches people list from `/api/people` → server-rendered people HTML → PeopleView renders selection UI → for each selected person: POST /api/forecast (natal chart) → render calendar; mundane layer: GET /api/mundane (targets=transiting) → render calendar; `people_orb` narrows the span (bracketing samples kept), `mundaneSpan` switches peak day vs orb window
+People selection via URL params `?people=pb_id1,pb_id2` → HTMX fetches people list from `/api/people` → server-rendered people HTML → PeopleView renders selection UI → for each selected person: POST /api/forecast (natal chart) → render calendar; mundane layer: GET /api/mundane → render calendar; `people_orb` filters by peak orb
 ```
 
 ---
@@ -335,14 +334,14 @@ Styles live in `src/styles/` as Sass partials, `@use`d by `index.scss`. Componen
 - `person` = single Chart-tab selection (exactly one), selected via URL param, chart fetched via HTMX
 - `chart_type` = Chart-tab sub-view: `natal` | `transit` | `biwheel` | `trail` | `ephemeris` | `table`. Absent = `biwheel`. Written only on the Chart tab; unknown values warn and fall back to `biwheel`. `trail` and `ephemeris` read the view param `trail_span` (1/3/6/12/18/24/36 months, default 3).
 - `people` = People-tab selection set (comma-separated, PB order), server-owned via HTMX + URL
-- `people_filters` = People-tab calendar filters, comma-separated enabled tokens (`group:name`, e.g. `natal:Sun`, `aspect:trine`, `motion:Direct`, `mundaneTransits`, `mundaneSpan`). Absent = transit-config defaults. Written only on the People tab. `mundaneSpan` shows the full orb window for mundane rows instead of the peak day.
+- `people_filters` = People-tab calendar filters, comma-separated enabled tokens (`group:name`, e.g. `natal:Sun`, `aspect:trine`, `motion:Direct`, `mundaneTransits`). Absent = transit-config defaults. Written only on the People tab.
 - `transit_filters` = Transits-tab filters, same token format as `people_filters`. Absent = transit-config defaults.
-- `transit_orb` = Transits-tab orb limit in degrees (`0`–`1.6`). Absent = `MAX_ORB`.
-- `people_orb` = People-tab orb limit in degrees (`0.1`–`1.6`). Absent = `MAX_ORB`. Display filter: the span is the days within this orb of exact; the samples bracketing the exact crossing are always kept. In span mode (`mundaneSpan`) it is the orb window width; in peak mode it is a filter.
+- `transit_orb` = Transits-tab orb limit in degrees (`0`–`3.0`). Absent = `MAX_ORB`.
+- `people_orb` = People-tab orb limit in degrees (`0.1`–`3.0`). Absent = `MAX_ORB`. Display filter: keeps events whose `min_orb` (peak orb) is within the limit.
 - `transit_open` = Transits-tab open accordions, comma-separated transiting planet names.
 - `transit_span` = Transits-tab window in months (`1`–`12`). Absent = `DEFAULT_SPAN_MONTHS`.
 - `transit-search_filters` = Transit-search-tab filters, same token format as `people_filters`. Absent = transit-config defaults. Independent of `transit_filters`.
-- `transit-search_orb` = Transit-search-tab orb limit in degrees (`0`–`1.6`). Absent = `MAX_ORB`.
+- `transit-search_orb` = Transit-search-tab orb limit in degrees (`0`–`3.0`). Absent = `MAX_ORB`.
 - `transit-search_span` = Transit-search-tab window in months (`1`–`12`). Absent = `DEFAULT_SPAN_MONTHS`.
 - `transit-search_q` = Transit-search-tab query. The list is filtered client-side from the rendered rows, so the parameter is read by the view script, not the fragment route.
 - `date` = observation instant UTC (ISO, seconds precision)
@@ -360,9 +359,9 @@ Styles live in `src/styles/` as Sass partials, `@use`d by `index.scss`. Componen
 1. **Single URL writer:** Only `url-state.ts` calls `history.replaceState` or builds canonical URLs. View-local parameters (`transit_*`) are written through `setViewParam()` there.
 2. **Initialization barrier:** No URL write before `lifecycle = AppLifecycle.READY` (step 3i).
 3. **First write uses resolved state:** Step 3j writes `resolved.*`, not store re-reads.
-4. **Starluck is source of truth:** No client-side astrology computation. A transit's sign is read from Starluck's `positions` series, never derived from the natal longitude and the aspect angle.
-5. **Aspects from Starluck:** Pass returned aspect list to renderer; do not recompute.
-6. **Chart cusps:** Equal 30° from ASC (`cusps[i] = (ASC + i*30) % 360`), not whole-sign.
+4. **Kerykeion is source of truth:** No client-side astrology computation. A transit's sign is read from the engine's `positions` series, never derived from the natal longitude and the aspect angle. (Positions/stations still Starluck until Phase 3.)
+5. **Aspects from Kerykeion:** Pass returned aspect list to renderer; do not recompute.
+6. **Chart cusps:** Cusps come from the engine for the requested house system; equal 30° from ASC only as a fallback.
 7. **URL-only persistence:** Application state is persisted only in the URL (no session storage or localStorage).
 8. **Error identity:** Errors carry enough context to distinguish auth expiry, validation, network, server error.
 9. **No duplicate loaders:** `loadPeopleSafely` at bootstrap validates URL IDs; `/api/people` is the single server-side list source.

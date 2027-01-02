@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-import { getMundaneForecast, StarluckHttpError } from '../../lib/forecast-service';
+import { getMundaneForecast, KerykeionHttpError } from '../../lib/forecast-service';
 import { jsonError, withCacheHeaders, withUser } from '../../lib/http';
 
 export const GET: APIRoute = withUser(async ({ url, pb, user }) => {
@@ -22,8 +22,8 @@ export const GET: APIRoute = withUser(async ({ url, pb, user }) => {
     const forecastResult = await getMundaneForecast(pb, user.id, start, days, stepHours, 'UTC');
     return withCacheHeaders(Response.json({ transits: forecastResult.transits }), forecastResult.cache, forecastResult.key);
   } catch (error) {
-    if (error instanceof StarluckHttpError) {
-      console.error(`Starluck mundane forecast request failed: HTTP ${error.status}`);
+    if (error instanceof KerykeionHttpError) {
+      console.error(`Kerykeion mundane forecast request failed: HTTP ${error.status}`);
       return jsonError(`Mundane forecast failed (API HTTP ${error.status}).`, 502);
     }
     console.error('Unable to fetch mundane forecast:', error);

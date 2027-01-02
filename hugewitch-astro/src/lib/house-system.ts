@@ -6,6 +6,13 @@ export type HouseSystem = (typeof HOUSE_SYSTEMS)[number];
 
 export const DEFAULT_HOUSE_SYSTEM: HouseSystem = 'EQUAL';
 
+/** Kerykeion house system identifiers. */
+export const HOUSE_SYSTEM_IDENTIFIERS: Record<HouseSystem, 'A' | 'P' | 'W'> = {
+  EQUAL: 'A',
+  PLACIDUS: 'P',
+  WHOLE: 'W',
+};
+
 export const HOUSE_SYSTEM_LABELS: Record<HouseSystem, string> = {
   EQUAL: 'Equal',
   PLACIDUS: 'Placidus',

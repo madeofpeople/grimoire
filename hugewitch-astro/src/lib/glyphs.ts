@@ -4,24 +4,17 @@
 // glyph in the UI font rather than as a colour emoji. Same rule as the chart's
 // SIGN_GLYPHS: astro symbols are glyphs, never emoji.
 
+import { ASPECTS, SYMBOLS } from './astrology';
+
 /** Force text presentation for a glyph that also has an emoji presentation. */
 const text = (glyph: string) => `${glyph}\uFE0E`;
 
-export const aspectSymbols: Record<string, string> = {
-  conjunction: text('☌'),
-  opposition: text('☍'),
-  trine: text('△'),
-  square: text('□'),
-  sextile: text('⚹'),
-  quincunx: text('⚻'),
-  semisextile: text('⚺'),
-  semisquare: text('∠'),
-  sesquiquadrate: text('⚼'),
-  quintile: text('⬠'),
-  biquintile: text('±'),
-  decile: text('⯑'),
-  tredecile: text('⯑'),
-};
+/** ASCII angle labels stay plain; astrological glyphs get the text selector. */
+const glyph = (value: string) => (/^[A-Z]+$/.test(value) ? value : text(value));
+
+export const aspectSymbols: Record<string, string> = Object.fromEntries(
+  Object.entries(ASPECTS).map(([name, meta]) => [name, text(meta.symbol)]),
+);
 
 export const signSymbols: Record<string, string> = {
   Aries: text('♈'),
@@ -44,22 +37,6 @@ export function signLabel(sign: string | undefined): string {
   return `${signSymbols[sign] ?? ''} ${sign}`.trim();
 }
 
-export const natalSymbols: Record<string, string> = {
-  Sun: text('☉'),
-  Moon: text('☽'),
-  Mercury: text('☿'),
-  Venus: text('♀'),
-  Mars: text('♂'),
-  Jupiter: text('♃'),
-  Saturn: text('♄'),
-  Uranus: text('♅'),
-  Neptune: text('♆'),
-  Pluto: text('♇'),
-  TrueNode: text('☊'),
-  Chiron: text('⚷'),
-  PartOfFortune: text('⊕'),
-  ASC: 'AC',
-  MC: 'MC',
-  DS: 'DC',
-  IC: 'IC',
-};
+export const natalSymbols: Record<string, string> = Object.fromEntries(
+  Object.entries(SYMBOLS).map(([name, value]) => [name, glyph(value)]),
+);
