@@ -1,7 +1,6 @@
 // Shared button variants. The markup is Button.astro.
 
 @use 'mixins/buttons' as buttons;
-@use 'mixins/surface';
 
 .button {
   display: inline-flex;
@@ -22,21 +21,29 @@
   @include buttons.button-text-link;
 }
 
-// Chart-type tab (Natal / Transit / Biwheel).
+// Chart-type tab (Natal / Transit / Biwheel / Trail / Ephemeris / Table).
+// Low-profile text tab with an underline active state, matching the primary
+// result tabs. No box outline.
 .button--chart-tab {
-  padding: 8px 16px;
-  @include surface.bordered;
-  border-radius: var(--radius-sm);
+  padding: 6px 12px;
+  border: 0;
+  border-bottom: 3px solid var(--color-transparent);
+  border-radius: 0;
   background: var(--color-transparent);
-  color: var(--color-primary);
+  color: var(--color-hint);
   font: var(--font-button);
 
+  &:hover {
+    color: var(--color-primary);
+  }
+
   &[aria-selected="true"] {
-    background: var(--color-border);
+    color: var(--color-primary);
+    border-bottom-color: var(--color-primary);
   }
 
   &:focus-visible {
     outline: 2px solid var(--color-primary);
-    outline-offset: 2px;
+    outline-offset: -2px;
   }
 }

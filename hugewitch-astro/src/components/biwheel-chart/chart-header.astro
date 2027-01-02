@@ -1,11 +1,11 @@
 ---
 interface Props {
-  caption?: string;
   showModeSwitch?: boolean;
+  showTrailControl?: boolean;
 }
 const {
-  caption = 'Inner: Natal Chart | Outer: Transits',
   showModeSwitch = true,
+  showTrailControl = false,
 } = Astro.props;
 ---
 
@@ -23,6 +23,11 @@ const {
       </dile-switch>
     </div>
   )}
-  <p class="biwheel-caption">{caption}</p>
+  {showTrailControl && (
+    <div class="chart-trail-control">
+      <span class="chart-trail-label">Trail window</span>
+      <dile-wheel-picker class="chart-trail-span" visibleitems="3" label="Trail window"></dile-wheel-picker>
+    </div>
+  )}
   <time class="biwheel-time" x-text="$store.biwheelObservation.dateTime"></time>
 </div>

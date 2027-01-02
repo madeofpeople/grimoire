@@ -20,6 +20,8 @@ This document is the single source of truth for application architecture. All ch
 | Transit forecast | Starluck `forecast` via `/api/forecast` | Cached in PocketBase `transit_cache` |
 | Mundane forecast | Starluck `forecast` with `targets=transiting` via `/api/mundane` | Cached in PocketBase `transit_cache` |
 
+**Astrology provider (provisional):** Starluck is the current source of truth for chart data. We reserve the right to switch providers — upstream's CLA assigns all contribution IP to MythLabs S.R.L. and permits relicensing, which we do not accept. The provider sits behind the `/api/*` routes and is not part of the frontend contract.
+
 ---
 
 ## 2. One Owner Per Fact
@@ -30,7 +32,7 @@ This document is the single source of truth for application architecture. All ch
 | Observation instant | `observation-state.ts` → `_instantUtc` | `date` | None |
 | Observation place | `observation-state.ts` → `_place` | `place` | Profile default → fallback |
 | Chart person | URL param `?person=pb_id` + JSON fetch to `/api/chart` | `person` | PocketBase `people` record + cached chart |
-| Chart sub-view | URL param `?chart_type=` (`natal` \| `transit` \| `biwheel`) | `chart_type` | None (default `biwheel`) |
+| Chart sub-view | URL param `?chart_type=` (`natal` \| `transit` \| `biwheel` \| `trail` \| `ephemeris` \| `table`) | `chart_type` | None (default `biwheel`) |
 | People selection | URL params `?people=pb_id1,pb_id2` + HTMX | `people` (comma-separated, PB order) | Server-owned via HTMX; no local Alpine store |
 | Filter groups | URL params (`transit_filters`, `people_filters`) | Same params | None |
 | Transits view state | URL params (`transit_filters`, `transit_orb`, `transit_open`, `transit_span`) | Same params | None |
@@ -148,7 +150,7 @@ For each parameter, the resolver picks the first valid value in this order:
   "timezone": "IANA" (optional, default UTC)
 }
 ```
-**Response (200):** Starluck forecast response (array of transit hits). Each hit carries `is_retrograde` (the transiting body) and `natal_retrograde` (the natal body's fixed retro flag).
+**Response (200):** Starluck forecast response (array of transit hits). Each hit carries `is_retrograde` (the transiting body), `natal_retrograde` (the natal body's fixed retro flag), and `speed` (the transiting body's longitude speed, degrees/day, negative = retrograde).
 **Caching:** `transit_cache` in PocketBase. `X-Cache: HIT|MISS` and `X-Cache-Key` headers.
 **Errors:** 400 (validation), 502, 500
 **Auth:** Cookie-based
@@ -159,6 +161,55 @@ For each parameter, the resolver picks the first valid value in this order:
 **Caching:** `transit_cache` in PocketBase, key `v1:mundane:<start>:<days>:<step_hours>:<timezone>`. `X-Cache: HIT|MISS` and `X-Cache-Key` headers.
 **Errors:** 400 (validation), 502, 500
 **Auth:** Cookie-based
+
+### Starluck `POST /api/v1/positions` — Body motion series (transit trail data)
+No Astro route exposes this yet; the trail layer consumes it directly when built. Call it through the existing Starluck client, do not recompute astrology in the frontend.
+**Request:**
+```json
+{
+  "start_date": "ISO local datetime",
+  "timezone": "IANA",
+  "days": 1..365,
+  "step_hours": 1..744,
+  "bodies": ["Mercury", "Mars"]
+}
+```
+`bodies` is optional; omitted means every body. `step_hours` is uniform across bodies.
+**Response (200):** `{ "start_utc", "end_utc", "step_hours", "bodies": { "<Body>": { "t": [epoch seconds], "lon": [deg], "speed": [deg/day] } } }` — structure of arrays per body, `lon`/`speed` rounded to 4 decimals, `speed < 0` = retrograde.
+**No cache.** Pure function of the request; cheap enough to call per window.
+
+### Starluck `POST /api/v1/stations` — Retrograde/direct stations in a window
+No Astro route exposes this yet.
+**Request:**
+```json
+{
+  "start_date": "ISO local datetime",
+  "timezone": "IANA",
+  "days": 1..365,
+  "step_hours": 1..168 (optional, default 6),
+  "bodies": ["Mercury", "Mars"]
+}
+```
+**Response (200):** `{ "start_utc", "end_utc", "stations": [{ "body", "when_utc", "lon", "station": "retrograde"|"direct", "speed" }] }`, sorted by time. `lon` is the station degree; `speed` is the bracketed crossing (near zero).
+**Rules:** a sign flip of the measured speed counts only if the new sign persists for at least 5 days (drops osculating wobble). **TrueNode is excluded by default** — its osculating speed flips sign on a loop but the node is treated as always retrograde; request it explicitly in `bodies` to see those flips.
+**No cache.**
+
+### `POST /api/positions` — Body motion series (transit trail data)
+**Request:**
+```json
+{ "start": "YYYY-MM-DD", "timezone": "IANA", "days": 1..365, "step_hours": 1..744, "bodies": ["Mercury"] }
+```
+`bodies` optional (all bodies when omitted). `start` is local midnight in `timezone`.
+**Response (200):** Starluck `PositionsResponse` — `{ start_utc, end_utc, step_hours, bodies: { "<Body>": { t: [epoch s], lon: [deg], speed: [deg/day] } } }`. `speed < 0` = retrograde.
+**Caching:** none — pure function, cheap upstream. `X-Cache` not set.
+**Errors:** 400 (validation), 502, 500
+**Auth:** Cookie-based (superuser or user session).
+
+### `POST /api/stations` — Retrograde/direct stations in a window
+**Request:** `{ "start", "timezone", "days", "step_hours" (default 6), "bodies"? }`
+**Response (200):** Starluck `StationsResponse` — `{ start_utc, end_utc, stations: [{ body, when_utc, lon, station: "retrograde"|"direct", speed }] }`.
+**Rules:** 5-day dwell guard; TrueNode excluded unless requested in `bodies`.
+**Caching:** none. **Errors:** 400, 502, 500. **Auth:** Cookie-based.
 
 ### `GET /api/cities?q=` — City search
 **Response:** `{ "cities": [{ id, label, latitude, longitude, timezone }] }`
@@ -212,7 +263,7 @@ For each parameter, the resolver picks the first valid value in this order:
 | Component | Responsibility | Data Source | Notes |
 |-----------|----------------|-------------|-------|
 | `index.astro` | Layout, tab bar, store registration, bootstrap | — | Only page; all components are islands |
-| `BiwheelChart` | Chart sub-views: Natal (single radix wheel), Transit (transiting planets in natal houses/angles), Biwheel (inner natal + outer observation); aspect lines, tooltips, day panel | Inner: `/api/chart?person=pb_id` (JSON; person selected via URL param `?person=pb_id`), Outer: `/api/observation-chart` (instant+place), Day panel: `/api/forecast` | Uses vendored `astrochart` UMD global. One fetch bundle (inner + outer + forecast hits) is cached client-side and shared by all three sub-views; switching `chart_type` re-renders from cache. |
+| `BiwheelChart` | Chart sub-views: Natal (single radix wheel), Transit (transiting planets in natal houses/angles), Biwheel (inner natal + outer observation), Trail (transiting bodies over natal houses with motion trails and station markers from `/api/positions` + `/api/stations`, no aspect lines), Ephemeris (grid of the same bodies over the `trail_span` window from the same two endpoints, stations highlighted), Table (the natal tables alone, single instance); aspect lines, tooltips, day panel | Inner: `/api/chart?person=pb_id` (JSON; person selected via URL param `?person=pb_id`), Outer: `/api/observation-chart` (instant+place), Day panel: `/api/forecast` | Uses vendored `astrochart` UMD global. One fetch bundle (inner + outer + forecast hits) is cached client-side and shared by all three sub-views; switching `chart_type` re-renders from cache. |
 | `PeopleView` | People list rendered server-side via HTMX; add/edit/delete/bulk actions | People selection via URL params `?people=pb_id1,pb_id2`; calendar filters via URL param `?people_filters=` (no Alpine store); Calendar uses `/api/forecast` per person and `/api/mundane` for the mundane layer; orb slider via `?people_orb=`; `mundaneSpan` toggle |
 | `ProfileSettings` | Auth, profile default place, sign out | PocketBase auth, `/api/cities` for place picker | |
 | `PeopleBulkTab` | Bulk people table + CSV import/export field | `/api/people?view=table`, `/api/people?view=csv`, `/api/people/import` | The CSV field is a **projection** of `people`, not a store: the server renders it from PocketBase and the import route writes back through the people API |
@@ -273,7 +324,7 @@ Styles live in `src/styles/` as Sass partials, `@use`d by `index.scss`. Componen
 ```
 
 - `person` = single Chart-tab selection (exactly one), selected via URL param, chart fetched via HTMX
-- `chart_type` = Chart-tab sub-view: `natal` | `transit` | `biwheel`. Absent = `biwheel`. Written only on the Chart tab; unknown values warn and fall back to `biwheel`.
+- `chart_type` = Chart-tab sub-view: `natal` | `transit` | `biwheel` | `trail` | `ephemeris` | `table`. Absent = `biwheel`. Written only on the Chart tab; unknown values warn and fall back to `biwheel`. `trail` and `ephemeris` read the view param `trail_span` (1/3/6/12/18/24/36 months, default 3).
 - `people` = People-tab selection set (comma-separated, PB order), server-owned via HTMX + URL
 - `people_filters` = People-tab calendar filters, comma-separated enabled tokens (`group:name`, e.g. `natal:Sun`, `aspect:trine`, `motion:Direct`, `mundaneTransits`, `mundaneSpan`). Absent = transit-config defaults. Written only on the People tab. `mundaneSpan` shows the full orb window for mundane rows instead of the peak day.
 - `transit_filters` = Transits-tab filters, same token format as `people_filters`. Absent = transit-config defaults.

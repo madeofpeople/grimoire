@@ -158,7 +158,7 @@ const message = document.querySelector<HTMLElement>('#form-message')!;
     chartTypePanels.forEach((panel) => {
       panel.hidden = panel.id !== `chart-panel-${type}`;
     });
-    if (type === 'natal' || type === 'transit' || type === 'biwheel') {
+    if (type === 'natal' || type === 'transit' || type === 'biwheel' || type === 'trail' || type === 'ephemeris' || type === 'table') {
       setChartType(type);
     }
     document.dispatchEvent(new CustomEvent('chart-type-changed', { detail: { type } }));

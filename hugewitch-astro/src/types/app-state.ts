@@ -18,10 +18,12 @@ export function resolveLegacyTab(value: unknown): CanonicalTab | null {
   return LEGACY_TAB_ALIASES[value] ?? null;
 }
 
-// Chart sub-views on the Chart tab.
-export type ChartType = 'natal' | 'transit' | 'biwheel';
+// Chart sub-views on the Chart tab: natal, transits in natal houses, biwheel,
+// the transiting-body trail (motion over the selected window), the ephemeris
+// grid for that window, and the natal tables.
+export type ChartType = 'natal' | 'transit' | 'biwheel' | 'trail' | 'ephemeris' | 'table';
 
-export const CHART_TYPES: readonly ChartType[] = ['natal', 'transit', 'biwheel'];
+export const CHART_TYPES: readonly ChartType[] = ['natal', 'transit', 'biwheel', 'trail', 'ephemeris', 'table'];
 
 export const DEFAULT_CHART_TYPE: ChartType = 'biwheel';
 

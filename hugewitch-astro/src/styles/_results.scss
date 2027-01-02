@@ -85,8 +85,9 @@
 
 .chart-type-tabs {
   display: flex;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 8px;
+  @include surface.divider;
   margin-bottom: 1rem;
 }
 
@@ -217,10 +218,27 @@
 .chart-controls {
   margin: 0 0 1rem;
 
-  .biwheel-caption {
-    margin: 0;
-    color: var(--color-hint);
-    font-size: var(--font-size-description);
+  // Trail window wheel (dile-wheel-picker), same compact band as the global bar.
+  .chart-trail-control {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 0.25rem;
+
+    .chart-trail-label {
+      color: #666;
+      font-size: var(--font-size-description);
+    }
+
+    dile-wheel-picker {
+      --dile-wheel-picker-width: 6.5rem;
+      --dile-wheel-picker-item-height: 18px;
+      --dile-wheel-picker-font-size: var(--font-size-description);
+      --dile-wheel-picker-text-color: var(--color-footer);
+      --dile-wheel-picker-selected-text-color: var(--color-text);
+      --dile-wheel-picker-band-background-color: var(--color-surface);
+      --dile-wheel-picker-focus-color: var(--color-link);
+    }
   }
 }
 

@@ -40,3 +40,27 @@ export const ForecastRequestSchema = z.object({
   step_hours: z.number().int().positive().default(1),
   timezone: z.string().default('UTC'),
 });
+
+/**
+ * Schema for the body motion series request.
+ * Used by POST /api/positions (transit trail)
+ */
+export const PositionsRequestSchema = z.object({
+  start: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Must be YYYY-MM-DD'),
+  timezone: z.string().default('UTC'),
+  days: z.number().int().min(1).max(1095),
+  step_hours: z.number().int().min(1).max(744).default(24),
+  bodies: z.array(z.string().min(1)).optional(),
+});
+
+/**
+ * Schema for the station request.
+ * Used by POST /api/stations (transit trail markers)
+ */
+export const StationsRequestSchema = z.object({
+  start: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Must be YYYY-MM-DD'),
+  timezone: z.string().default('UTC'),
+  days: z.number().int().min(1).max(1095),
+  step_hours: z.number().int().min(1).max(168).default(6),
+  bodies: z.array(z.string().min(1)).optional(),
+});
