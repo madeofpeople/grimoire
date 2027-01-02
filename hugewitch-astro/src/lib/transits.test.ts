@@ -1,5 +1,13 @@
 import { describe, it, expect } from 'vitest';
-import { groupTransits, type TransitHit } from './transits';
+import {
+  attachSigns,
+  groupTransits,
+  longitudeAt,
+  type BodySeries,
+  type PositionsResponse,
+  type TransitHit,
+  type TransitSpan,
+} from './transits';
 
 describe('transits', () => {
   // Helper to create a hit at a specific UTC time
@@ -188,6 +196,92 @@ describe('transits', () => {
       // Padded end: 2026-07-13T23:00:00Z + 3600s = 2026-07-14T00:00:00Z
       // Rounded start: 2026-07-06T00:00:00Z
       expect(true).toBe(true); // Placeholder
+    });
+  });
+
+  describe('longitudeAt', () => {
+    const series = (t: number[], lon: number[]): BodySeries => ({ t, lon, speed: t.map(() => 0) });
+    const iso = (epochSeconds: number) => new Date(epochSeconds * 1000).toISOString();
+
+    it('returns the sample value at a sample instant', () => {
+      const s = series([0, 86_400], [10, 20]);
+      expect(longitudeAt(s, iso(0))).toBe(10);
+      expect(longitudeAt(s, iso(86_400))).toBe(20);
+    });
+
+    it('interpolates between the bracketing samples', () => {
+      const s = series([0, 86_400], [10, 20]);
+      expect(longitudeAt(s, iso(43_200))).toBeCloseTo(15, 6);
+    });
+
+    it('unwraps the 0/360 crossing', () => {
+      const s = series([0, 86_400], [359, 1]);
+      expect(longitudeAt(s, iso(43_200))).toBeCloseTo(0, 6);
+    });
+
+    it('clamps outside the series', () => {
+      const s = series([0, 86_400], [10, 20]);
+      expect(longitudeAt(s, iso(-100))).toBe(10);
+      expect(longitudeAt(s, iso(200_000))).toBe(20);
+    });
+
+    it('returns null for an empty series', () => {
+      expect(longitudeAt(series([], []), iso(0))).toBeNull();
+    });
+  });
+
+  describe('attachSigns', () => {
+    const span = (overrides: Partial<TransitSpan> = {}): TransitSpan => ({
+      transit: 'Saturn',
+      natal: 'Moon',
+      aspect: 'trine',
+      natalHouse: 4,
+      firstDate: '2026-03-03',
+      lastDate: '2026-03-05',
+      firstUtc: '2026-03-03T00:00:00Z',
+      lastUtc: '2026-03-05T00:00:00Z',
+      peakUtc: '2026-03-04T12:00:00Z',
+      peakOrb: 0,
+      maxOrb: 0.4,
+      speed: 0.1,
+      closest: {
+        when_utc: '2026-03-04T12:00:00Z',
+        transit: 'Saturn',
+        natal: 'Moon',
+        aspect: 'trine',
+        orb_diff: 0,
+        is_retrograde: false,
+        is_combust: false,
+        natal_house: 4,
+        date: '2026-03-04',
+      },
+      ...overrides,
+    });
+
+    const positions = (bodies: Record<string, BodySeries>): PositionsResponse => ({
+      start_utc: '2026-03-01T00:00:00Z',
+      end_utc: '2026-03-06T00:00:00Z',
+      step_hours: 24,
+      bodies,
+    });
+
+    it('labels a span with the transiting sign at its peak', () => {
+      // 135° is Leo (120-150).
+      const peak = Date.parse('2026-03-04T12:00:00Z') / 1000;
+      const result = attachSigns([span()], positions({
+        Saturn: { t: [peak - 43_200, peak + 43_200], lon: [134, 136], speed: [0.1, 0.1] },
+      }));
+      expect(result[0].sign).toBe('Leo');
+    });
+
+    it('leaves a span unsigned when its body is missing', () => {
+      const result = attachSigns([span()], positions({ Moon: { t: [0], lon: [0], speed: [0] } }));
+      expect(result[0].sign).toBeUndefined();
+    });
+
+    it('returns the spans unchanged without a positions series', () => {
+      const spans = [span()];
+      expect(attachSigns(spans, null)).toBe(spans);
     });
   });
 });

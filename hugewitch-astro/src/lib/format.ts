@@ -38,8 +38,12 @@ const MONTH_DAY_YEAR_FMT = new Intl.DateTimeFormat('en-US', {
 const peakFormatters = new Map<string, Intl.DateTimeFormat>();
 
 export function formatDegree(value: number) {
-  const totalMinutes = Math.round(value * 60);
-  return `${Math.floor(totalMinutes / 60)}°${String(totalMinutes % 60).padStart(2, '0')}′`;
+  // Orbs are signed: a negative orb means the transit is on the other side of
+  // exact. Format the magnitude and carry the sign, so -1.0166 reads -1°01′
+  // rather than the -2°-1′ that truncating a negative total would give.
+  const sign = value < 0 ? '-' : '';
+  const totalMinutes = Math.round(Math.abs(value) * 60);
+  return `${sign}${Math.floor(totalMinutes / 60)}°${String(totalMinutes % 60).padStart(2, '0')}′`;
 }
 
 /**

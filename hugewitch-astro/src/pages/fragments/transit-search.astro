@@ -1,0 +1,39 @@
+---
+// The Transit search list fragment. HTMX swaps this into
+// #transit-search-results.
+//
+// Same forecast as /fragments/transits, but one flat table: no accordions, no
+// grouping by transiting body, sorted by peak. The search box filters the
+// rendered rows client-side; the query is still written to the URL so a reload
+// restores it.
+import { requireUser } from '../../lib/pb-server';
+import { currentPageUrl } from '../../lib/htmx';
+import { loadTransitsData, parseTransitSearchParams, sortByPeak } from '../../lib/transits-data';
+import { MAX_SPAN_MONTHS } from '../../lib/transit-config';
+import TransitSearchTable from '../../components/transits/TransitSearchTable.astro';
+
+// A page partial: no doctype and no injected head scripts, so the response is
+// the fragment alone.
+export const partial = true;
+
+const auth = requireUser(Astro.request);
+if (!auth.ok) return auth.response;
+
+const params = parseTransitSearchParams(Astro.url, currentPageUrl(Astro.request));
+const result = await loadTransitsData(auth.pb, auth.user.id, params);
+---
+
+{result.ok ? (
+  <div class="transit-search-list" data-person-name={result.data.personName}>
+    <TransitSearchTable
+      spans={sortByPeak(result.data.spans)}
+      timeZone={result.data.timeZone}
+      canExtend={result.data.spanMonths < MAX_SPAN_MONTHS}
+    />
+    <p class="transit-search-empty" data-search-empty hidden>
+      No transits match “<span data-search-empty-query></span>”.
+    </p>
+  </div>
+) : (
+  <p class="transits-empty">{result.message}</p>
+)}

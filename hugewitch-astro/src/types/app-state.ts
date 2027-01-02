@@ -1,7 +1,7 @@
 // Canonical tab identifiers used in the URL and in application state.
-export type CanonicalTab = 'chart' | 'calendar' | 'transits' | 'settings';
+export type CanonicalTab = 'chart' | 'calendar' | 'transits' | 'search' | 'settings';
 
-export const CANONICAL_TABS: readonly CanonicalTab[] = ['chart', 'calendar', 'transits', 'settings'];
+export const CANONICAL_TABS: readonly CanonicalTab[] = ['chart', 'calendar', 'transits', 'search', 'settings'];
 
 export function isCanonicalTab(value: unknown): value is CanonicalTab {
   return typeof value === 'string' && (CANONICAL_TABS as readonly string[]).includes(value);
@@ -57,6 +57,7 @@ export const TAB_DOM_IDS: Record<CanonicalTab, string> = {
   chart: 'chart-tab',
   calendar: 'calendar-tab',
   transits: 'transits-tab',
+  search: 'search-tab',
   settings: 'settings-tab',
 };
 

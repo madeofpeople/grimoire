@@ -1,8 +1,9 @@
-// Vanilla click-tooltip for calendar transit entries. One tooltip at a time;
-// closes on Escape or an outside click.
+// Vanilla click-tooltip for transit entries. One tooltip at a time; closes on
+// Escape or an outside click.
 
-import { aspectPhrase, formatDegree } from '../lib/format';
+import { aspectPhrase, formatDegree, formatDisplayDate } from '../lib/format';
 import { pointLabel } from '../lib/astrology';
+import { signLabel } from '../lib/glyphs';
 import type { TransitSpan } from '../lib/transits';
 import { getPeople } from './people-data';
 
@@ -19,27 +20,51 @@ export interface TooltipAction {
   onClick: () => void;
 }
 
-export function openTooltip(
-  span: TransitSpan,
-  anchor: HTMLElement,
-  person?: string,
-  timeZone: string = 'UTC',
-  action?: TooltipAction,
-  mundane = false,
-) {
-  closeTooltip();
-  const title = `${pointLabel(span.transit)} ${aspectPhrase(span.aspect)} natal ${pointLabel(span.natal)}`;
-  let birthday = '';
-  let natalTz = '';
-  try {
-    const foundPerson = getPeople().find((item) => item.name === person);
-    if (foundPerson) {
-      birthday = foundPerson.birth_date;
-      natalTz = foundPerson.birth_city_tz ?? '';
-    }
-  } catch {}
+export interface TooltipOptions {
+  /** The person the transit is for. */
+  person?: string;
+  /** Observation place timezone, used for every date and time shown. */
+  timeZone?: string;
+  action?: TooltipAction;
+  /** The second body is transiting too (planet-to-planet rows). */
+  mundane?: boolean;
+  /**
+   * Show only who the transit is for and how to open their chart. The table row
+   * already carries the span's numbers, so repeating them here is noise.
+   */
+  compact?: boolean;
+}
 
-  // R4: Use observation place timezone for all date/time formatting
+/**
+ * Who the transit is for: name, birthday and birth place. The birth timezone
+ * only matters where the birth time is being interpreted, so the compact
+ * tooltip leaves it out.
+ */
+function personRows(person: string | undefined, compact: boolean): [string, string][] {
+  if (!person) return [];
+
+  let found: { birth_date?: string; birth_city?: string; birth_city_label?: string; birth_city_tz?: string } | undefined;
+  try {
+    found = getPeople().find((item) => item.name === person);
+  } catch {}
+  if (!found) return [['Person', person]];
+
+  const place = found.birth_city_label || found.birth_city;
+  return [
+    ['Person', person],
+    ...(found.birth_date ? [['Birthday', formatDisplayDate(found.birth_date)] as [string, string]] : []),
+    ...(place ? [['Location', place] as [string, string]] : []),
+    ...(!compact && found.birth_city_tz ? [['Natal tz', found.birth_city_tz] as [string, string]] : []),
+  ];
+}
+
+export function openTooltip(span: TransitSpan, anchor: HTMLElement, options: TooltipOptions = {}) {
+  const { person, timeZone = 'UTC', action, mundane = false, compact = false } = options;
+  closeTooltip();
+
+  const title = `${pointLabel(span.transit)} ${aspectPhrase(span.aspect)} natal ${pointLabel(span.natal)}`;
+
+  // Every date and time is shown in the observation place's timezone.
   const shortDate = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone });
   const formatDate = (date: string) => shortDate.format(new Date(`${date}T00:00:00Z`));
   const formatPeakDate = (iso: string) => shortDate.format(new Date(iso));
@@ -53,15 +78,14 @@ export function openTooltip(
   // Guard against window not being available (SSR)
   const scrollY = typeof window !== 'undefined' ? window.scrollY : 0;
   const innerWidth = typeof window !== 'undefined' ? window.innerWidth : 0;
-  const rectLeft = rect.left;
   tooltip.style.top = `${rect.bottom + scrollY + 6}px`;
-  tooltip.style.left = `${Math.min(rectLeft, innerWidth - 300) + (typeof window !== 'undefined' ? window.scrollX : 0)}px`;
+  tooltip.style.left = `${Math.min(rect.left, innerWidth - 300) + (typeof window !== 'undefined' ? window.scrollX : 0)}px`;
 
   const heading = document.createElement('p');
   heading.className = 'transit-tooltip-title';
   heading.textContent = title;
   tooltip.append(heading);
-  // R4: Use observation place timezone for all date/time formatting
+
   const peakRows: [string, string][] = span.peakOrb === 0
     ? [
         ['Peak', `${formatPeakDate(span.peakUtc)} · ${formatTime(span.peakUtc)} ${timeZone} · orb ${formatDegree(span.peakOrb)}`],
@@ -70,21 +94,23 @@ export function openTooltip(
     : [
         ['Closest in range', `${formatPeakDate(span.peakUtc)} · ${formatTime(span.peakUtc)} ${timeZone} · orb ${formatDegree(span.peakOrb)}`],
       ];
-  const rows: [string, string][] = [
-    ...(person ? [['Person', person] as [string, string]] : []),
-    ...(birthday ? [['Birthday', birthday] as [string, string]] : []),
-    ...(natalTz ? [['Natal tz', natalTz] as [string, string]] : []),
-    ['Dates', span.firstDate === span.lastDate
-      ? formatDate(span.firstDate)
-      : `${formatDate(span.firstDate)} – ${formatDate(span.lastDate)}`],
-    ...peakRows,
-    ['Natal house', String(span.natalHouse)],
-    ['Retrograde', span.closest.is_retrograde ? 'Yes' : 'No'],
-    [mundane ? 'Other body retrograde' : 'Natal retrograde', span.closest.natal_retrograde ? 'Yes' : 'No'],
-    ['Combust', span.closest.is_combust ? 'Yes' : 'No'],
-  ];
+
+  const detailRows: [string, string][] = compact
+    ? [['Natal house', String(span.natalHouse)]]
+    : [
+        ...(span.sign ? [['Transiting sign', signLabel(span.sign)] as [string, string]] : []),
+        ['Dates', span.firstDate === span.lastDate
+          ? formatDate(span.firstDate)
+          : `${formatDate(span.firstDate)} – ${formatDate(span.lastDate)}`],
+        ...peakRows,
+        ['Natal house', String(span.natalHouse)],
+        ['Retrograde', span.closest.is_retrograde ? 'Yes' : 'No'],
+        [mundane ? 'Other body retrograde' : 'Natal retrograde', span.closest.natal_retrograde ? 'Yes' : 'No'],
+        ['Combust', span.closest.is_combust ? 'Yes' : 'No'],
+      ];
+
   const list = document.createElement('dl');
-  for (const [term, detail] of rows) {
+  for (const [term, detail] of [...personRows(person, compact), ...detailRows]) {
     const dt = document.createElement('dt');
     dt.textContent = term;
     const dd = document.createElement('dd');
@@ -118,21 +144,17 @@ interface EventInfo {
   jsEvent?: Event;
 }
 
-// R4: Accept timezone as explicit parameter
 export function createTooltipOptions(timeZone: string) {
   // Guard against window not being available (SSR)
   const canHover = typeof window !== 'undefined' ? window.matchMedia('(hover: hover)').matches : false;
   let hoverTimer = 0;
 
   function open(info: EventInfo) {
-    openTooltip(
-      info.event.extendedProps.span as TransitSpan,
-      info.el,
-      info.event.extendedProps.person as string | undefined,
+    openTooltip(info.event.extendedProps.span as TransitSpan, info.el, {
+      person: info.event.extendedProps.person as string | undefined,
       timeZone,
-      undefined,
-      info.event.extendedProps.mundane as boolean | undefined,
-    );
+      mundane: info.event.extendedProps.mundane as boolean | undefined,
+    });
   }
 
   return {

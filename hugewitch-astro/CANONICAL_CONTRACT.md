@@ -19,6 +19,7 @@ This document is the single source of truth for application architecture. All ch
 | Observation chart | Starluck `natal` via `/api/observation-chart` | Cached in PocketBase `natal_cache` |
 | Transit forecast | Starluck `forecast` via `/api/forecast` | Cached in PocketBase `transit_cache` |
 | Mundane forecast | Starluck `forecast` with `targets=transiting` via `/api/mundane` | Cached in PocketBase `transit_cache` |
+| Transiting body sign | Starluck `positions` via `/api/positions` | Daily samples, interpolated at the span peak; no cache (person-independent) |
 
 **Astrology provider (provisional):** Starluck is the current source of truth for chart data. We reserve the right to switch providers — upstream's CLA assigns all contribution IP to MythLabs S.R.L. and permits relicensing, which we do not accept. The provider sits behind the `/api/*` routes and is not part of the frontend contract.
 
@@ -270,10 +271,17 @@ No Astro route exposes this yet.
 | `Header` | Date/time pickers, place picker, tab indicator | `observationStore()`, `tab-state.ts` | |
 | `ResultTabs` | Tab buttons, dispatch `tab-changed` | `TAB_DOM_IDS` | |
 | `TransitsTab` | Transits list rendered server-side via HTMX; orb readout via Alpine; the URL owns the window, orb, filters and open accordions | `/fragments/transits` (HTML fragment); chart and forecast resolved server-side | Rows carry their span as `data-span` JSON for the tooltip |
+| `TransitSearchTab` | The same forecast as one flat table, no grouping by transiting body, sorted by peak; a search box filters the rendered rows client-side | `/fragments/transit-search` (HTML fragment); the same `loadTransitsData` as the Transits tab | Own view state (`transit-search_*`) so the two tabs are independent; rows carry `data-search` for the client-side match |
 
 **Fragment routes:** HTML fragments are `.astro` pages under `src/pages/fragments`, rendered server-side and swapped in by HTMX. They have no layout, so the response is the fragment alone. The middleware returns 401 for `/fragments/*` when unauthenticated, and each fragment calls `requireUser()` itself. Fragments read their state from the page URL HTMX sends in `HX-Current-URL` (see `src/lib/htmx.ts`), because the controls write the URL and ask for a refresh rather than passing parameters.
 
 `/fragments/transits` is the reference implementation: `src/pages/fragments/transits.astro` is a page partial (`export const partial = true`) that loads the data and renders the markup, `src/components/transits/TransitPlanet.astro` is the accordion, and `src/lib/transits-data.ts` supplies the domain data plus the two groupings (`groupByPlanet`, `groupByAspect`) a template cannot express. Formatting, glyphs, zebra striping and the retrograde/combust marks are decided in the template, not in TypeScript.
+
+`/fragments/transit-search` follows the same shape: `src/lib/transits-data.ts` also parses the tab's own parameters (`parseTransitSearchParams`) and sorts the spans by peak (`sortByPeak`), and `src/components/transits/TransitSearchTable.astro` renders the flat table.
+
+Both transit tabs share one view script, `src/scripts/transit-view.ts`. `initTransitView(config)` takes the tab key, URL prefix, element ids and refresh event, so the window wheel, orb slider, filter fieldsets, location select, row tooltip and (for the search tab) the client-side query filter are written once. The Transits tab passes `accordions: true`; the search tab passes `queryId`.
+
+**Transit signs:** Starluck's forecast hits carry no longitude, so a span's `sign` is the transiting body's sign at its peak, read from the `positions` series (`attachSigns` in `src/lib/transits.ts`). The series is sampled daily and interpolated, which is accurate to ~0.05° for the fastest body. Signs are decoration: a failed positions call leaves the list intact, unsigned.
 
 **Legacy fragment path:** `/api/people` still returns HTML built by string concatenation in `src/lib/people-fragment.ts`. New fragments belong in `src/pages/fragments`.
 
@@ -312,6 +320,7 @@ Styles live in `src/styles/` as Sass partials, `@use`d by `index.scss`. Componen
 - **Media queries use the `compact` mixin.** Media queries cannot resolve CSS variables, so `tokens/breakpoints.$compact` is the single source and `mixins/breakpoints` wraps it.
 - **Buttons:** prefer `Button.astro`; the button mixins exist only for markup that cannot use the component (dialogs, bulk editor, fieldset actions).
 - **No new CSS frameworks or CSS-in-JS.** Astro, Alpine, HTMX and Sass only.
+- **Astro symbols are text glyphs, never emoji.** Append U+FE0E (variation selector-15) to every astrological symbol so it renders as a glyph in the UI font instead of a colour emoji. `src/lib/glyphs.ts` does this for the shared maps; the chart's `SIGN_GLYPHS` does it for the wheel. Do not introduce a symbol without it.
 
 ---
 
@@ -332,9 +341,13 @@ Styles live in `src/styles/` as Sass partials, `@use`d by `index.scss`. Componen
 - `people_orb` = People-tab orb limit in degrees (`0.1`–`1.6`). Absent = `MAX_ORB`. Display filter: the span is the days within this orb of exact; the samples bracketing the exact crossing are always kept. In span mode (`mundaneSpan`) it is the orb window width; in peak mode it is a filter.
 - `transit_open` = Transits-tab open accordions, comma-separated transiting planet names.
 - `transit_span` = Transits-tab window in months (`1`–`12`). Absent = `DEFAULT_SPAN_MONTHS`.
+- `transit-search_filters` = Transit-search-tab filters, same token format as `people_filters`. Absent = transit-config defaults. Independent of `transit_filters`.
+- `transit-search_orb` = Transit-search-tab orb limit in degrees (`0`–`1.6`). Absent = `MAX_ORB`.
+- `transit-search_span` = Transit-search-tab window in months (`1`–`12`). Absent = `DEFAULT_SPAN_MONTHS`.
+- `transit-search_q` = Transit-search-tab query. The list is filtered client-side from the rendered rows, so the parameter is read by the view script, not the fragment route.
 - `date` = observation instant UTC (ISO, seconds precision)
 - `place` = GeoNames city ID
-- `tab` = chart | calendar | transits | settings (`people` is a legacy alias for `calendar`)
+- `tab` = chart | calendar | transits | search | settings (`people` is a legacy alias for `calendar`)
 
 **Do not rename** `person` ↔ `people` during cleanup. The distinction is intentional.
 
@@ -347,7 +360,7 @@ Styles live in `src/styles/` as Sass partials, `@use`d by `index.scss`. Componen
 1. **Single URL writer:** Only `url-state.ts` calls `history.replaceState` or builds canonical URLs. View-local parameters (`transit_*`) are written through `setViewParam()` there.
 2. **Initialization barrier:** No URL write before `lifecycle = AppLifecycle.READY` (step 3i).
 3. **First write uses resolved state:** Step 3j writes `resolved.*`, not store re-reads.
-4. **Starluck is source of truth:** No client-side astrology computation.
+4. **Starluck is source of truth:** No client-side astrology computation. A transit's sign is read from Starluck's `positions` series, never derived from the natal longitude and the aspect angle.
 5. **Aspects from Starluck:** Pass returned aspect list to renderer; do not recompute.
 6. **Chart cusps:** Equal 30° from ASC (`cusps[i] = (ASC + i*30) % 360`), not whole-sign.
 7. **URL-only persistence:** Application state is persisted only in the URL (no session storage or localStorage).

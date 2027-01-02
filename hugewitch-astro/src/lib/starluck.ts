@@ -1,3 +1,21 @@
+// Starluck HTTP client.
+//
+// Starluck's endpoints are sync `def`, so FastAPI runs them in a threadpool and
+// two overlapping calls race on swisseph's globals and return 500. Every call
+// goes through one queue. It is a single-process queue: it protects one app
+// instance, which is the deployment shape.
+
+let queue: Promise<unknown> = Promise.resolve();
+
+export function serializeStarluck<T>(task: () => Promise<T>): Promise<T> {
+  const run = queue.then(task, task);
+  queue = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  return run;
+}
+
 export function postStarluck(endpoint: string, body: unknown) {
   const baseUrl = (
     typeof process !== 'undefined' && process.env?.STARLUCK_API_URL

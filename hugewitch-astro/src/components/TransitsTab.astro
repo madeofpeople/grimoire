@@ -127,8 +127,18 @@ const orbLimit = Number.isFinite(parsedOrb) ? Math.min(Math.max(parsedOrb, 0), M
 </section>
 
 <script>
-  import { initTransitsTab } from '../scripts/transits-view';
-  initTransitsTab();
+  import { initTransitView } from '../scripts/transit-view';
+  initTransitView({
+    tabKey: 'transits',
+    paramPrefix: 'transit',
+    sectionId: 'transits',
+    listId: 'transit-results-list',
+    orbId: 'transit-orb',
+    cityId: 'transits-city',
+    cityErrorId: 'transits-error',
+    refreshEvent: 'transits:refresh',
+    accordions: true,
+  });
 </script>
 
 <style>

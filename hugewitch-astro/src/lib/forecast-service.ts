@@ -5,7 +5,7 @@
 // /api/forecast and /api/transits read forecasts through here.
 
 import type PocketBase from 'pocketbase';
-import { postStarluck } from './starluck';
+import { postStarluck, serializeStarluck } from './starluck';
 import { buildCacheKey, buildMundaneCacheKey, hashChart } from './forecast-key';
 import { cacheGet, cachePut } from './pb-cache';
 
@@ -22,20 +22,6 @@ export interface ForecastResult {
   transits: unknown[];
   cache: 'HIT' | 'MISS';
   key: string;
-}
-
-// Starluck's forecast endpoint returns 500 when two calls overlap, so calls
-// are serialized here. This is a single-process queue: it protects one app
-// instance, which is the deployment shape.
-let forecastQueue: Promise<unknown> = Promise.resolve();
-
-function serializeForecast<T>(task: () => Promise<T>): Promise<T> {
-  const run = forecastQueue.then(task, task);
-  forecastQueue = run.then(
-    () => undefined,
-    () => undefined,
-  );
-  return run;
 }
 
 // Ensure all planets in the natal chart have a house field.
@@ -90,7 +76,7 @@ export async function getForecast(
 
   ensurePlanetHouses(chart);
 
-  const response = await serializeForecast(() =>
+  const response = await serializeStarluck(() =>
     postStarluck('forecast', {
       natal_chart: chart,
       timezone,
@@ -139,7 +125,7 @@ export async function getMundaneForecast(
     return { transits: cached, cache: 'HIT', key };
   }
 
-  const response = await serializeForecast(() =>
+  const response = await serializeStarluck(() =>
     postStarluck('forecast', {
       targets: 'transiting',
       timezone,

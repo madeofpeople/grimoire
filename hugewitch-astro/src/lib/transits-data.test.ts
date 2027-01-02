@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { groupByAspect, groupByPlanet, parseTransitsParams } from './transits-data';
+import { groupByAspect, groupByPlanet, parseTransitSearchParams, parseTransitsParams, sortByPeak } from './transits-data';
 import { DEFAULT_SPAN_MONTHS, MAX_ORB, MAX_SPAN_MONTHS } from './transit-config';
 import type { TransitSpan } from './transits';
 
@@ -98,5 +98,57 @@ describe('parseTransitsParams', () => {
     expect(params.filters.natal.Sun).toBe(true);
     expect(params.filters.natal.Moon).toBe(false);
     expect(params.filters.aspect.trine).toBe(true);
+  });
+});
+
+describe('parseTransitSearchParams', () => {
+  const page = (search: string) => new URL(`http://localhost/?${search}`);
+  const request = (search = '') => new URL(`http://localhost/fragments/transit-search?${search}`);
+
+  it('reads the observation from the shared parameters', () => {
+    const params = parseTransitSearchParams(request(), page('person=pb_a&date=2026-03-01T00:00:00Z&place=5128581'));
+    expect(params.personId).toBe('pb_a');
+    expect(params.instantUtc).toBe('2026-03-01T00:00:00Z');
+    expect(params.placeId).toBe('5128581');
+  });
+
+  it('reads the window, orb, filters and query from transit-search_*', () => {
+    const params = parseTransitSearchParams(
+      request(),
+      page('transit-search_span=6&transit-search_orb=0.4&transit-search_filters=natal:Sun,aspect:trine&transit-search_q=leo'),
+    );
+    expect(params.spanMonths).toBe(6);
+    expect(params.orbLimit).toBe(0.4);
+    expect(params.filters.natal.Sun).toBe(true);
+    expect(params.filters.aspect.trine).toBe(true);
+    expect(params.query).toBe('leo');
+  });
+
+  it('ignores the Transits tab parameters', () => {
+    const params = parseTransitSearchParams(request(), page('transit_span=9&transit_orb=0.2&transit_filters=natal:Sun'));
+    expect(params.spanMonths).toBe(DEFAULT_SPAN_MONTHS);
+    expect(params.orbLimit).toBe(MAX_ORB);
+    expect(params.filters.natal.Sun).toBe(false);
+  });
+
+  it('clamps out-of-range values', () => {
+    expect(parseTransitSearchParams(request(), page('transit-search_span=99')).spanMonths).toBe(MAX_SPAN_MONTHS);
+    expect(parseTransitSearchParams(request(), page('transit-search_span=0')).spanMonths).toBe(1);
+    expect(parseTransitSearchParams(request(), page('transit-search_orb=9')).orbLimit).toBe(MAX_ORB);
+  });
+});
+
+describe('sortByPeak', () => {
+  const span = (peakUtc: string) => ({ peakUtc } as TransitSpan);
+
+  it('orders spans by peak, earliest first', () => {
+    const sorted = sortByPeak([span('2026-03-05T00:00:00Z'), span('2026-03-01T00:00:00Z')]);
+    expect(sorted.map((item) => item.peakUtc)).toEqual(['2026-03-01T00:00:00Z', '2026-03-05T00:00:00Z']);
+  });
+
+  it('does not mutate the input', () => {
+    const input = [span('2026-03-05T00:00:00Z'), span('2026-03-01T00:00:00Z')];
+    sortByPeak(input);
+    expect(input[0].peakUtc).toBe('2026-03-05T00:00:00Z');
   });
 });

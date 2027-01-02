@@ -402,16 +402,22 @@
   dl {
     display: grid;
     grid-template-columns: auto 1fr;
-    gap: 4px 12px;
+    align-items: baseline;
+    gap: 6px 14px;
     margin: 0;
   }
 
   dt {
     color: var(--color-section-text);
+    font-size: var(--font-size-sm);
+    text-transform: uppercase;
+    letter-spacing: .09em;
   }
 
   dd {
     margin: 0;
+    color: var(--color-text);
+    font-variant-numeric: tabular-nums;
   }
 
   .transit-tooltip-action {
@@ -603,4 +609,34 @@
       animation: calendar-loader-spin 1.2s steps(16, end) infinite;
     }
   }
+}
+
+// The Transit search table: one flat list with no accordions, so it carries its
+// own horizontal scroll and tighter cells to fit eleven columns.
+.transit-search-list {
+  overflow-x: auto;
+}
+
+.transit-search-table {
+  th,
+  td {
+    padding: 0.4rem 0.6rem;
+    white-space: nowrap;
+  }
+
+  // Eleven columns in the middle column: only the two date columns wrap, so the
+  // short cells stay on one line and the last columns stay on screen.
+  .transit-dates,
+  .transit-peak {
+    white-space: normal;
+  }
+
+  .transit-body {
+    font-size: var(--font-size-description);
+  }
+}
+
+.transit-search-empty {
+  padding: 1rem 14px;
+  color: var(--color-section-text);
 }

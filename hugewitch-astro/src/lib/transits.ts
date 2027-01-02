@@ -1,3 +1,5 @@
+import { signOf } from './astrology';
+
 export interface TransitHit {
   when_utc: string;
   transit: string;
@@ -25,7 +27,27 @@ export interface TransitSpan {
   peakOrb: number;           // orb at peak (0 if zero crossing, else closest orb_diff)
   maxOrb: number;            // max |orb_diff| in this span
   speed: number;             // transit planet speed (°/day)
+  /** Zodiac sign of the transiting body at the peak. Absent when the
+   *  positions series did not cover the span. */
+  sign?: string;
   closest: TransitHit & { date: string };
+}
+
+/** One body's position series, structure of arrays (Starluck `/positions`). */
+export interface BodySeries {
+  /** Epoch seconds, UTC. */
+  t: number[];
+  /** Longitude in degrees. */
+  lon: number[];
+  /** Longitude speed in degrees/day. */
+  speed: number[];
+}
+
+export interface PositionsResponse {
+  start_utc: string;
+  end_utc: string;
+  step_hours: number;
+  bodies: Record<string, BodySeries>;
 }
 
 export interface TransitFilters {
@@ -46,6 +68,60 @@ export function isSameBody(hit: { transit: string; natal: string }): boolean {
 
 export function addDays(date: string, days: number) {
   return new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
+}
+
+/**
+ * Longitude of a body at an instant, interpolated between the two samples that
+ * bracket it. The series is sampled daily; the fastest body (the Moon) moves
+ * ~13°/day, so the interpolation error is ~0.05° — far inside a 30° sign.
+ */
+export function longitudeAt(series: BodySeries, iso: string): number | null {
+  const { t, lon } = series;
+  if (t.length === 0 || lon.length !== t.length) return null;
+
+  const target = Date.parse(iso) / 1000;
+  if (!Number.isFinite(target)) return null;
+
+  const last = t.length - 1;
+  if (target <= t[0]) return lon[0];
+  if (target >= t[last]) return lon[last];
+
+  let lo = 0;
+  let hi = last;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (t[mid] <= target) lo = mid;
+    else hi = mid;
+  }
+
+  const step = t[hi] - t[lo];
+  if (step <= 0) return lon[lo];
+
+  // Unwrap the 0/360 crossing so the interpolation stays linear.
+  let delta = lon[hi] - lon[lo];
+  if (delta > 180) delta -= 360;
+  if (delta < -180) delta += 360;
+
+  return (((lon[lo] + (delta * (target - t[lo])) / step) % 360) + 360) % 360;
+}
+
+/**
+ * Label each span with the transiting body's sign at its peak. Starluck's
+ * forecast hits carry no longitude, so the sign comes from the positions
+ * series. Spans whose body is missing from the series keep no sign.
+ */
+export function attachSigns(
+  spans: TransitSpan[],
+  positions: PositionsResponse | null | undefined,
+): TransitSpan[] {
+  if (!positions) return spans;
+
+  return spans.map((span) => {
+    const series = positions.bodies[span.transit];
+    if (!series) return span;
+    const lon = longitudeAt(series, span.peakUtc);
+    return lon === null ? span : { ...span, sign: signOf(lon) };
+  });
 }
 
 /** Interpolate exact peak time between two hits where orb crosses zero */

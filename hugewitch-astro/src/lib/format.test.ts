@@ -7,6 +7,12 @@ describe('formatDegree', () => {
     expect(formatDegree(0.5)).toBe('0°30′');
     expect(formatDegree(1.25)).toBe('1°15′');
   });
+
+  it('carries the sign for negative orbs', () => {
+    expect(formatDegree(-0.5)).toBe('-0°30′');
+    expect(formatDegree(-1.0166)).toBe('-1°01′');
+    expect(formatDegree(-1.25)).toBe('-1°15′');
+  });
 });
 
 describe('formatDisplayDate', () => {

@@ -12,6 +12,15 @@ export const MAX_ORB = 1.6;
 // Hits further than this from exact are dropped before spans are grouped.
 export const ORB_THRESHOLD = 5;
 
+// The Transit search tab keeps its own view state, so changing a filter there
+// does not disturb the Transits tab. Its parameters are `transit-search_*`.
+export const SEARCH_PARAM_PREFIX = 'transit-search';
+
+/** The URL parameter name for one of the Transit search tab's view fields. */
+export function searchParam(name: string): string {
+  return `${SEARCH_PARAM_PREFIX}_${name}`;
+}
+
 export const transitingPlanets = [
   { name: 'Sun', on: false },
   { name: 'Moon', on: false },

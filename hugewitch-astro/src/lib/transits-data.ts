@@ -1,10 +1,11 @@
-// Data assembly for the transits list fragment.
+// Data assembly for the two transit tabs.
 //
-// Presentation belongs to the template (src/pages/fragments/transits.astro and
-// src/components/transits/TransitPlanet.astro): formatting, glyphs, zebra
-// striping and the retrograde/combust marks are all decided in the markup.
-// This module supplies the domain data and the two groupings a template cannot
-// express.
+// Presentation belongs to the templates (src/pages/fragments/transits.astro,
+// src/pages/fragments/transit-search.astro and the components under
+// src/components/transits): formatting, glyphs, zebra striping and the
+// retrograde/combust marks are all decided in the markup. This module supplies
+// the domain data, the orderings a template cannot express, and the URL
+// parsing for both tabs' view state.
 
 import type PocketBase from 'pocketbase';
 import {
@@ -12,11 +13,13 @@ import {
   MAX_ORB,
   MAX_SPAN_MONTHS,
   ORB_THRESHOLD,
+  searchParam,
   transitingPlanets,
 } from './transit-config';
-import { groupTransits, isSameBody, type TransitHit, type TransitSpan } from './transits';
+import { attachSigns, groupTransits, isSameBody, type PositionsResponse, type TransitHit, type TransitSpan } from './transits';
+import { postStarluck, serializeStarluck } from './starluck';
 import { instantToWall, parseInstantToUtc } from './observation-time';
-import { monthChunks, type WallDate } from './month-chunks';
+import { monthChunks, type LocalMonthChunk, type WallDate } from './month-chunks';
 import { buildPaddedUtcRange } from './utc-range';
 import { getCities } from './cities';
 import { ChartError, loadPersonChart } from './person-chart';
@@ -45,6 +48,11 @@ export interface AspectSpans {
   aspect: string;
   natal: string;
   spans: TransitSpan[];
+}
+
+/** Flat table order: earliest peak first. */
+export function sortByPeak(spans: TransitSpan[]): TransitSpan[] {
+  return [...spans].sort((a, b) => Date.parse(a.peakUtc) - Date.parse(b.peakUtc));
 }
 
 /**
@@ -87,18 +95,79 @@ export function groupByAspect(spans: TransitSpan[]): AspectSpans[] {
   });
 }
 
-export interface TransitsParams {
+/**
+ * Body position series for a window. Starluck's forecast hits carry no
+ * longitude, so a transit's sign comes from here. No cache: the series is
+ * person-independent and a daily one is cheap.
+ */
+async function getPositions(
+  /** Local start date, YYYY-MM-DD, in `timezone`. */
+  startDate: string,
+  days: number,
+  timezone: string,
+  bodies: string[],
+): Promise<PositionsResponse> {
+  const response = await serializeStarluck(() =>
+    postStarluck('positions', {
+      start_date: `${startDate}T00:00:00`,
+      timezone,
+      days,
+      // Daily samples. The fastest body (the Moon) moves ~13°/day, so a daily
+      // series interpolates to ~0.05° — far inside a 30° sign.
+      step_hours: 24,
+      bodies,
+    }),
+  );
+  if (!response.ok) throw new Error(`Starluck positions request failed: HTTP ${response.status}`);
+  return (await response.json()) as PositionsResponse;
+}
+
+/**
+ * Label spans with the transiting body's sign at the peak. Signs are
+ * decoration: a failed positions call leaves the list intact, just unsigned.
+ */
+async function attachSpanSigns(
+  spans: TransitSpan[],
+  chunks: LocalMonthChunk[],
+  timeZone: string,
+): Promise<TransitSpan[]> {
+  const bodies = [...new Set(spans.map((span) => span.transit))];
+  if (bodies.length === 0) return spans;
+
+  // One extra day so the series brackets a peak on the last day of the window.
+  const days = chunks.reduce((total, chunk) => total + chunk.localDays, 0) + 1;
+
+  try {
+    const positions = await getPositions(chunks[0].localStart, days, timeZone, bodies);
+    return attachSigns(spans, positions);
+  } catch (error) {
+    console.error('Unable to load positions for transit signs:', error);
+    return spans;
+  }
+}
+
+/** The view state both transit tabs share. */
+export interface TransitQueryParams {
   personId: string | null;
   instantUtc: string | null;
   placeId: string | null;
   spanMonths: number;
   orbLimit: number;
-  openPlanets: Set<string>;
   filters: PeopleFilterState;
   houseSystem: HouseSystem;
 }
 
-function clamp(raw: string | null, fallback: number, min: number, max: number, round = false): number {
+export interface TransitsParams extends TransitQueryParams {
+  openPlanets: Set<string>;
+}
+
+/** The Transit search tab's view state: the shared fields plus its query. */
+export interface TransitSearchParams extends TransitQueryParams {
+  query: string;
+}
+
+/** Clamp a URL parameter to a numeric range, falling back when absent or invalid. */
+function clampParam(raw: string | null, fallback: number, min: number, max: number, round = false): number {
   if (raw === null) return fallback;
   const value = Number(raw);
   if (!Number.isFinite(value)) return fallback;
@@ -110,29 +179,49 @@ function clamp(raw: string | null, fallback: number, min: number, max: number, r
  * Read the view state from the request URL, falling back to the page URL HTMX
  * sent. The controls write the URL and ask for a refresh, so the request
  * usually carries no parameters of its own.
+ *
+ * The observation (`person`, `date`, `place`, `house_system`) is shared with
+ * every tab; `prefix` names the tab's own parameters (`transit_*` or
+ * `transit-search_*`).
  */
-export function parseTransitsParams(requestUrl: URL, pageUrl: URL): TransitsParams {
+function parseTransitViewParams(requestUrl: URL, pageUrl: URL, prefix: string): TransitQueryParams {
   const param = (name: string) => requestUrl.searchParams.get(name) ?? pageUrl.searchParams.get(name);
-  const rawFilters = param('transit_filters');
+  const view = (name: string) => param(`${prefix}_${name}`);
+  const rawFilters = view('filters');
 
   return {
     personId: param('person'),
     instantUtc: parseInstantToUtc(param('date') ?? ''),
     placeId: param('place'),
-    spanMonths: clamp(param('transit_span'), DEFAULT_SPAN_MONTHS, 1, MAX_SPAN_MONTHS, true),
-    orbLimit: clamp(param('transit_orb'), MAX_ORB, 0, MAX_ORB),
+    spanMonths: clampParam(view('span'), DEFAULT_SPAN_MONTHS, 1, MAX_SPAN_MONTHS, true),
+    orbLimit: clampParam(view('orb'), MAX_ORB, 0, MAX_ORB),
+    filters: rawFilters !== null ? parsePeopleFilters(rawFilters) : defaultPeopleFilters(),
+    houseSystem: parseHouseSystem(param('house_system')),
+  };
+}
+
+export function parseTransitsParams(requestUrl: URL, pageUrl: URL): TransitsParams {
+  const param = (name: string) => requestUrl.searchParams.get(name) ?? pageUrl.searchParams.get(name);
+  return {
+    ...parseTransitViewParams(requestUrl, pageUrl, 'transit'),
     openPlanets: new Set(
       (param('transit_open') ?? '').split(',').map((name) => name.trim()).filter(Boolean),
     ),
-    filters: rawFilters !== null ? parsePeopleFilters(rawFilters) : defaultPeopleFilters(),
-    houseSystem: parseHouseSystem(param('house_system')),
+  };
+}
+
+export function parseTransitSearchParams(requestUrl: URL, pageUrl: URL): TransitSearchParams {
+  const param = (name: string) => requestUrl.searchParams.get(name) ?? pageUrl.searchParams.get(name);
+  return {
+    ...parseTransitViewParams(requestUrl, pageUrl, 'transit-search'),
+    query: (param(searchParam('q')) ?? '').trim(),
   };
 }
 
 export async function loadTransitsData(
   pb: PocketBase,
   userId: string,
-  params: TransitsParams,
+  params: TransitQueryParams,
 ): Promise<TransitsResult> {
   if (!params.personId) {
     return { ok: false, message: 'Choose a person to see their transits.' };
@@ -149,7 +238,8 @@ export async function loadTransitsData(
 
     const wall = instantToWall(instantUtc, timeZone);
     const start: WallDate = { year: wall.year, month: wall.month, day: wall.day };
-    const chunks = monthChunks(start, params.spanMonths).map((chunk) =>
+    const localChunks = monthChunks(start, params.spanMonths);
+    const chunks = localChunks.map((chunk) =>
       buildPaddedUtcRange(chunk.localStart, chunk.localDays, timeZone),
     );
 
@@ -183,7 +273,12 @@ export async function loadTransitsData(
 
     return {
       ok: true,
-      data: { personName: person.name, timeZone, spans, spanMonths: params.spanMonths },
+      data: {
+        personName: person.name,
+        timeZone,
+        spans: await attachSpanSigns(spans, localChunks, timeZone),
+        spanMonths: params.spanMonths,
+      },
     };
   } catch (error) {
     if (error instanceof ChartError) {

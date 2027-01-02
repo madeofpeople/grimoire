@@ -6,6 +6,7 @@ import BiwheelChart from '../components/biwheel-chart/biwheel-chart.astro';
 import PeopleBulkTab from '../components/PeopleBulkTab.astro';
 import CalendarView from '../components/CalendarView.astro';
 import TransitsTab from '../components/TransitsTab.astro';
+import TransitSearchTab from '../components/TransitSearchTab.astro';
 import Footer from '../components/Footer.astro';
 import { TAB_DOM_IDS, CANONICAL_TABS, isCanonicalTab } from '../types/app-state';
 import '../styles/index.scss';
@@ -19,6 +20,7 @@ const tabs = CANONICAL_TABS.map((canonicalId) => ({
   label: canonicalId === 'chart' ? 'Charts'
     : canonicalId === 'calendar' ? 'Calendar'
     : canonicalId === 'transits' ? 'Transits'
+    : canonicalId === 'search' ? 'Transit search'
     : 'Profile / Settings',
 }));
 ---
@@ -66,6 +68,7 @@ const tabs = CANONICAL_TABS.map((canonicalId) => ({
         </section>
         <CalendarView />
         <TransitsTab />
+        <TransitSearchTab />
         <PeopleBulkTab />
       </section>
       <AddPersonDialog />

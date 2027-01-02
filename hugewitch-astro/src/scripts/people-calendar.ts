@@ -9,7 +9,7 @@ import { type Person } from '../lib/people';
 import { getPeople, personKey, loadPeople, subscribePeople } from './people-data';
 import { parsePeopleFilters, defaultPeopleFilters, type PeopleFilterState } from '../lib/url-resolver';
 import { parseHouseSystem } from '../lib/house-system';
-import { addDays, groupTransits, isSameBody, type TransitHit, type TransitSpan } from '../lib/transits';
+import { addDays, attachSigns, groupTransits, isSameBody, type PositionsResponse, type TransitHit, type TransitSpan } from '../lib/transits';
 import { createTooltipOptions, closeTooltip } from './tooltip';
 import { createMoonPhaseMarker } from './moon-phases';
 import { observationStore, subscribe as subscribeObservation } from './observation-state';
@@ -94,6 +94,9 @@ export function initPeopleCalendar(el: HTMLElement, errorsEl: HTMLElement) {
   // step size). A result from another range must never be rendered and must
   // never suppress a refetch.
   const results = new Map<string, { tz: string; hits: TransitHit[]; key: string }>();
+  // Transiting-body signs come from the positions series, which does not depend
+  // on the person: one series per visible range serves every row.
+  const positions = new Map<string, PositionsResponse>();
   const errors = new Map<string, string>();
   const birthData = new Map<string, { birth_date: string; birth_time: string; birth_city_id: string }>();
 
@@ -130,6 +133,21 @@ export function initPeopleCalendar(el: HTMLElement, errorsEl: HTMLElement) {
     const stepHours = 1;
     const padded = buildPaddedUtcRange(forecastRange.start, forecastRange.days, getCalendarTimeZone());
     return `${padded.utcStart}:${padded.utcDays}:${stepHours}`;
+  }
+
+  /**
+   * Key of the positions request for the visible range. The series is sampled
+   * daily and interpolated at each peak, so the key is the local range plus the
+   * timezone, not the padded UTC forecast range.
+   */
+  function positionsKey(): string | null {
+    if (!forecastRange) return null;
+    return `${forecastRange.start}:${forecastRange.days}:${getCalendarTimeZone()}`;
+  }
+
+  function positionsForRange(): PositionsResponse | undefined {
+    const key = positionsKey();
+    return key ? positions.get(key) : undefined;
   }
 
   /** True while the visible range has no transits for the checked people. */
@@ -293,11 +311,15 @@ export function initPeopleCalendar(el: HTMLElement, errorsEl: HTMLElement) {
         // Without a range there is nothing to compare against: keep the
         // result, it belongs to the range the calendar is about to show.
         if (rangeKey && result.key !== rangeKey) return [];
-        return groupTransits(result.hits, result.tz,
-          (hit) => Boolean(!isSameBody(hit) && current.natal[hit.natal] && current.aspect[hit.aspect]
-            && current.motion[hit.is_retrograde ? 'Retrograde' : 'Direct']),
-          orbThreshold
-        ).map((span: TransitSpan, spanIndex: number) => spanToEvent(span, spanIndex, person, index, result, isMonthView));
+        const spans = attachSigns(
+          groupTransits(result.hits, result.tz,
+            (hit) => Boolean(!isSameBody(hit) && current.natal[hit.natal] && current.aspect[hit.aspect]
+              && current.motion[hit.is_retrograde ? 'Retrograde' : 'Direct']),
+            orbThreshold
+          ),
+          positionsForRange(),
+        );
+        return spans.map((span: TransitSpan, spanIndex: number) => spanToEvent(span, spanIndex, person, index, result, isMonthView));
       });
 
       // Add mundane transits if checkbox is checked
@@ -311,7 +333,10 @@ export function initPeopleCalendar(el: HTMLElement, errorsEl: HTMLElement) {
           // neither is. Both per-body flags stay on the hit for the label/tooltip.
           const include = (hit: TransitHit) => Boolean(!isSameBody(hit) && current.aspect[hit.aspect]
             && current.motion[(hit.is_retrograde || hit.natal_retrograde) ? 'Retrograde' : 'Direct']);
-          const filtered = groupTransits(mundaneResult.hits, mundaneResult.tz, include, orbThreshold);
+          const filtered = attachSigns(
+            groupTransits(mundaneResult.hits, mundaneResult.tz, include, orbThreshold),
+            positionsForRange(),
+          );
           // Create a pseudo-person for mundane transits with grey color
           const mundanePerson = { name: 'Mundane', color: '#444' } as Person;
           // Use a high index so mundane events appear on top
@@ -536,11 +561,62 @@ export function initPeopleCalendar(el: HTMLElement, errorsEl: HTMLElement) {
     }
   }
 
+  /**
+   * Load the transiting bodies' positions for the visible range. Signs are
+   * decoration: a failure leaves the calendar intact, only unsigned.
+   */
+  async function ensurePositions(startedGeneration: number) {
+    const range = forecastRange;
+    if (!range) return;
+    const key = `${range.start}:${range.days}:${getCalendarTimeZone()}`;
+    if (positions.has(key)) return;
+
+    const inflightKey = `positions:${key}`;
+    const existing = inflight.get(inflightKey);
+    if (existing) {
+      if (existing.generation === startedGeneration) {
+        try { await existing.promise; } catch {}
+        return;
+      }
+      existing.controller.abort();
+      inflight.delete(inflightKey);
+    }
+
+    const controller = new AbortController();
+    const promise = (async () => {
+      try {
+        // One extra day so the series brackets a peak on the last visible day.
+        const result = await postJson('/api/positions', {
+          start: range.start,
+          timezone: getCalendarTimeZone(),
+          days: range.days + 1,
+          step_hours: 24,
+        }, controller.signal, 'Unable to load body positions.');
+        if (generation !== startedGeneration) return;
+        // Only the visible range is ever rendered, so one series is enough.
+        positions.clear();
+        positions.set(key, result);
+      } catch (reason) {
+        if (generation !== startedGeneration) return;
+        if (reason instanceof Error && reason.name === 'AbortError') return;
+        console.error('People positions failed:', reason);
+      } finally {
+        calendar.refetchEvents();
+      }
+    })();
+
+    inflight.set(inflightKey, { controller, promise, generation: startedGeneration });
+    try { await promise; } finally {
+      if (inflight.get(inflightKey)?.promise === promise) inflight.delete(inflightKey);
+    }
+  }
+
   function syncFetches() {
     const selected = selectedIds();
     if (!forecastRange) {
       seedRange();
     }
+    void ensurePositions(generation);
     // A person must be refetched when the visible range (or the step size)
     // changed: the cached result belongs to another range.
     const rangeKey = currentRequestKey();
