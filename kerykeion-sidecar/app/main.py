@@ -4,11 +4,13 @@ from __future__ import annotations
 
 from fastapi import FastAPI
 
-from .engine import compute_dual, compute_forecast, compute_mundane, compute_natal, compute_positions, compute_stations
+from .engine import compute_dual, compute_forecast, compute_moon_phases, compute_mundane, compute_natal, compute_positions, compute_stations
 from .models import (
     DualRequest,
     DualResponse,
     ForecastRequest,
+    MoonPhasesRequest,
+    MoonPhasesResponse,
     ForecastResponse,
     MundaneRequest,
     MundaneResponse,
@@ -51,6 +53,11 @@ def mundane(req: MundaneRequest) -> MundaneResponse:
 @app.post("/positions", response_model=PositionsResponse)
 def positions(req: PositionsRequest) -> PositionsResponse:
     return compute_positions(req)
+
+
+@app.post("/moon-phases", response_model=MoonPhasesResponse)
+def moon_phases(req: MoonPhasesRequest) -> MoonPhasesResponse:
+    return compute_moon_phases(req)
 
 
 @app.post("/stations", response_model=StationsResponse)

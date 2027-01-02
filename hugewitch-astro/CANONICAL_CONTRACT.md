@@ -15,12 +15,13 @@ This document is the single source of truth for application architecture. All ch
 | People-tab selection set | URL params `?people=pb_id1,pb_id2` + HTMX fetch to `/api/people` | No session storage |
 | People records | PocketBase `people` collection | Server-owned via HTMX; no local cache |
 | Profile default place | PocketBase `profile.default_observation_place` | Fallback: `FALLBACK_PLACE_ID` (NYC) |
+| Calendar week start | PocketBase `users.week_start` (`sunday` \| `monday`) | Calendar `firstDay`; default `sunday` |
 | Natal chart data | Kerykeion `natal` endpoint | Cached on the person record (`people.chart` + `chart_birth_hash`) |
 | Observation chart | Kerykeion `natal` via `/api/observation-chart` | Cached in PocketBase `natal_cache` |
 | Transit forecast | Kerykeion `forecast` via `/api/forecast` | Cached in PocketBase `transit_cache` |
 | Mundane forecast | Kerykeion `mundane` via `/api/mundane` | Cached in PocketBase `transit_cache` |
 
-**Astrology provider:** Kerykeion is the source of truth for natal, observation, forecast, mundane, positions, and stations data. The provider sits behind the `/api/*` routes and is not part of the frontend contract.
+**Astrology provider:** Kerykeion is the source of truth for natal, observation, forecast, mundane, positions, stations, and moon phase data. The provider sits behind the `/api/*` routes and is not part of the frontend contract.
 
 ---
 
@@ -181,7 +182,7 @@ For each parameter, the resolver picks the first valid value in this order:
 **Auth:** Cookie-based (superuser or user session).
 
 ### `POST /api/stations` — Retrograde/direct stations in a window
-**Request:** `{ "start", "timezone", "days", "step_hours" (default 6), "bodies"? }`
+**Request:** `{ "start", "timezone", "days", "bodies"? }`
 **Response (200):** Kerykeion `StationsResponse` — `{ start_utc, end_utc, stations: [{ body, when_utc, lon, station: "retrograde"|"direct", speed }] }`.
 **Rules:** Kerykeion's station factory defaults (Mercury–Pluto, Chiron opt-in, nodes/Sun/Moon excluded); `speed` is `0` (near zero at station).
 **Caching:** none. **Errors:** 400, 502, 500. **Auth:** Cookie-based.
@@ -241,7 +242,7 @@ For each parameter, the resolver picks the first valid value in this order:
 | `BiwheelChart` | Chart sub-views: Natal (single radix wheel), Transit (transiting planets in natal houses/angles), Biwheel (inner natal + outer observation), Trail (transiting bodies over natal houses with motion trails and station markers from `/api/positions` + `/api/stations`, no aspect lines), Ephemeris (grid of the same bodies over the `trail_span` window from the same two endpoints, stations highlighted), Table (the natal tables alone, single instance); aspect lines, tooltips, day panel | Inner: `/api/chart?person=pb_id` (JSON; person selected via URL param `?person=pb_id`), Outer: `/api/observation-chart` (instant+place), Wheel aspects: `/api/dual`, Day panel: `/api/forecast` | Uses vendored `astrochart` UMD global. One fetch bundle (inner + outer + forecast hits) is cached client-side and shared by all three sub-views; switching `chart_type` re-renders from cache. |
 | `PeopleView` | People list rendered server-side via HTMX; add/edit/delete/bulk actions | People selection via URL params `?people=pb_id1,pb_id2`; calendar filters via URL param `?people_filters=` (no Alpine store); Calendar uses `/api/forecast` per person and `/api/mundane` for the mundane layer; orb slider via `?people_orb=` |
 | `ProfileSettings` | Auth, profile default place, sign out | PocketBase auth, `/api/cities` for place picker | |
-| `PeopleBulkTab` | Bulk people table + CSV import/export field | `/api/people?view=table`, `/api/people?view=csv`, `/api/people/import` | The CSV field is a **projection** of `people`, not a store: the server renders it from PocketBase and the import route writes back through the people API |
+| `PeopleBulkTab` | Bulk people table, CSV import/export field (in a `<details>` panel), week-start setting, change password, acknowledgements | `/api/people?view=table`, `/api/people?view=csv`, `/api/people/import`; PocketBase `users.week_start` | The CSV field is a **projection** of `people`, not a store: the server renders it from PocketBase and the import route writes back through the people API |
 | `Header` | Date/time pickers, place picker, tab indicator | `observationStore()`, `tab-state.ts` | |
 | `ResultTabs` | Tab buttons, dispatch `tab-changed` | `TAB_DOM_IDS` | |
 | `TransitsTab` | Transits list rendered server-side via HTMX; orb readout via Alpine; the URL owns the window, orb, filters and open accordions | `/fragments/transits` (HTML fragment); chart and forecast resolved server-side | Rows carry their span as `data-span` JSON for the tooltip |
@@ -256,6 +257,8 @@ For each parameter, the resolver picks the first valid value in this order:
 Both transit tabs share one view script, `src/scripts/transit-view.ts`. `initTransitView(config)` takes the tab key, URL prefix, element ids and refresh event, so the window wheel, orb slider, filter fieldsets, location select, row tooltip and (for the search tab) the client-side query filter are written once. The Transits tab passes `accordions: true`; the search tab passes `queryId`.
 
 **Transit signs:** Forecast events carry no longitude, so a span's `sign` is the transiting body's sign at its peak, read from the `positions` series (`attachSigns` in `src/lib/transits.ts`). The series is sampled daily and interpolated, which is accurate to ~0.05° for the fastest body. Signs are decoration: a failed positions call leaves the list intact, unsigned.
+
+**Moon phases:** the calendar's day-cell markers come from Kerykeion's daily `lunar_phase.moon_phase_name`/`moon_emoji` series via `/api/moon-phases`; the client marks the dates the name changes.
 
 **Legacy fragment path:** `/api/people` still returns HTML built by string concatenation in `src/lib/people-fragment.ts`. New fragments belong in `src/pages/fragments`.
 

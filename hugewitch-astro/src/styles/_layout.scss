@@ -50,16 +50,6 @@ main.frame{
   }
 }
 
-footer {
-  text-align: center;
-  color: var(--color-footer);
-  font-size: var(--font-size-xs);
-  margin-top: 65px;
-
-  a {
-    color: inherit;
-  }
-}
 
 @include breakpoints.compact {
   .frame {

@@ -25,6 +25,40 @@ export async function fetchDefaultObservationPlace(): Promise<string | null> {
   }
 }
 
+export type WeekStart = 'sunday' | 'monday';
+
+/**
+ * Fetch the current user's calendar week start. Defaults to Sunday.
+ */
+export async function fetchWeekStart(): Promise<WeekStart> {
+  if (!pb.authStore.isValid || !pb.authStore.record) {
+    return 'sunday';
+  }
+  try {
+    const record = await pb.collection('users').getOne(pb.authStore.record.id);
+    const value = (record as Record<string, unknown>).week_start;
+    return value === 'monday' ? 'monday' : 'sunday';
+  } catch (error) {
+    console.warn('Unable to fetch week start:', error);
+    return 'sunday';
+  }
+}
+
+/**
+ * Persist the current user's calendar week start.
+ */
+export async function updateWeekStart(weekStart: WeekStart): Promise<void> {
+  if (!pb.authStore.isValid || !pb.authStore.record) {
+    throw new Error('Not authenticated');
+  }
+  try {
+    await pb.collection('users').update(pb.authStore.record.id, { week_start: weekStart });
+  } catch (error) {
+    console.error('Unable to update week start:', error);
+    throw new Error('Failed to update week start');
+  }
+}
+
 /**
  * Change the current user's password.
  * PocketBase requires the current password to authorize the change.

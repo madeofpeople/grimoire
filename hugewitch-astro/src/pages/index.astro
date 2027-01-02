@@ -7,7 +7,6 @@ import PeopleBulkTab from '../components/PeopleBulkTab.astro';
 import CalendarView from '../components/CalendarView.astro';
 import TransitsTab from '../components/TransitsTab.astro';
 import TransitSearchTab from '../components/TransitSearchTab.astro';
-import Footer from '../components/Footer.astro';
 import { TAB_DOM_IDS, CANONICAL_TABS, isCanonicalTab } from '../types/app-state';
 import '../styles/index.scss';
 
@@ -72,7 +71,6 @@ const tabs = CANONICAL_TABS.map((canonicalId) => ({
         <PeopleBulkTab />
       </section>
       <AddPersonDialog />
-      <Footer />
     </div>
     <script is:inline src="/vendor/astrochart.js"></script>
   </body>

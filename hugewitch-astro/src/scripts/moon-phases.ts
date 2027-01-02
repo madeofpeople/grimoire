@@ -1,25 +1,17 @@
 // Marks calendar day cells on the dates the moon phase name changes,
-// including the intermediate phases (crescent/gibbous). Moon phase is
-// calculated locally with suncalc — no API calls, no rate limits.
+// including the intermediate phases (crescent/gibbous). Phases come from
+// Kerykeion via /api/moon-phases.
 
 import { addDays } from '../lib/transits';
-import { getMoonIllumination } from 'suncalc';
 
 function localDate(date: Date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
 
-function moonPhase(date: Date): { name: string; emoji: string } {
-  const phase = getMoonIllumination(date).phase;
-
-  if (phase < 0.035 || phase > 0.965) return { name: 'New Moon', emoji: '🌑' };
-  if (phase < 0.215) return { name: 'Waxing Crescent', emoji: '🌒' };
-  if (phase < 0.285) return { name: 'First Quarter', emoji: '🌓' };
-  if (phase < 0.465) return { name: 'Waxing Gibbous', emoji: '🌔' };
-  if (phase < 0.535) return { name: 'Full Moon', emoji: '🌕' };
-  if (phase < 0.715) return { name: 'Waning Gibbous', emoji: '🌖' };
-  if (phase < 0.785) return { name: 'Last Quarter', emoji: '🌗' };
-  return { name: 'Waning Crescent', emoji: '🌘' };
+interface MoonPhaseDay {
+  date: string;
+  name: string;
+  emoji: string;
 }
 
 export function createMoonPhaseMarker() {
@@ -29,14 +21,14 @@ export function createMoonPhaseMarker() {
   function decorate(el: HTMLElement, date: string) {
     const phase = phaseByDate.get(date);
     if (!phase || el.querySelector('.fc-moon-phase')) return;
-    
+
     // Mark day cell for flex layout
     el.classList.add('has-moon-phase');
-    
+
     const footer = document.createElement('div');
     footer.className = 'fc-moon-footer';
     footer.innerHTML = `<span class="fc-moon-phase" title="${phase.name}" role="img" aria-label="${phase.name}">${phase.emoji}</span>`;
-    
+
     // Append to day cell (info.el) - will be positioned at bottom via flexbox
     el.appendChild(footer);
   }
@@ -52,16 +44,20 @@ export function createMoonPhaseMarker() {
       cells.delete(localDate(info.date));
     },
 
-    async load(start: string, days: number, onError: (message: string) => void) {
+    async load(start: string, days: number, timezone: string, onError: (message: string) => void) {
       try {
-        const dates = Array.from({ length: days + 1 }, (_, index) => addDays(start, index - 1));
-
+        const response = await fetch(
+          `/api/moon-phases?start=${encodeURIComponent(addDays(start, -1))}&days=${days}&timezone=${encodeURIComponent(timezone)}`,
+          { credentials: 'include' },
+        );
+        if (!response.ok) throw new Error(`Moon phases failed (HTTP ${response.status}).`);
+        const data = await response.json();
         const byDate = new Map<string, { name: string; emoji: string }>();
-        for (const dateStr of dates) {
-          const date = new Date(dateStr + 'T00:00:00');
-          byDate.set(dateStr, moonPhase(date));
+        for (const phase of (data.phases ?? []) as MoonPhaseDay[]) {
+          byDate.set(phase.date, { name: phase.name, emoji: phase.emoji });
         }
 
+        const dates = Array.from({ length: days + 1 }, (_, index) => addDays(start, index - 1));
         phaseByDate.clear();
         for (let index = 1; index < dates.length; index++) {
           const current = byDate.get(dates[index]);

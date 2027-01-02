@@ -92,6 +92,15 @@ export const StationsRequestSchema = z.object({
   start: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Must be YYYY-MM-DD'),
   timezone: z.string().default('UTC'),
   days: z.number().int().min(1).max(1095),
-  step_hours: z.number().int().min(1).max(168).default(6),
   bodies: z.array(z.string().min(1)).optional(),
+});
+
+/**
+ * Schema for the moon phase request.
+ * Used by GET /api/moon-phases (calendar day-cell markers)
+ */
+export const MoonPhasesRequestSchema = z.object({
+  start: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Must be YYYY-MM-DD'),
+  days: z.number().int().min(1).max(365),
+  timezone: z.string().default('UTC'),
 });

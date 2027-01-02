@@ -1022,7 +1022,7 @@ const trailBodies = parseTrailBodies(Astro.url.searchParams.get('trail_bodies'))
     const timezone = bundle.place.timezone;
     const [positions, stations] = await Promise.all([
       postJson<PositionsResponse>('/api/positions', { start: bundle.wallDate, timezone, days, step_hours: 24, bodies }),
-      postJson<StationsResponse>('/api/stations', { start: bundle.wallDate, timezone, days, step_hours: 6, bodies }),
+      postJson<StationsResponse>('/api/stations', { start: bundle.wallDate, timezone, days, bodies }),
     ]);
     if (!positions) return;
     // A newer render may have replaced the paper while the requests were out.
@@ -1353,7 +1353,7 @@ const trailBodies = parseTrailBodies(Astro.url.searchParams.get('trail_bodies'))
     container.innerHTML = '<p>Loading ephemeris…</p>';
     const [positions, stations] = await Promise.all([
       postJson<PositionsResponse>('/api/positions', { start: bundle.wallDate, timezone: bundle.place.timezone, days, step_hours: stepHours, bodies }),
-      postJson<StationsResponse>('/api/stations', { start: bundle.wallDate, timezone: bundle.place.timezone, days, step_hours: 6, bodies }),
+      postJson<StationsResponse>('/api/stations', { start: bundle.wallDate, timezone: bundle.place.timezone, days, bodies }),
     ]);
     if (!positions) {
       container.innerHTML = '<p>Unable to load the ephemeris. Check the API and server logs.</p>';

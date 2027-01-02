@@ -33,6 +33,9 @@ from .models import (
     ForecastRequest,
     ForecastResponse,
     LunarPhaseModel,
+    MoonPhaseDay,
+    MoonPhasesRequest,
+    MoonPhasesResponse,
     MundaneRequest,
     MundaneResponse,
     NatalRequest,
@@ -372,6 +375,38 @@ def compute_mundane(req: MundaneRequest) -> MundaneResponse:
         for a in res.aspects
     ]
     return MundaneResponse(events=events)
+
+
+def compute_moon_phases(req: MoonPhasesRequest) -> MoonPhasesResponse:
+    start = _parse_start(req.start, req.timezone)
+    end = start + timedelta(days=req.days)
+    ef = EphemerisDataFactory(
+        start_datetime=start,
+        end_datetime=end,
+        step_type="days",
+        step=1,
+        lat=0.0,
+        lng=0.0,
+        tz_str=req.timezone,
+        houses_system_identifier="A",
+        active_points=["Sun", "Moon"],
+        max_days=max(730, req.days + 2),
+    )
+    phases = []
+    for subject in ef.get_ephemeris_data_as_astrological_subjects():
+        lunar = subject.lunar_phase
+        if lunar is None:
+            continue
+        phases.append(
+            MoonPhaseDay(
+                date=subject.iso_formatted_local_datetime[:10],
+                name=lunar.moon_phase_name,
+                emoji=lunar.moon_emoji,
+                major_phase=lunar.major_phase,
+                stage=lunar.stage,
+            )
+        )
+    return MoonPhasesResponse(phases=phases)
 
 
 def compute_positions(req: PositionsRequest) -> PositionsResponse:

@@ -34,15 +34,28 @@ const panelId = TAB_DOM_IDS.settings.replace(/-tab$/, '');
         </button>
     </div>
 
-    <div
-        id="people-csv"
-        class="bulk-csv"
-        hx-get="/fragments/people-csv"
-        hx-trigger="load"
-        hx-swap="innerHTML"
-    >
-    <!-- Server-rendered CSV import/export field is swapped in by HTMX -->
-    </div>
+    <details class="bulk-csv-details">
+        <summary>Import / export people (CSV)</summary>
+        <div
+            id="people-csv"
+            class="bulk-csv"
+            hx-get="/fragments/people-csv"
+            hx-trigger="load"
+            hx-swap="innerHTML"
+        >
+        <!-- Server-rendered CSV import/export field is swapped in by HTMX -->
+        </div>
+    </details>
+
+    <h2>Calendar</h2>
+    <form id="week-start-form" class="person-form week-start-form" novalidate>
+        <label for="week-start">Week starts on</label>
+        <select id="week-start" name="week_start">
+            <option value="sunday">Sunday</option>
+            <option value="monday">Monday</option>
+        </select>
+        <p id="week-start-message" class="error" role="alert"></p>
+    </form>
 
     <h2>Change password</h2>
     <form id="change-password-form" class="person-form" novalidate>
@@ -57,12 +70,78 @@ const panelId = TAB_DOM_IDS.settings.replace(/-tab$/, '');
             <button type="submit">Change password</button>
         </div>
     </form>
+
+    <section class="acknowledgements" aria-labelledby="acknowledgements-heading">
+        <h2 id="acknowledgements-heading">Open Source Software and Creative Commons Acknowledgements</h2>
+        <p>This app is built on open source software and open data. Thank you to the maintainers and contributors.</p>
+
+        <h3>Data</h3>
+        <ul>
+            <li><a href="https://www.geonames.org/">GeoNames</a> — city data, licensed under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</li>
+            <li>NASA/JPL DE440/DE441 ephemeris data (public domain), via libephemeris.</li>
+        </ul>
+
+        <h3>Astrology engine</h3>
+        <ul>
+            <li><a href="https://github.com/g-battaglia/kerykeion">Kerykeion</a> — AGPL-3.0.</li>
+            <li>libephemeris — AGPL-3.0.</li>
+        </ul>
+
+        <h3>Frontend</h3>
+        <ul>
+            <li><a href="https://astro.build/">Astro</a> — MIT.</li>
+            <li><a href="https://alpinejs.dev/">Alpine.js</a> — MIT.</li>
+            <li><a href="https://htmx.org/">HTMX</a> — 0BSD.</li>
+            <li><a href="https://fullcalendar.io/">FullCalendar</a> — MIT.</li>
+            <li><a href="https://github.com/AstroDraw/AstroChart">astrochart</a> — MIT.</li>
+            <li><a href="https://pocketbase.io/">PocketBase</a> — MIT.</li>
+            <li><a href="https://tom-select.js.org/">Tom Select</a> — Apache-2.0.</li>
+            <li><a href="https://github.com/fullcalendar/temporal-polyfill">Temporal polyfill</a> — MIT.</li>
+            <li><a href="https://zod.dev/">Zod</a> — MIT.</li>
+
+            <li><a href="https://github.com/Polydile/dile-components">Dile UI</a> — MIT.</li>
+            <li>Fonts: Barrio, Average Sans, Space Mono — SIL Open Font License 1.1.</li>
+        </ul>
+
+        <h3>Backend</h3>
+        <ul>
+            <li><a href="https://fastapi.tiangolo.com/">FastAPI</a> — MIT.</li>
+            <li><a href="https://www.uvicorn.org/">Uvicorn</a> — BSD-3-Clause.</li>
+            <li><a href="https://docs.pydantic.dev/">Pydantic</a> — MIT.</li>
+        </ul>
+    </section>
 </section>
 <script>
-    import { changePassword } from '../lib/pb-profile';
+    import { changePassword, fetchWeekStart, updateWeekStart, type WeekStart } from '../lib/pb-profile';
 
     const form = document.querySelector<HTMLFormElement>('#change-password-form');
     const message = document.querySelector<HTMLElement>('#password-message');
+
+    const weekStartSelect = document.querySelector<HTMLSelectElement>('#week-start');
+    const weekStartMessage = document.querySelector<HTMLElement>('#week-start-message');
+
+    if (weekStartSelect) {
+        void fetchWeekStart().then((value) => { weekStartSelect.value = value; });
+        weekStartSelect.addEventListener('change', async () => {
+            const value = weekStartSelect.value as WeekStart;
+            if (weekStartMessage) {
+                weekStartMessage.textContent = '';
+                weekStartMessage.classList.remove('success');
+            }
+            try {
+                await updateWeekStart(value);
+                document.body.dispatchEvent(new CustomEvent('week-start-changed', { detail: { weekStart: value } }));
+                if (weekStartMessage) {
+                    weekStartMessage.textContent = 'Week start saved.';
+                    weekStartMessage.classList.add('success');
+                }
+            } catch (error) {
+                if (weekStartMessage) {
+                    weekStartMessage.textContent = error instanceof Error ? error.message : 'Unable to save week start.';
+                }
+            }
+        });
+    }
 
     if (form && message) {
         form.addEventListener('submit', async (event) => {

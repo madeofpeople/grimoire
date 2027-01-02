@@ -135,7 +135,6 @@ class StationsRequest(BaseModel):
     start: str
     timezone: str = "UTC"
     days: int = 365
-    step_hours: int = 6
     bodies: list[str] | None = None
 
 
@@ -151,3 +150,21 @@ class StationsResponse(BaseModel):
     start_utc: str
     end_utc: str
     stations: list[StationEvent]
+
+
+class MoonPhasesRequest(BaseModel):
+    start: str
+    timezone: str = "UTC"
+    days: int = 30
+
+
+class MoonPhaseDay(BaseModel):
+    date: str
+    name: str
+    emoji: str
+    major_phase: str
+    stage: str
+
+
+class MoonPhasesResponse(BaseModel):
+    phases: list[MoonPhaseDay]

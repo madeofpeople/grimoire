@@ -19,6 +19,20 @@
   font-size: var(--font-size-button);
 }
 
+.bulk-csv-details {
+  margin: 24px 0 0;
+
+  summary {
+    cursor: pointer;
+    color: var(--color-hint);
+    font-size: var(--font-size-sm);
+  }
+
+  .bulk-csv {
+    margin-top: 12px;
+  }
+}
+
 .bulk-csv {
   margin: 24px 0 0;
 
@@ -107,6 +121,50 @@
   .people-remove {
     margin-top: 14px;
     color: var(--color-error);
+  }
+}
+
+.week-start-form {
+  select {
+    min-height: 44px;
+    padding: 10px;
+    @include surface.bordered;
+    border-radius: var(--radius-sm);
+    background: var(--color-panel);
+    color: #eee;
+    font: inherit;
+  }
+}
+
+.acknowledgements {
+  margin: 40px 0 0;
+  padding-top: 20px;
+  @include surface.divider(top);
+  color: var(--color-hint);
+  font-size: var(--font-size-sm);
+
+  h2 {
+    color: var(--color-text);
+    font-size: var(--font-size-description);
+  }
+
+  h3 {
+    margin: 16px 0 4px;
+    color: var(--color-text);
+    font-size: var(--font-size-sm);
+  }
+
+  ul {
+    margin: 0;
+    padding-left: 18px;
+  }
+
+  li {
+    margin: 2px 0;
+  }
+
+  a {
+    color: inherit;
   }
 }
 

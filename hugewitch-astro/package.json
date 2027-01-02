@@ -23,7 +23,6 @@
     "fullcalendar": "^7.1.5",
     "htmx.org": "^2.0.11",
     "pocketbase": "^0.29.0",
-    "suncalc": "^2.1.4",
     "temporal-polyfill": "^1.0.9",
     "tom-select": "^2.7.0",
     "zod": "^3.23.8"

@@ -263,6 +263,8 @@ export function initPeopleCalendar(el: HTMLElement, errorsEl: HTMLElement) {
 
   const moon = createMoonPhaseMarker();
 
+  const WEEK_START_FIRST_DAY: Record<string, number> = { sunday: 0, monday: 1 };
+
   // R4: Set FullCalendar timeZone from observation place
   const calendar = new Calendar(el, {
     plugins: [themePlugin, dayGridPlugin],
@@ -353,7 +355,7 @@ export function initPeopleCalendar(el: HTMLElement, errorsEl: HTMLElement) {
         inflight.clear();
         generation += 1;
         highlightFocusDate();
-        void moon.load(forecastRange.start, forecastRange.days, (failure) => {
+        void moon.load(forecastRange.start, forecastRange.days, getCalendarTimeZone(), (failure) => {
           const row = document.createElement('p');
           row.className = 'error';
           row.setAttribute('role', 'alert');
@@ -692,6 +694,19 @@ export function initPeopleCalendar(el: HTMLElement, errorsEl: HTMLElement) {
     calendar.refetchEvents();
     renderErrors();
   }
+
+  // Week start is a profile setting; apply it once loaded and when the settings
+  // tab changes it.
+  function applyWeekStart(weekStart: string): void {
+    calendar.setOption('firstDay', WEEK_START_FIRST_DAY[weekStart] ?? 0);
+  }
+  void import('../lib/pb-profile')
+    .then(({ fetchWeekStart }) => fetchWeekStart())
+    .then(applyWeekStart)
+    .catch(() => {});
+  document.body.addEventListener('week-start-changed', (event) => {
+    applyWeekStart((event as CustomEvent<{ weekStart: string }>).detail.weekStart);
+  });
 
   // Filter groups are read from the URL; refresh when the URL changes.
   // People records arrive from the server; refresh when they load or change.

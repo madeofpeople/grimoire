@@ -11,14 +11,13 @@ export const POST: APIRoute = withUser(async ({ request }) => {
   const body = await readJson(request, StationsRequestSchema, 'A valid start date and window are required.');
   if (!body.ok) return body.response;
 
-  const { start, timezone, days, step_hours, bodies } = body.data;
+  const { start, timezone, days, bodies } = body.data;
 
   try {
     const upstream = await postKerykeion('stations', {
       start,
       timezone,
       days,
-      step_hours,
       ...(bodies ? { bodies } : {}),
     });
     if (!upstream.ok) {
