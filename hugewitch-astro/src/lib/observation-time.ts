@@ -5,12 +5,6 @@ export function daysInMonth(year: number, month: number): number {
   return new Date(year, month, 0).getDate();
 }
 
-/**
- * Format a Date as YYYY-MM-DD in the system local timezone.
- */
-export function localDate(date: Date): string {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-}
 
 /**
  * Parse an RFC 3339 instant into a UTC ISO string at seconds precision.

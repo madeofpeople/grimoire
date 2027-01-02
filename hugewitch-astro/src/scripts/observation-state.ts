@@ -39,12 +39,6 @@ function samePlace(a: ObservationPlace | null, b: ObservationPlace | null): bool
   );
 }
 
-/**
- * Get the current observation.
- */
-export function getObservation(): Observation {
-  return store.get();
-}
 
 /**
  * Get the singleton observation store instance.
