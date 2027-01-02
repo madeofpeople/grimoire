@@ -73,18 +73,32 @@ export async function signEmbedToken(payload: EmbedPayload, secret: string): Pro
  * Behind a reverse proxy the request origin is the container's internal
  * address (http://localhost:4321), which is useless in a wiki. PUBLIC_APP_URL
  * is the explicit answer; the forwarded headers cover proxies that set them.
+ *
+ * A configured value that is not an absolute http(s) URL is ignored rather than
+ * thrown: `new URL('/embed/chart', 'example.com')` would 500 the route.
  */
 export function embedOrigin(request: Request, requestUrl: URL): string {
-  const configured = process.env.PUBLIC_APP_URL ?? import.meta.env?.PUBLIC_APP_URL;
-  if (configured) return configured.replace(/\/+$/, '');
+  const configured = absoluteOrigin(process.env.PUBLIC_APP_URL ?? import.meta.env?.PUBLIC_APP_URL);
+  if (configured) return configured;
 
   const forwardedHost = request.headers.get('x-forwarded-host');
   if (forwardedHost) {
     const proto = request.headers.get('x-forwarded-proto') ?? 'https';
-    return `${proto}://${forwardedHost}`;
+    const forwarded = absoluteOrigin(`${proto}://${forwardedHost}`);
+    if (forwarded) return forwarded;
   }
 
   return requestUrl.origin;
+}
+
+function absoluteOrigin(value: string | undefined): string | null {
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'http:' || url.protocol === 'https:' ? url.origin : null;
+  } catch {
+    return null;
+  }
 }
 
 /** The payload when the signature is valid and unexpired, otherwise null. */
