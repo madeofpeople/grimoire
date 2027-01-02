@@ -4,6 +4,7 @@
 import GlobalBar from '../global-bar/global-bar.astro';
 import HouseSystemSelect from '../house-system-select/house-system-select.astro';
 import PeopleFieldset from '../people-fieldset/people-fieldset.astro';
+import FieldsetHeader from '../FieldsetHeader.astro';
 import ChartHeader from './chart-header.astro';
 import NatalDataTables from './natal-data-tables.astro';
 import DayPanel from './day-panel.astro';
@@ -50,6 +51,14 @@ const trailBodies = parseTrailBodies(Astro.url.searchParams.get('trail_bodies'))
               <span>{name}</span>
             </label>
           ))}
+        </fieldset>
+      </div>
+      {/* Aspect patterns for the active chart ring (natal, transit, biwheel).
+          Filled by renderPatterns() from the chart bundle. */}
+      <div class="chart-patterns" data-chart-patterns hidden>
+        <fieldset aria-labelledby="chart-patterns-legend">
+          <FieldsetHeader legend="Aspect patterns" legendId="chart-patterns-legend" />
+          <ul data-chart-patterns-list></ul>
         </fieldset>
       </div>
     </div>
@@ -161,6 +170,48 @@ const trailBodies = parseTrailBodies(Astro.url.searchParams.get('trail_bodies'))
         display: flex;
         gap: 0.75rem;
         margin-bottom: 0.5rem;
+    }
+
+    /* Aspect patterns for the active chart ring, below the people list. */
+    .chart-patterns {
+        text-align: left;
+        font-size: var(--font-size-description);
+
+        ul {
+            margin: 0;
+            padding: 0;
+            list-style: none;
+            overflow: hidden;
+        }
+
+        li {
+            display: flex;
+            flex-direction: column;
+            margin: 0 -8px 0.5rem;
+            line-height: 1.3;
+        }
+
+        .chart-pattern-points {
+            font-size: var(--font-size-xs);
+            color: var(--color-hint);
+        }
+
+        li.chart-pattern-clickable {
+            cursor: pointer;
+        }
+    }
+
+    /* Aspect lines fade their glow in and out. */
+    .chart-figure :global(line[data-point]) {
+        transition: stroke 300ms ease, stroke-width 300ms ease, stroke-opacity 300ms ease, filter 300ms ease;
+    }
+
+    /* Pattern lines glow gold briefly after a pattern item is clicked. */
+    .chart-figure :global(line.pattern-glow) {
+        stroke: gold;
+        stroke-width: 2.5;
+        stroke-opacity: 1;
+        filter: drop-shadow(0 0 6px gold) drop-shadow(0 0 12px gold);
     }
 
     .trail-filter-dot {
@@ -278,7 +329,7 @@ const trailBodies = parseTrailBodies(Astro.url.searchParams.get('trail_bodies'))
 
 <script>
   import Alpine from 'alpinejs';
-  import { aspectPhrase, formatDegree, formatDisplayDate, formatTime12Hour } from '../../lib/format';
+  import { aspectPhrase, formatDegree, formatDisplayDate, formatTime12Hour, houseLabel } from '../../lib/format';
   import { createCitySelect } from '../../lib/city-select';
   import { observationStore, subscribe as subscribeObservation } from '../../scripts/observation-state';
   import { formatLocalDate, instantToWall } from '../../lib/observation-time';
@@ -293,7 +344,7 @@ const trailBodies = parseTrailBodies(Astro.url.searchParams.get('trail_bodies'))
     signOf,
     aspectColor,
   } from '../../lib/astrology';
-  import type { KerykeionAspect, KerykeionChart, KerykeionPoint } from '../../types/chart';
+  import type { AspectPattern, KerykeionAspect, KerykeionChart, KerykeionPoint } from '../../types/chart';
   import { isSameBody, type PositionsResponse, type StationEvent, type StationsResponse, type TransitEvent } from '../../lib/transits';
   import { parseHouseSystem } from '../../lib/house-system';
   import { setViewParam } from '../../scripts/url-state';
@@ -500,7 +551,7 @@ const trailBodies = parseTrailBodies(Astro.url.searchParams.get('trail_bodies'))
         orbit: Math.abs(a.orbit),
         color: aspectColor(a.aspect),
       },
-      precision: String(Math.abs(a.diff)),
+      precision: String(Math.abs(a.orbit)),
     }));
   }
 
@@ -518,7 +569,7 @@ const trailBodies = parseTrailBodies(Astro.url.searchParams.get('trail_bodies'))
           orbit: Math.abs(a.orbit),
           color: aspectColor(a.aspect),
         },
-        precision: String(Math.abs(a.diff)),
+        precision: String(Math.abs(a.orbit)),
       }];
     });
   }
@@ -1222,8 +1273,17 @@ const trailBodies = parseTrailBodies(Astro.url.searchParams.get('trail_bodies'))
     finalizeChart(container, chart, bundle.inner, null, 'natal');
   }
 
+  // Mark the outer-ring aspect lines (drawn after the dual ones) so pattern
+  // highlighting can tell them from transit-to-natal lines, which reuse the
+  // same point names.
+  function markOuterRingLines(container: HTMLElement, dualCount: number): void {
+    const lines = container.querySelectorAll<SVGLineElement>('line[data-point]');
+    for (let i = dualCount; i < lines.length; i++) lines[i].setAttribute('data-ring', 'outer');
+  }
+
   // Transit: transiting planets placed in the natal houses/angles, with
-  // transit-to-natal aspect lines from the Kerykeion forecast events.
+  // transit-to-natal aspect lines from the Kerykeion forecast events plus the
+  // outer-ring aspects so the transiting patterns are visible.
   function renderTransitWheel(bundle: ChartBundle): void {
     const container = document.getElementById('transit-figure');
     if (!container) return;
@@ -1237,7 +1297,10 @@ const trailBodies = parseTrailBodies(Astro.url.searchParams.get('trail_bodies'))
     };
     const radix = chart.radix(transitData);
     radix.addPointsOfInterest(anglesOf(bundle.inner));
-    radix.aspects(toTransitAspects({ natal: bundle.inner, transit: bundle.outer, aspects: bundle.dualAspects }));
+    const dual = toTransitAspects({ natal: bundle.inner, transit: bundle.outer, aspects: bundle.dualAspects });
+    const outer = buildAspects(bundle.outer);
+    radix.aspects([...dual, ...outer]);
+    markOuterRingLines(container, dual.length);
 
     finalizeChart(container, chart, bundle.inner, bundle.outer, 'transit');
   }
@@ -1290,14 +1353,121 @@ const trailBodies = parseTrailBodies(Astro.url.searchParams.get('trail_bodies'))
 
     // Draw aspects based on mode
     if (mode === 'transit') {
-      // Transit mode: draw dual-chart aspects
-      transit.aspects(toTransitAspects({ natal: bundle.inner, transit: bundle.outer, aspects: bundle.dualAspects }));
+      // Transit mode: dual-chart aspects plus the outer-ring aspects so the
+      // transiting patterns are visible.
+      const dual = toTransitAspects({ natal: bundle.inner, transit: bundle.outer, aspects: bundle.dualAspects });
+      const outer = buildAspects(bundle.outer);
+      transit.aspects([...dual, ...outer]);
+      markOuterRingLines(container, dual.length);
     } else {
       // Natal mode: draw natal aspects (keep outer wheel visible)
       radix.aspects(buildAspects(bundle.inner));
     }
 
     finalizeChart(container, chart, bundle.inner, bundle.outer, 'biwheel');
+  }
+
+  const PATTERN_LABELS: Record<string, string> = {
+    grand_trine: 'Grand Trine',
+    t_square: 'T-Square',
+    grand_cross: 'Grand Cross',
+    yod: 'Yod',
+    kite: 'Kite',
+    mystic_rectangle: 'Mystic Rectangle',
+    stellium: 'Stellium',
+  };
+
+  function patternLabel(type: string): string {
+    return PATTERN_LABELS[type] ?? type;
+  }
+
+  function patternName(pattern: AspectPattern): string {
+    if (pattern.type === 'stellium' && pattern.house) {
+      return `${patternLabel(pattern.type)} · ${houseLabel(pattern.house)}`;
+    }
+    return patternLabel(pattern.type);
+  }
+
+  function patternPoints(pattern: AspectPattern): string {
+    return pattern.points.map(pointLabel).join(' – ');
+  }
+
+  // The active ring's patterns: natal for the Natal view, the observation
+  // instant for Transit, and the ring the Biwheel mode switch selects.
+  function activePatterns(bundle: ChartBundle, type: ChartType, mode: 'transit' | 'natal'): AspectPattern[] {
+    if (type === 'natal') return bundle.inner.patterns ?? [];
+    if (type === 'transit') return bundle.outer.patterns ?? [];
+    if (type === 'biwheel') return (mode === 'natal' ? bundle.inner.patterns : bundle.outer.patterns) ?? [];
+    return [];
+  }
+
+  let activeChartType: ChartType = 'biwheel';
+  let activeChartMode: 'transit' | 'natal' = 'transit';
+  let patternGlowTimer: number | undefined;
+
+  // Briefly glow the aspect lines that make up a pattern. The natal ring's
+  // lines are the natal aspects (Natal view, Biwheel natal mode); the outer
+  // ring's lines are the marked outer-ring aspects (Transit view, Biwheel
+  // transit mode).
+  function highlightPattern(pattern: AspectPattern): void {
+    if (pattern.type === 'stellium') return;
+    const sameRing = activeChartType === 'natal' || (activeChartType === 'biwheel' && activeChartMode === 'natal');
+
+    const svg = document.getElementById(`${activeChartType}-figure`)?.querySelector('svg');
+    if (!svg) return;
+
+    const names = new Set(pattern.points.map((name) => ASTRO_SYMBOL_NAMES[name] ?? name));
+    const selector = sameRing
+      ? 'line[data-point][data-toPoint]'
+      : 'line[data-ring="outer"][data-point][data-toPoint]';
+    const lines = Array.from(svg.querySelectorAll<SVGLineElement>(selector))
+      .filter((line) => names.has(line.getAttribute('data-point') ?? '') && names.has(line.getAttribute('data-toPoint') ?? ''));
+    if (lines.length === 0) return;
+
+    if (patternGlowTimer !== undefined) window.clearTimeout(patternGlowTimer);
+    svg.querySelectorAll('line.pattern-glow').forEach((line) => line.classList.remove('pattern-glow'));
+    for (const line of lines) line.classList.add('pattern-glow');
+    patternGlowTimer = window.setTimeout(() => {
+      for (const line of lines) line.classList.remove('pattern-glow');
+      patternGlowTimer = undefined;
+    }, 1500);
+  }
+
+  function renderPatterns(bundle: ChartBundle, type: ChartType, mode: 'transit' | 'natal'): void {
+    const block = document.querySelector<HTMLElement>('[data-chart-patterns]');
+    const list = document.querySelector<HTMLElement>('[data-chart-patterns-list]');
+    if (!block || !list) return;
+
+    activeChartType = type;
+    activeChartMode = mode;
+
+    const patterns = activePatterns(bundle, type, mode);
+    list.innerHTML = '';
+    for (const pattern of patterns) {
+      const item = document.createElement('li');
+      item.classList.add('sidebar-item');
+      const name = document.createElement('span');
+      name.className = 'chart-pattern-name';
+      name.textContent = patternName(pattern);
+      const points = document.createElement('span');
+      points.className = 'chart-pattern-points';
+      points.textContent = patternPoints(pattern);
+      item.append(name, points);
+      if (pattern.type !== 'stellium') {
+        item.classList.add('chart-pattern-clickable');
+        item.tabIndex = 0;
+        item.setAttribute('role', 'button');
+        item.addEventListener('click', () => highlightPattern(pattern));
+        item.addEventListener('keydown', (event) => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            highlightPattern(pattern);
+          }
+        });
+      }
+      list.append(item);
+    }
+    block.hidden = patterns.length === 0;
   }
 
   async function renderActiveChart(): Promise<void> {
@@ -1317,6 +1487,10 @@ const trailBodies = parseTrailBodies(Astro.url.searchParams.get('trail_bodies'))
     }
     renderNatalData(bundle.inner);
 
+    const biwheelStore = Alpine.store('biwheelChart') as { chartMode: 'transit' | 'natal' };
+    const mode = biwheelStore.chartMode;
+    renderPatterns(bundle, type, mode);
+
     if (type === 'natal') {
       renderNatalWheel(bundle);
     } else if (type === 'transit') {
@@ -1328,8 +1502,7 @@ const trailBodies = parseTrailBodies(Astro.url.searchParams.get('trail_bodies'))
     } else if (type === 'table') {
       // Tables are filled by renderNatalData above.
     } else {
-      const biwheelStore = Alpine.store('biwheelChart') as { chartMode: 'transit' | 'natal' };
-      renderBiwheelWheel(bundle, biwheelStore.chartMode);
+      renderBiwheelWheel(bundle, mode);
     }
   }
 

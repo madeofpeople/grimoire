@@ -72,7 +72,7 @@ describe('hashChart', () => {
 describe('buildCacheKey', () => {
   it('is version, chart hash, then the forecast window', () => {
     const key = buildCacheKey(baseChart(), '2026-01-01', 30, 1, 'UTC');
-    expect(key).toBe(`v2:${hashChart(baseChart())}:2026-01-01:30:1:UTC`);
+    expect(key).toBe(`v3:${hashChart(baseChart())}:2026-01-01:30:1:UTC`);
   });
 
   it('changes with every window parameter', () => {
@@ -86,7 +86,7 @@ describe('buildCacheKey', () => {
 
 describe('buildMundaneCacheKey', () => {
   it('is version, mundane, then the forecast window', () => {
-    expect(buildMundaneCacheKey('2026-01-01', 30, 'UTC')).toBe('v2:mundane:2026-01-01:30:UTC');
+    expect(buildMundaneCacheKey('2026-01-01', 30, 'UTC')).toBe('v3:mundane:2026-01-01:30:UTC');
   });
 
   it('changes with every window parameter', () => {

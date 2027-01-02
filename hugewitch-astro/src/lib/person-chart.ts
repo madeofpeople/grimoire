@@ -30,7 +30,9 @@ export async function loadPersonChart(
 ): Promise<PersonChart> {
   const record = await pb.collection('people').getOne(personId);
   const person = personFromRecord(record);
-  const birthHash = `${person.birth_date}|${person.birth_time}|${person.birth_city_id}|${houseSystem}`;
+  // Versioned so a chart shape change (e.g. added patterns) invalidates the
+  // chart cached on the person record.
+  const birthHash = `v2|${person.birth_date}|${person.birth_time}|${person.birth_city_id}|${houseSystem}`;
 
   if (record.chart && record.chart_birth_hash === birthHash) {
     return { person, chart: record.chart as KerykeionChart };

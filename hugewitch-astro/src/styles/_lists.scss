@@ -1,0 +1,13 @@
+// Shared chrome for sidebar list items: raised background, corner radius, and
+// a lighter hover. Components keep their own layout (row vs column).
+
+.sidebar-item {
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  background-color: var(--color-panel-raised);
+  transition: background-color 120ms ease;
+
+  &:hover {
+    background-color: var(--color-surface);
+  }
+}

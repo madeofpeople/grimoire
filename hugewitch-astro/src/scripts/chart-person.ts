@@ -71,7 +71,7 @@ async function loadChart(personId: string, houseSystem: HouseSystem): Promise<vo
   try {
     const response = await fetch(
       `/api/chart?person=${encodeURIComponent(personId)}&house_system=${encodeURIComponent(houseSystem)}`,
-      { credentials: 'include' },
+      { credentials: 'include', cache: 'no-store' },
     );
     const result = await response.json();
     if (!response.ok) {

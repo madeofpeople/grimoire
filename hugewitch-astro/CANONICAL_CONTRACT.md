@@ -108,7 +108,7 @@ For each parameter, the resolver picks the first valid value in this order:
 ### `GET /api/chart?person=pb_id` — Natal chart for a person (Chart tab)
 **Response (200):**
 ```json
-{ "person": { /* PocketBase people record */ }, "chart": { /* Kerykeion natal response: { subject, aspects } */ } }
+{ "person": { /* PocketBase people record */ }, "chart": { /* Kerykeion natal response: { subject, aspects, patterns } */ } }
 ```
 **Caching:** the chart is cached on the person record (`people.chart` + `chart_birth_hash`). On a cache hit the server returns the stored chart; on a miss it calls Kerykeion natal and stores the result.
 **Errors:** 400 (missing person id), 401 (unauthenticated), 404 (unknown person), 502 (Kerykeion HTTP error), 500 (exception)
@@ -125,7 +125,7 @@ For each parameter, the resolver picks the first valid value in this order:
 ```
 **Response (200):**
 ```json
-{ "chart": { /* Kerykeion natal response: { subject, aspects } */ } }
+{ "chart": { /* Kerykeion natal response: { subject, aspects, patterns } */ } }
 ```
 **Errors:** 400 (validation), 502 (Kerykeion HTTP error), 500 (exception)
 **Auth:** Cookie-based (credentials: include)
@@ -135,7 +135,7 @@ For each parameter, the resolver picks the first valid value in this order:
 ```json
 { "instantUtc": "ISO-UTC", "placeId": "geonames_id" }
 ```
-**Response (200):** `{ "chart": { /* Kerykeion natal response: { subject, aspects } */ } }`
+**Response (200):** `{ "chart": { /* Kerykeion natal response: { subject, aspects, patterns } */ } }`
 **Caching:** `natal_cache` in PocketBase. `X-Cache: HIT|MISS` and `X-Cache-Key` headers.
 **Errors:** 400 (validation), 502, 500
 **Auth:** Cookie-based
@@ -151,10 +151,10 @@ For each parameter, the resolver picks the first valid value in this order:
 **Request:**
 ```json
 {
-  "chart": { "location": { "lat": number, "lon": number }, /* rest of natal chart */ },
+  "chart": { "subject": { "name": "string", "iso_formatted_utc_datetime": "ISO", "lat": number, "lng": number, "tz_str": "IANA", "houses_system_identifier": "A|P|W" } },
   "start": "YYYY-MM-DD",
   "days": 1..365,
-  "step_hours": 1..24 (optional, default 1),
+  "step_hours": 1..168 (optional, default 1),
   "timezone": "IANA" (optional, default UTC)
 }
 ```
@@ -164,16 +164,16 @@ For each parameter, the resolver picks the first valid value in this order:
 **Auth:** Cookie-based
 
 ### `GET /api/mundane?start=&days=` — Planet-to-planet (mundane) forecast
-**Query:** `start` (YYYY-MM-DD), `days` (1..365), `step_hours` (optional, default 1)
+**Query:** `start` (YYYY-MM-DD), `days` (1..365)
 **Response (200):** `{ "transits": [ /* Kerykeion transit events */ ] }` — `p1_name`/`p2_name` are the two bodies of the pair; `natal_house` is `null`; `is_retrograde` is the `p1_name` body's flag and `natal_retrograde` is the `p2_name` body's flag. The People calendar's motion filter treats a pair as Retrograde when either body is retrograde. The People calendar's `people_orb` is a display control; it does not change the API request.
-**Caching:** `transit_cache` in PocketBase, key `v2:mundane:<start>:<days>:<timezone>`. `X-Cache: HIT|MISS` and `X-Cache-Key` headers.
+**Caching:** `transit_cache` in PocketBase, key `v3:mundane:<start>:<days>:<timezone>`. `X-Cache: HIT|MISS` and `X-Cache-Key` headers.
 **Errors:** 400 (validation), 502, 500
 **Auth:** Cookie-based
 
 ### `POST /api/positions` — Body motion series (transit trail data)
 **Request:**
 ```json
-{ "start": "YYYY-MM-DD", "timezone": "IANA", "days": 1..365, "step_hours": 1..744, "bodies": ["Mercury"] }
+{ "start": "YYYY-MM-DD", "timezone": "IANA", "days": 1..1095, "step_hours": 1..744, "bodies": ["Mercury"] }
 ```
 `bodies` optional (all bodies when omitted). `start` is local midnight in `timezone`.
 **Response (200):** Kerykeion `PositionsResponse` — `{ start_utc, end_utc, step_hours, bodies: { "<Body>": { t: [epoch s], lon: [deg], speed: [deg/day] } } }`. `speed < 0` = retrograde.
@@ -186,6 +186,13 @@ For each parameter, the resolver picks the first valid value in this order:
 **Response (200):** Kerykeion `StationsResponse` — `{ start_utc, end_utc, stations: [{ body, when_utc, lon, station: "retrograde"|"direct", speed }] }`.
 **Rules:** Kerykeion's station factory defaults (Mercury–Pluto, Chiron opt-in, nodes/Sun/Moon excluded); `speed` is `0` (near zero at station).
 **Caching:** none. **Errors:** 400, 502, 500. **Auth:** Cookie-based.
+
+### `GET /api/moon-phases?start=&days=&timezone=` — Daily moon phases (calendar markers)
+**Query:** `start` (YYYY-MM-DD), `days` (1..365), `timezone` (IANA, default UTC)
+**Response (200):** `{ "phases": [{ "date", "name", "emoji", "major_phase", "stage" }] }` — daily `lunar_phase` from Kerykeion.
+**Caching:** none.
+**Errors:** 400 (validation), 502, 500
+**Auth:** Cookie-based
 
 ### `GET /api/cities?q=` — City search
 **Response:** `{ "cities": [{ id, label, latitude, longitude, timezone }] }`
@@ -223,14 +230,14 @@ For each parameter, the resolver picks the first valid value in this order:
 
 | Cache | Key | Invalidation | Max Age | Location |
 |-------|-----|--------------|---------|----------|
-| Natal chart (person) | `chart_birth_hash = `${birth_date}\|${birth_time}\|${birth_city_id}`` | Birth data change → hash mismatch → recompute | N/A (stored on the person record) | PocketBase `people.chart` |
-| Observation chart | `v3:<hash of wallDate\|wallTime\|timezone\|lat\|lon>` | Input change → key mismatch → recompute | N/A | PocketBase `natal_cache` |
-| Transit forecast | `v2:<chart hash>:<start>:<days>:<step_hours>:<timezone>` | Input change → key mismatch → recompute | N/A | PocketBase `transit_cache` |
-| Mundane forecast | `v2:mundane:<start>:<days>:<step_hours>:<timezone>` | Input change → key mismatch → recompute | N/A | PocketBase `transit_cache` |
+| Natal chart (person) | `chart_birth_hash = `v2\|${birth_date}\|${birth_time}\|${birth_city_id}\|${houseSystem}`` | Birth data change → hash mismatch → recompute | N/A (stored on the person record) | PocketBase `people.chart` |
+| Observation chart | `v4:<hash of wallDate\|wallTime\|timezone\|lat\|lon\|houseSystem>` | Input change → key mismatch → recompute | N/A | PocketBase `natal_cache` |
+| Transit forecast | `v3:<chart hash>:<start>:<days>:<step_hours>:<timezone>` | Input change → key mismatch → recompute | N/A | PocketBase `transit_cache` |
+| Mundane forecast | `v3:mundane:<start>:<days>:<timezone>` | Input change → key mismatch → recompute | N/A | PocketBase `transit_cache` |
 | People list | PocketBase record ID | Server-owned via HTMX | N/A (authoritative) | Server (no client cache) |
 | Observation place | GeoNames ID | N/A (resolved via `/api/cities`) | N/A | In-memory `observation-state.ts` |
 
-**Rule:** Kerykeion is the source of truth for natal, observation, forecast, mundane, positions, and stations data. The frontend never computes aspects, houses, or planetary positions. Aspect orbs are defined server-side in Kerykeion's `active_aspects`; do not duplicate. The People calendar's `people_orb` is a display filter over the server-returned events; it does not redefine the aspect orb.
+**Rule:** Kerykeion is the source of truth for natal, observation, forecast, mundane, positions, stations, and moon phase data. The frontend never computes aspects, houses, or planetary positions. Aspect orbs are defined server-side in Kerykeion's `active_aspects`; do not duplicate. The People calendar's `people_orb` is a display filter over the server-returned events; it does not redefine the aspect orb.
 
 ---
 
@@ -239,8 +246,8 @@ For each parameter, the resolver picks the first valid value in this order:
 | Component | Responsibility | Data Source | Notes |
 |-----------|----------------|-------------|-------|
 | `index.astro` | Layout, tab bar, store registration, bootstrap | — | Only page; all components are islands |
-| `BiwheelChart` | Chart sub-views: Natal (single radix wheel), Transit (transiting planets in natal houses/angles), Biwheel (inner natal + outer observation), Trail (transiting bodies over natal houses with motion trails and station markers from `/api/positions` + `/api/stations`, no aspect lines), Ephemeris (grid of the same bodies over the `trail_span` window from the same two endpoints, stations highlighted), Table (the natal tables alone, single instance); aspect lines, tooltips, day panel | Inner: `/api/chart?person=pb_id` (JSON; person selected via URL param `?person=pb_id`), Outer: `/api/observation-chart` (instant+place), Wheel aspects: `/api/dual`, Day panel: `/api/forecast` | Uses vendored `astrochart` UMD global. One fetch bundle (inner + outer + forecast hits) is cached client-side and shared by all three sub-views; switching `chart_type` re-renders from cache. |
-| `PeopleView` | People list rendered server-side via HTMX; add/edit/delete/bulk actions | People selection via URL params `?people=pb_id1,pb_id2`; calendar filters via URL param `?people_filters=` (no Alpine store); Calendar uses `/api/forecast` per person and `/api/mundane` for the mundane layer; orb slider via `?people_orb=` |
+| `BiwheelChart` | Chart sub-views: Natal (single radix wheel), Transit (transiting planets in natal houses/angles), Biwheel (inner natal + outer observation), Trail (transiting bodies over natal houses with motion trails and station markers from `/api/positions` + `/api/stations`, no aspect lines), Ephemeris (grid of the same bodies over the `trail_span` window from the same two endpoints, stations highlighted), Table (the natal tables alone, single instance); aspect lines, tooltips, day panel | Inner: `/api/chart?person=pb_id` (JSON; person selected via URL param `?person=pb_id`), Outer: `/api/observation-chart` (instant+place), Wheel aspects: `/api/dual`, Day panel: `/api/forecast` | Uses vendored `astrochart` UMD global. One fetch bundle (inner + outer + dual aspects + forecast events) is cached client-side and shared by all three sub-views; switching `chart_type` re-renders from cache. Aspect patterns for the active ring (natal for Natal, observation instant for Transit, mode-selected ring for Biwheel) render in the left rail below the people list. |
+| `PeopleView` | People list rendered server-side via HTMX; add/edit/delete/bulk actions | People selection via URL params `?people=pb_id1,pb_id2`; calendar filters via URL param `?people_filters=` (no Alpine store); Calendar uses `/api/forecast` per person, `/api/mundane` for the mundane layer, and `/api/moon-phases` for the day-cell markers; orb slider via `?people_orb=` |
 | `ProfileSettings` | Auth, profile default place, sign out | PocketBase auth, `/api/cities` for place picker | |
 | `PeopleBulkTab` | Bulk people table, CSV import/export field (in a `<details>` panel), week-start setting, change password, acknowledgements | `/api/people?view=table`, `/api/people?view=csv`, `/api/people/import`; PocketBase `users.week_start` | The CSV field is a **projection** of `people`, not a store: the server renders it from PocketBase and the import route writes back through the people API |
 | `Header` | Date/time pickers, place picker, tab indicator | `observationStore()`, `tab-state.ts` | |

@@ -15,7 +15,7 @@ const CACHE_COLLECTION = 'natal_cache';
 
 // Bump when Kerykeion's aspect set, orbs, or response shape changes. Cached
 // charts are keyed by this, so a bump invalidates every row.
-const CACHE_VERSION = 'v3';
+const CACHE_VERSION = 'v4';
 
 export interface ObservationChartResult {
   chart: KerykeionChart;

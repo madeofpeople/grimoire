@@ -6,7 +6,7 @@ type ChartLike = KerykeionChart | Record<string, unknown>;
 
 // Bump when Kerykeion's aspect set, orbs, or response shape changes. Cached
 // forecasts are keyed by this, so a bump invalidates every row.
-const CACHE_VERSION = 'v2';
+const CACHE_VERSION = 'v3';
 
 /**
  * Deterministic hash of the chart fields Kerykeion's forecast depends on.

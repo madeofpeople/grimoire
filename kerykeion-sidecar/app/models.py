@@ -57,9 +57,17 @@ class AspectModel(BaseModel):
     diff: float
 
 
+class PatternModel(BaseModel):
+    type: str
+    points: list[str]
+    apex: str | None = None
+    house: str | None = None
+
+
 class NatalResponse(BaseModel):
     subject: SubjectModel
     aspects: list[AspectModel]
+    patterns: list[PatternModel] = []
 
 
 class DualRequest(BaseModel):

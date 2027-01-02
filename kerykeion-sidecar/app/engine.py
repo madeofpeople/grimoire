@@ -40,6 +40,7 @@ from .models import (
     MundaneResponse,
     NatalRequest,
     NatalResponse,
+    PatternModel,
     PointModel,
     PositionsRequest,
     PositionsResponse,
@@ -78,6 +79,11 @@ ANGLES = {"Ascendant", "Medium_Coeli", "Descendant", "Imum_Coeli"}
 # and Starluck's forecast excludes natal angles too.
 TRANSIT_POINTS = [p for p in DEFAULT_ACTIVE_POINTS if p not in ANGLES]
 
+# Derived/fast points that are natal targets only. Part of Fortune sweeps the
+# zodiac daily with the Ascendant; the South Node is the North Node's antipode.
+# Starluck's forecast never used them as transiting bodies.
+EXCLUDED_TRANSITING_POINTS = {"Pars_Fortunae", "True_South_Lunar_Node"}
+
 # MundaneAspectFactory supports a narrower point set than the natal chart.
 MUNDANE_POINTS = [p for p in TRANSIT_POINTS if p not in {"Pars_Fortunae", "True_South_Lunar_Node"}]
 
@@ -97,6 +103,158 @@ FORECAST_ASPECTS = [
 ]
 
 CHUNK_DAYS = 30
+
+# Aspect patterns are graph motifs over the natal aspect list. Orbs come from
+# the aspect list itself (ALL_ACTIVE_ASPECTS); nothing is tuned here.
+PATTERN_ASPECTS = {"trine", "square", "opposition", "sextile", "quincunx"}
+
+# Stellium: three or more classical planets in one house (Kerykeion's rule).
+STELLIUM_POINTS = ["Sun", "Moon", "Mercury", "Venus", "Mars", "Jupiter", "Saturn"]
+STELLIUM_MIN = 3
+
+
+def detect_patterns(aspects) -> list[PatternModel]:
+    """Find aspect patterns in one chart's aspect list.
+
+    Patterns are graph motifs over the aspect edges: a grand trine is three
+    trines, a T-square is an opposition plus two squares, and so on. A pattern
+    that is part of a more specific one is not reported twice (a grand cross
+    subsumes its T-squares, a kite subsumes its grand trine).
+    """
+    edges: dict[tuple[str, str], str] = {}
+    for aspect in aspects:
+        if aspect.aspect not in PATTERN_ASPECTS:
+            continue
+        edges[tuple(sorted((aspect.p1_name, aspect.p2_name)))] = aspect.aspect
+
+    def has(x: str, y: str, kind: str) -> bool:
+        return edges.get(tuple(sorted((x, y)))) == kind
+
+    points = sorted({point for pair in edges for point in pair})
+
+    grand_trines: list[tuple[str, str, str]] = []
+    for i, a in enumerate(points):
+        for b in points[i + 1:]:
+            if not has(a, b, "trine"):
+                continue
+            for c in points:
+                if c <= b:
+                    continue
+                if has(a, c, "trine") and has(b, c, "trine"):
+                    grand_trines.append((a, b, c))
+
+    kites: list[tuple[str, str, str, str, str]] = []
+    for a, b, c in grand_trines:
+        for apex, others in ((a, (b, c)), (b, (a, c)), (c, (a, b))):
+            for tail in points:
+                if tail in (a, b, c):
+                    continue
+                if (
+                    has(apex, tail, "opposition")
+                    and has(others[0], tail, "sextile")
+                    and has(others[1], tail, "sextile")
+                ):
+                    kites.append((a, b, c, tail, apex))
+
+    t_squares: list[tuple[str, str, str]] = []
+    for i, a in enumerate(points):
+        for b in points[i + 1:]:
+            if not has(a, b, "opposition"):
+                continue
+            for apex in points:
+                if apex in (a, b):
+                    continue
+                if has(a, apex, "square") and has(b, apex, "square"):
+                    t_squares.append((a, b, apex))
+
+    oppositions = [
+        (a, b)
+        for i, a in enumerate(points)
+        for b in points[i + 1:]
+        if has(a, b, "opposition")
+    ]
+
+    grand_crosses: list[tuple[str, str, str, str]] = []
+    rectangles: list[tuple[str, str, str, str]] = []
+    for i, (a, b) in enumerate(oppositions):
+        for c, d in oppositions[i + 1:]:
+            if len({a, b, c, d}) < 4:
+                continue
+            if (
+                has(a, c, "square")
+                and has(a, d, "square")
+                and has(b, c, "square")
+                and has(b, d, "square")
+            ):
+                grand_crosses.append(tuple(sorted((a, b, c, d))))
+            if (
+                has(a, c, "trine")
+                and has(b, d, "trine")
+                and has(a, d, "sextile")
+                and has(b, c, "sextile")
+            ) or (
+                has(a, c, "sextile")
+                and has(b, d, "sextile")
+                and has(a, d, "trine")
+                and has(b, c, "trine")
+            ):
+                rectangles.append(tuple(sorted((a, b, c, d))))
+
+    yods: list[tuple[str, str, str]] = []
+    for i, a in enumerate(points):
+        for b in points[i + 1:]:
+            if not has(a, b, "sextile"):
+                continue
+            for apex in points:
+                if apex in (a, b):
+                    continue
+                if has(a, apex, "quincunx") and has(b, apex, "quincunx"):
+                    yods.append((a, b, apex))
+
+    patterns: list[PatternModel] = []
+    cross_sets = [set(cross) for cross in grand_crosses]
+    kite_trines = [set(kite[:3]) for kite in kites]
+
+    for a, b, c in grand_trines:
+        if any({a, b, c} <= trine for trine in kite_trines):
+            continue
+        patterns.append(PatternModel(type="grand_trine", points=[a, b, c]))
+
+    for a, b, c, tail, apex in kites:
+        patterns.append(PatternModel(type="kite", points=sorted([a, b, c, tail]), apex=apex))
+
+    for a, b, apex in t_squares:
+        if any({a, b, apex} <= cross for cross in cross_sets):
+            continue
+        patterns.append(PatternModel(type="t_square", points=sorted([a, b, apex]), apex=apex))
+
+    for cross in grand_crosses:
+        patterns.append(PatternModel(type="grand_cross", points=list(cross)))
+
+    for a, b, apex in yods:
+        patterns.append(PatternModel(type="yod", points=sorted([a, b, apex]), apex=apex))
+
+    for rectangle in rectangles:
+        patterns.append(PatternModel(type="mystic_rectangle", points=list(rectangle)))
+
+    return patterns
+
+
+def detect_stelliums(subject, active_points: list[str]) -> list[PatternModel]:
+    """Find houses holding three or more classical planets."""
+    by_house: dict[str, list[str]] = defaultdict(list)
+    for name in active_points:
+        if name not in STELLIUM_POINTS:
+            continue
+        point = getattr(subject, name.lower(), None)
+        if point is None or not point.house:
+            continue
+        by_house[point.house].append(name)
+    return [
+        PatternModel(type="stellium", points=names, house=house)
+        for house, names in by_house.items()
+        if len(names) >= STELLIUM_MIN
+    ]
 
 
 def _point(point) -> PointModel:
@@ -175,6 +333,7 @@ def compute_natal(req: NatalRequest) -> NatalResponse:
             )
             for a in aspects.aspects
         ],
+        patterns=detect_patterns(aspects.aspects) + detect_stelliums(subject, active_points),
     )
 
 
@@ -201,6 +360,7 @@ def compute_dual(req: DualRequest) -> DualResponse:
                 diff=a.diff,
             )
             for a in dual.aspects
+            if a.p2_name not in EXCLUDED_TRANSITING_POINTS
         ]
     )
 
@@ -330,7 +490,11 @@ def _forecast_chunk(natal, req: ForecastRequest, start: datetime, end: datetime)
         active_points=TRANSIT_POINTS,
         active_aspects=FORECAST_ASPECTS,
     )
-    raw = tr.get_transit_events(refine_exact_moments=True).events
+    raw = [
+        e
+        for e in tr.get_transit_events(refine_exact_moments=True).events
+        if e.p1_name not in EXCLUDED_TRANSITING_POINTS
+    ]
     return _enrich(raw, natal, points, start)
 
 

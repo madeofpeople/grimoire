@@ -41,7 +41,15 @@ export interface KerykeionSubject {
   houses: number[];
 }
 
+export interface AspectPattern {
+  type: string;
+  points: string[];
+  apex: string | null;
+  house: string | null;
+}
+
 export interface KerykeionChart {
   subject: KerykeionSubject;
   aspects: KerykeionAspect[];
+  patterns?: AspectPattern[];
 }
