@@ -1,28 +1,23 @@
-// The URL is a projection of application state.
-//
-// This module is the only place in the app that writes history and the only
-// caller that turns state into a canonical URL. Nothing else may call
-// history.replaceState or read the app's query parameters.
-//
-// State flows one way: DOM event -> store mutation -> (persist, canonical URL
-// write). A canonical write only happens from complete state, never from a
-// best-effort read of a store that may not exist yet.
-
-import { getSession, setSession, removeSession } from '../lib/session-state';
-import { TAB_DOM_IDS, FALLBACK_PLACE_ID } from '../types/app-state';
-import { SESSION_KEY_TAB, SESSION_KEY_INSTANT_UTC, SESSION_KEY_PLACE_ID, SESSION_KEY_CHART_PERSON_ID, SESSION_KEY_PEOPLE_PERSON_IDS } from '../types/app-state';
+import { FALLBACK_PLACE_ID, AppLifecycle, DEFAULT_CHART_TYPE, isChartType, type ChartType } from '../types/app-state';
+import { URL_PARAM_CHART_TYPE } from '../types/url';
 import { buildCanonicalUrl, resolveUrlState, defaultPeopleFilters, parsePeopleFilters, type CanonicalUrlInput, type PeopleFilterState, type ResolvedState } from '../lib/url-resolver';
+import { DEFAULT_HOUSE_SYSTEM, parseHouseSystem } from '../lib/house-system';
+import { withParams } from '../lib/url-params';
 import { observationStore } from './observation-state';
 import { activeTab, registerTabState, subscribeToTab } from './tab-state';
+import { setActiveTab } from './tabs';
 import { notify } from './notifications';
 
 // Debounce flag for coalescing syncUrl calls
 let syncUrlScheduled = false;
 
-// Initialization barrier: while true, no URL write happens. The first
-// canonical write occurs only after PocketBase and Profile state settle and
-// the resolved state has been applied in full.
-let urlWriteSuppressed = true;
+// The application lifecycle.
+let lifecycle = AppLifecycle.BOOTSTRAPPING;
+
+// Whether the observation instant was explicitly set (URL or user action).
+// A default `now` is not written to the canonical URL, so it cannot go stale.
+let dateExplicit = false;
+let lastInstant = '';
 
 /**
  * The only function in the app that touches history for application state.
@@ -32,7 +27,7 @@ export function syncUrl(): void {
   // window is not available on the server (SSR)
   if (typeof window === 'undefined') return;
   // Initialization barrier: no URL write until the resolved state is applied.
-  if (urlWriteSuppressed) return;
+  if (lifecycle !== AppLifecycle.READY) return;
   if (syncUrlScheduled) return;
   syncUrlScheduled = true;
 
@@ -40,14 +35,40 @@ export function syncUrl(): void {
   queueMicrotask(() => {
     syncUrlScheduled = false;
     try {
-      const currentUrl = new URL(window.location.href);
-      const state = currentCanonicalState();
-      const canonicalUrl = buildCanonicalUrl(currentUrl, state);
-      window.history.replaceState(history.state, '', canonicalUrl.toString());
+      writeHistory(buildCanonicalUrl(new URL(window.location.href), currentCanonicalState()));
     } catch (error) {
       console.error('Unable to update URL:', error);
     }
   });
+}
+
+/**
+ * Write a view-local query parameter (the transits window, orb, filters and
+ * open accordions). These are view state rather than canonical app state, so
+ * they are written directly instead of through buildCanonicalUrl. The write
+ * still lives here so the single-writer invariant holds.
+ */
+export function setViewParam(name: string, value: string | null): void {
+  // window is not available on the server (SSR)
+  if (typeof window === 'undefined') return;
+  writeHistory(withParams(new URL(window.location.href), { [name]: value }));
+}
+
+/**
+ * Write the Chart-tab sub-view (natal | transit | biwheel). The default
+ * (biwheel) is omitted so default URLs stay clean.
+ */
+export function setChartType(type: ChartType): void {
+  // window is not available on the server (SSR)
+  if (typeof window === 'undefined') return;
+  writeHistory(withParams(new URL(window.location.href), {
+    [URL_PARAM_CHART_TYPE]: type === DEFAULT_CHART_TYPE ? null : type,
+  }));
+}
+
+/** The single history.replaceState call. The URL is the state, nothing else writes it. */
+function writeHistory(url: URL): void {
+  window.history.replaceState(history.state, '', url.toString());
 }
 
 /**
@@ -67,7 +88,7 @@ function currentPeopleFilters(): PeopleFilterState {
 function currentCanonicalState(): CanonicalUrlInput {
   const obs = observationStore();
   const urlParams = new URLSearchParams(window.location.search);
-
+  
   // Get chart person ID from URL param ?person=pb_id
   const chartPersonId = urlParams.get('person') ?? null;
 
@@ -79,14 +100,20 @@ function currentCanonicalState(): CanonicalUrlInput {
   }
 
   const tab = activeTab();
+  const houseSystem = parseHouseSystem(urlParams.get('house_system'));
+  const rawChartType = urlParams.get(URL_PARAM_CHART_TYPE);
+  const chartType: ChartType = isChartType(rawChartType) ? rawChartType : DEFAULT_CHART_TYPE;
 
   return {
     tab,
     instantUtc: obs.instantUtc,
+    dateExplicit,
     placeId: obs.place?.id ?? FALLBACK_PLACE_ID,
     chartPersonId,
     peoplePersonIds,
     peopleFilters: currentPeopleFilters(),
+    houseSystem,
+    chartType,
   };
 }
 
@@ -104,10 +131,13 @@ export async function initUrlState(): Promise<ResolvedState> {
     return {
       tab: 'chart',
       instantUtc: '',
+      dateExplicit: false,
       placeId: FALLBACK_PLACE_ID,
       peopleChartPersonId: null,
       peoplePersonIds: [],
       peopleFilters: defaultPeopleFilters(),
+      houseSystem: DEFAULT_HOUSE_SYSTEM,
+      chartType: DEFAULT_CHART_TYPE,
       warnings: [],
     };
   }
@@ -130,7 +160,6 @@ export async function initUrlState(): Promise<ResolvedState> {
   const { resolvePlaceForResolver } = await import('../lib/observation-place');
   const resolved = await resolveUrlState({
     search: capturedSearch,
-    session: readSessionState(),
     profileDefaultPlaceId,
     people: peopleResult.status === 'ok' ? peopleResult.people : null,
     resolvePlace: resolvePlaceForResolver,
@@ -141,6 +170,8 @@ export async function initUrlState(): Promise<ResolvedState> {
 
   // 5. Apply the resolved state
   await applyResolvedState(resolved);
+  dateExplicit = resolved.dateExplicit;
+  lastInstant = resolved.instantUtc;
 
   // 6. Surface any warnings
   for (const warning of resolved.warnings) {
@@ -153,23 +184,23 @@ export async function initUrlState(): Promise<ResolvedState> {
   // 8. Start consumers (Chart requests, People calendar)
   startConsumers();
 
-  // 9. Persist resolved state to session, then write the URL once
-  writeSessionState(resolved);
+  // 9. Release the barrier: from here on, state changes write the URL again.
+  lifecycle = AppLifecycle.READY;
 
-  // Release the barrier: from here on, state changes write the URL again.
-  urlWriteSuppressed = false;
-
-  // 10. The first canonical write uses the resolved state, not a re-read of
-  // the stores. The stores may not exist yet (the chart person store is
+  // 10. The first canonical write uses the resolved state, not a re-read
+  // of the stores. The stores may not exist yet (the chart person store is
   // registered later), and reading them here would drop the person from the
   // URL on the first write.
   writeCanonicalUrl({
     tab: resolved.tab,
     instantUtc: resolved.instantUtc,
+    dateExplicit: resolved.dateExplicit,
     placeId: resolved.placeId,
     chartPersonId: resolved.peopleChartPersonId,
     peoplePersonIds: resolved.peoplePersonIds,
     peopleFilters: resolved.peopleFilters,
+    houseSystem: resolved.houseSystem,
+    chartType: resolved.chartType,
   });
 
   return resolved;
@@ -182,58 +213,10 @@ function writeCanonicalUrl(state: CanonicalUrlInput): void {
   // window is not available on the server (SSR)
   if (typeof window === 'undefined') return;
   try {
-    const currentUrl = new URL(window.location.href);
-    const canonicalUrl = buildCanonicalUrl(currentUrl, state);
-    window.history.replaceState(history.state, '', canonicalUrl.toString());
+    writeHistory(buildCanonicalUrl(new URL(window.location.href), state));
   } catch (error) {
     console.error('Unable to update URL:', error);
   }
-}
-
-/**
- * Reads session state for the resolver.
- */
-function readSessionState() {
-  let peoplePersonIds: string[] | null = null;
-  const rawPeopleIds = getSession(SESSION_KEY_PEOPLE_PERSON_IDS);
-  if (rawPeopleIds) {
-    try {
-      const parsed = JSON.parse(rawPeopleIds);
-      peoplePersonIds = Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : null;
-    } catch {
-      peoplePersonIds = null;
-    }
-  }
-
-  return {
-    tab: getSession(SESSION_KEY_TAB),
-    instantUtc: getSession(SESSION_KEY_INSTANT_UTC),
-    placeId: getSession(SESSION_KEY_PLACE_ID),
-    chartPersonId: getSession(SESSION_KEY_CHART_PERSON_ID),
-    peoplePersonIds,
-  };
-}
-
-/**
- * Apply a tab by directly updating the DOM and dispatching tab-changed.
- * This doesn't rely on the ResultTabs click handler being attached yet.
- */
-export function applyTab(tabButtonId: string): void {
-  if (typeof document === 'undefined') return;
-  const tabKey = tabButtonId.replace(/-tab$/, '');
-
-  if (typeof document.querySelectorAll === 'function') {
-    document.querySelectorAll<HTMLElement>('[role="tabpanel"]').forEach((panel) => {
-      panel.hidden = panel.id !== tabKey;
-    });
-    document.querySelectorAll<HTMLElement>('.result-tabs .result-tab').forEach((button) => {
-      const isActive = button.getAttribute('data-tab') === tabKey;
-      button.setAttribute('aria-selected', isActive ? 'true' : 'false');
-      button.setAttribute('tabindex', isActive ? '0' : '-1');
-    });
-  }
-
-  document.dispatchEvent(new CustomEvent('tab-changed', { detail: { tabId: tabKey } }));
 }
 
 /**
@@ -241,7 +224,7 @@ export function applyTab(tabButtonId: string): void {
  */
 async function applyResolvedState(resolved: ResolvedState): Promise<void> {
   // Apply tab
-  applyTab(TAB_DOM_IDS[resolved.tab]);
+  setActiveTab(resolved.tab);
 
   // Apply observation
   const obsStore = observationStore();
@@ -264,22 +247,6 @@ async function applyResolvedState(resolved: ResolvedState): Promise<void> {
 }
 
 /**
- * Write resolved state to session storage.
- */
-function writeSessionState(resolved: ResolvedState): void {
-  setSession(SESSION_KEY_TAB, resolved.tab);
-  setSession(SESSION_KEY_INSTANT_UTC, resolved.instantUtc);
-  setSession(SESSION_KEY_PLACE_ID, resolved.placeId);
-  if (resolved.peopleChartPersonId) {
-    setSession(SESSION_KEY_CHART_PERSON_ID, resolved.peopleChartPersonId);
-  } else {
-    // Empty Chart selection: drop the stored id so it is not restored later
-    removeSession(SESSION_KEY_CHART_PERSON_ID);
-  }
-  setSession(SESSION_KEY_PEOPLE_PERSON_IDS, JSON.stringify(resolved.peoplePersonIds));
-}
-
-/**
  * Set up triggers for future changes.
  */
 function setupTriggers(): void {
@@ -292,9 +259,16 @@ function setupTriggers(): void {
 
   // Date changes. The shared observation store owns the instant; every date
   // control writes to it, and its subscription drives the canonical URL.
-  observationStore().subscribe(() => {
+  observationStore().subscribe((obs) => {
     // window is not available on the server (SSR)
-    if (typeof window !== 'undefined') syncUrl();
+    if (typeof window === 'undefined') return;
+    // The subscription fires immediately with the resolved value; only a
+    // change after READY is a user action that should persist the date.
+    if (lifecycle === AppLifecycle.READY && obs.instantUtc !== lastInstant) {
+      dateExplicit = true;
+    }
+    lastInstant = obs.instantUtc;
+    syncUrl();
   });
 
   // People selection changes - now driven by URL params, not Alpine store effects
@@ -309,9 +283,6 @@ function startConsumers(): void {
   const tab = activeTab();
   if (tab === 'calendar') {
     document.dispatchEvent(new CustomEvent('people:init', { detail: { tabId: tab } }));
-  }
-  if (tab === 'transits') {
-    document.dispatchEvent(new CustomEvent('transits:init', { detail: { tabId: tab } }));
   }
   // Chart will start via URL param observation
 }

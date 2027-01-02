@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  daysInMonth,
   parseInstantToUtc,
   instantToWall,
   wallToInstant,
@@ -290,5 +291,14 @@ describe('observation-time', () => {
       const result = formatLocalDate('2026-12-07T19:30:00Z', 'America/New_York');
       expect(result).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     });
+  });
+});
+
+describe('daysInMonth', () => {
+  it('returns the month length', () => {
+    expect(daysInMonth(2026, 1)).toBe(31);
+    expect(daysInMonth(2026, 2)).toBe(28);
+    expect(daysInMonth(2028, 2)).toBe(29);
+    expect(daysInMonth(2026, 4)).toBe(30);
   });
 });

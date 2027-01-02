@@ -1,17 +1,26 @@
 ---
 // Biwheel chart section: date wheel bar, people fieldset, biwheel figure,
 // natal data tables, and day panel.
-import DateWheelBar from '../date-wheel-bar/date-wheel-bar.astro';
+import GlobalBar from '../global-bar/global-bar.astro';
+import HouseSystemSelect from '../house-system-select/house-system-select.astro';
 import PeopleFieldset from '../people-fieldset/people-fieldset.astro';
 import ChartHeader from './chart-header.astro';
-import BiwheelFigure from './biwheel-figure.astro';
 import NatalDataTables from './natal-data-tables.astro';
 import DayPanel from './day-panel.astro';
+import Button from '../Button.astro';
 
 const isLoadingPeople = Astro.props.isLoadingPeople ?? false;
+
+// The active chart sub-view comes from ?chart_type=; unknown values fall back
+// to the biwheel, matching the URL resolver.
+const chartTypeParam = Astro.url.searchParams.get('chart_type');
+const chartType = chartTypeParam === 'natal' || chartTypeParam === 'transit' ? chartTypeParam : 'biwheel';
+const isChartType = (type: string) => chartType === type;
 ---
 
-<DateWheelBar label="Biwheel date" cityId="chart-city" cityErrorId="chart-city-error" />
+<GlobalBar label="Biwheel date" idPrefix="chart" cityId="chart-city" cityErrorId="chart-city-error">
+  <HouseSystemSelect idPrefix="chart-house" />
+</GlobalBar>
 
 <div class="biwheel-row chart">
   <aside class="biwheel-side sidebar-left">
@@ -24,9 +33,31 @@ const isLoadingPeople = Astro.props.isLoadingPeople ?? false;
         <span class="chart-loader-spinner" aria-hidden="true"></span>
       </div>
 
-    <ChartHeader />
-    <BiwheelFigure />
-    <NatalDataTables />
+    {/* Identity of the active person: name plus birth data line. Sits above the
+        chart-type tabs because it applies to every chart view. */}
+    <header class="chart-person-header" x-data="chartPersonHeader()" x-show="$store.chartPerson.current">
+      <h2 x-text="$store.chartPerson.current?.name"></h2>
+      <p x-text="formatDate($store.chartPerson.current?.birth_date) + ' · ' + $store.chartPerson.current?.birth_time + ' · ' + sunSign($store.chartPerson.current?.birth_date) + ' · ' + moonSign($store.chartPerson.moon_lon) + ' · ' + risingSign($store.chartPerson.asc_lon) + ' · ' + $store.chartPerson.current?.birth_city + ($store.chartPerson.current?.birth_city_tz ? ' · ' + $store.chartPerson.current?.birth_city_tz : '')"></p>
+    </header>
+
+    <div class="chart-type-tabs" role="tablist" aria-label="Chart types">
+      <Button variant="chart-tab" role="tab" id="chart-type-natal-tab" class="chart-type-tab" data-chart-type="natal" aria-selected={isChartType('natal') ? 'true' : 'false'} aria-controls="chart-panel-natal" tabindex={isChartType('natal') ? '0' : '-1'}>Natal</Button>
+      <Button variant="chart-tab" role="tab" id="chart-type-transit-tab" class="chart-type-tab" data-chart-type="transit" aria-selected={isChartType('transit') ? 'true' : 'false'} aria-controls="chart-panel-transit" tabindex={isChartType('transit') ? '0' : '-1'}>Transit</Button>
+      <Button variant="chart-tab" role="tab" id="chart-type-biwheel-tab" class="chart-type-tab" data-chart-type="biwheel" aria-selected={isChartType('biwheel') ? 'true' : 'false'} aria-controls="chart-panel-biwheel" tabindex={isChartType('biwheel') ? '0' : '-1'}>Biwheel</Button>
+    </div>
+    <div id="chart-panel-natal" class="chart-type-panel" role="tabpanel" aria-labelledby="chart-type-natal-tab" hidden={!isChartType('natal')}>
+      <ChartHeader caption="Natal Chart" showModeSwitch={false} />
+      <div id="natal-figure" class="biwheel-figure chart-figure"></div>
+    </div>
+    <div id="chart-panel-transit" class="chart-type-panel" role="tabpanel" aria-labelledby="chart-type-transit-tab" hidden={!isChartType('transit')}>
+      <ChartHeader caption="Transits in Natal Houses" showModeSwitch={false} />
+      <div id="transit-figure" class="biwheel-figure chart-figure"></div>
+    </div>
+    <div id="chart-panel-biwheel" class="chart-type-panel" role="tabpanel" aria-labelledby="chart-type-biwheel-tab" hidden={!isChartType('biwheel')}>
+      <ChartHeader />
+      <div id="biwheel-figure" class="biwheel-figure chart-figure"></div>
+      <NatalDataTables />
+    </div>
   </main>
   <aside>
     <DayPanel />
@@ -38,57 +69,28 @@ const isLoadingPeople = Astro.props.isLoadingPeople ?? false;
         min-width: 600px;
         min-height: 600px;
         padding: 3rem;
-        overflow: visible !important;
-        svg {
-            overflow: visible !important;
-        }
     }
-
-    .chart-person-header {
-        border: 1px #f00 solid;
-        h2 {
-            font-size: 2.5rem;
-        }
-
-        .chart-mode-control,
-        .biwheel-time,
-        .biwheel-caption {
-            line-height: 1.3;
-            font-size: 0.8rem;
-        }
-        .chart-mode-legend {
-            margin-right: 0.5rem;
-        }
-        .chart-mode-control {
-            vertical-align: baseline;
-            line-height: 2;
-            dile-switch {
-                position: relative;
-                top: 0.33rem;
-            }
-        }
-
-    }
-
 </style>
 
 <script>
   import Alpine from 'alpinejs';
-  import { formatDegree, formatDisplayDate } from '../../lib/format';
+  import { aspectPhrase, formatDegree, formatDisplayDate, formatTime12Hour } from '../../lib/format';
   import { createCitySelect } from '../../lib/city-select';
   import { observationStore, subscribe as subscribeObservation } from '../../scripts/observation-state';
   import { instantToWall, wallToInstant } from '../../lib/observation-time';
   import { resolvePlace } from '../../lib/observation-place';
   import { notify } from '../../scripts/notifications';
-  import { formatTime12Hour } from '../../utils/date';
   import {
-    ASPECT_DEGREES,
+    ASPECT_ANGLE,
     SYMBOLS,
     ASTRO_SYMBOL_NAMES,
-    DISPLAY_NAMES,
+    pointLabel,
     signOf,
-  } from '../../utils/astrology';
+    aspectColor,
+  } from '../../lib/astrology';
   import { toTransitAspects, type TransitHit } from '../../scripts/astrochart-wheel';
+  import { isSameBody } from '../../lib/transits';
+  import { parseHouseSystem } from '../../lib/house-system';
   // Register dile-switch web component
   import '@dile/ui/components/switch/switch.js';
   // Register Alpine.data controllers
@@ -157,6 +159,7 @@ const isLoadingPeople = Astro.props.isLoadingPeople ?? false;
   type NatalChart = {
     planets: Record<string, { lon: number; retro?: boolean; house?: number }>;
     angles: { ASC: number; MC: number; DS: number; IC: number };
+    houses?: number[];
     aspects?: Array<{ p1: string; p2: string; aspect: string; orb: number; off: number }>;
     location: { tz: string; lat: number; lon: number };
     moon_phase?: { name: string; angle: number };
@@ -164,6 +167,19 @@ const isLoadingPeople = Astro.props.isLoadingPeople ?? false;
     moon_lon?: number;
     asc_lon?: number;
   };
+
+  interface AstrochartInstance {
+    paper: { root: SVGElement };
+    radix(data: unknown): {
+      addPointsOfInterest(points: Record<string, number[]>): void;
+      transit(data: unknown): { aspects(aspects: unknown): void };
+      aspects(aspects: unknown): void;
+    };
+  }
+
+  interface AstrochartGlobal {
+    Chart: new (id: string, width: number, height: number, config: Record<string, unknown>) => AstrochartInstance;
+  }
 
   function fillRows(tbodyId: string, rows: string[][]) {
     const tbody = document.getElementById(tbodyId);
@@ -177,7 +193,7 @@ const isLoadingPeople = Astro.props.isLoadingPeople ?? false;
   function planetRow(name: string, planet: { lon: number; retro?: boolean }) {
     const [degrees, minutes] = formatDegree(planet.lon % 30).split('°');
     return [
-      name,
+      pointLabel(name),
       `${signOf(planet.lon)} ${degrees}°`,
       minutes,
       planet.retro ? '℞' : ''
@@ -189,21 +205,23 @@ const isLoadingPeople = Astro.props.isLoadingPeople ?? false;
     fillRows('planets-data', planetRows);
 
     const angleRows = Object.entries(chart.angles).map(([name, lon]) => [
-      name,
+      pointLabel(name),
       `${signOf(lon)} ${formatDegree(lon % 30)}`,
       formatDegree(lon)
     ]);
     fillRows('angles-data', angleRows);
 
-    const houseRows = Array.from({ length: 12 }, (_, i) => {
-      const lon = (chart.angles.ASC + i * 30) % 360;
-      return [String(i + 1), `${signOf(lon)} ${formatDegree(lon % 30)}`, formatDegree(lon)];
-    });
+    const houses = chart.houses && chart.houses.length === 12
+      ? chart.houses
+      : Array.from({ length: 12 }, (_, i) => (chart.angles.ASC + i * 30) % 360);
+    const houseRows = houses.map((lon, i) => [
+      String(i + 1), `${signOf(lon)} ${formatDegree(lon % 30)}`, formatDegree(lon),
+    ]);
     fillRows('houses-data', houseRows);
 
     const aspectRows = (chart.aspects ?? []).map(a => [
-      `${a.p1} ${a.p2}`,
-      a.aspect,
+      `${pointLabel(a.p1)}–${pointLabel(a.p2)}`,
+      aspectPhrase(a.aspect),
       formatDegree(Math.abs(a.orb))
     ]);
     fillRows('aspects-data', aspectRows);
@@ -211,30 +229,29 @@ const isLoadingPeople = Astro.props.isLoadingPeople ?? false;
     const moonSectBody = document.getElementById('moon-sect-data');
     if (moonSectBody) {
       const moonPhase = chart.moon_phase;
+      const sect = chart.sect === 'DAY' ? 'Day chart' : chart.sect === 'NIGHT' ? 'Night chart' : chart.sect ?? 'N/A';
       moonSectBody.innerHTML = `
         <tr><th>${moonPhase?.name ?? 'Moon'}</th><td>${moonPhase ? formatDegree(moonPhase.angle) : 'N/A'}</td></tr>
-        <tr><th>Sect</th><td>${chart.sect ?? 'N/A'}</td></tr>
+        <tr><th>Sect</th><td>${sect}</td></tr>
       `;
     }
   }
 
   /* ──► BiwheelChart.astro ── requestChartDay ────────────────────────────────── */
   async function requestChartDay() {
-    console.log('[BiwheelChart] requestChartDay', { hasChart: !!chartDayChart.value });
     if (!chartDayChart.value) return;
     try {
-      const biwheelStore = Alpine.store('biwheelChart') as { chartMode: 'transit' | 'natal' };
-      await renderBiwheel(biwheelStore.chartMode);
+      await renderActiveChart();
     } catch (error) {
-      const errMsg = error instanceof Error ? error.message : 'Unable to render the biwheel.';
+      const errMsg = error instanceof Error ? error.message : 'Unable to render the chart.';
       message.textContent = errMsg;
-      console.error('Biwheel render failed:', error);
-      const errContainer = document.getElementById('biwheel-figure');
+      console.error('Chart render failed:', error);
+      const errContainer = document.getElementById(`${getChartTypeFromUrl()}-figure`);
       if (errContainer) errContainer.innerHTML = '<div style="padding:2rem;color:#c00;text-align:center;">' + errMsg + '</div>';
     }
   }
 
-  function toAstroData(chart: { planets: Record<string, { lon: number; retro?: boolean }>; angles: { ASC: number } }) {
+  function toAstroPlanets(chart: { planets: Record<string, { lon: number; retro?: boolean }> }) {
     const planets: Record<string, [number, number]> = {};
     for (const [name, p] of Object.entries(chart.planets)) {
       // Rename to astrochart-compatible symbol names
@@ -244,19 +261,37 @@ const isLoadingPeople = Astro.props.isLoadingPeople ?? false;
     if (planets.NNode && !planets.SNode) {
       planets.SNode = [(planets.NNode[0] + 180) % 360, -1];
     }
-    const cusps = Array.from({ length: 12 }, (_, i) => (chart.angles.ASC + i * 30) % 360);
-    return { planets, cusps };
+    return planets;
   }
 
-  function buildAspects(chart: any) {
-    return chart.aspects.map((a: any) => ({
+  function cuspsOf(chart: { angles: { ASC: number }; houses?: number[] }) {
+    return chart.houses && chart.houses.length === 12
+      ? chart.houses
+      : Array.from({ length: 12 }, (_, i) => (chart.angles.ASC + i * 30) % 360);
+  }
+
+  function toAstroData(chart: { planets: Record<string, { lon: number; retro?: boolean }>; angles: { ASC: number }; houses?: number[] }) {
+    return { planets: toAstroPlanets(chart), cusps: cuspsOf(chart) };
+  }
+
+  function anglesOf(chart: NatalChart) {
+    return {
+      As: [chart.angles.ASC],
+      Mc: [chart.angles.MC],
+      Ds: [chart.angles.DS],
+      Ic: [chart.angles.IC],
+    };
+  }
+
+  function buildAspects(chart: NatalChart) {
+    return (chart.aspects ?? []).map((a) => ({
       point: { name: a.p1, position: chart.planets[a.p1].lon },
       toPoint: { name: a.p2, position: chart.planets[a.p2].lon },
       aspect: {
         name: a.aspect,
-        degree: ASPECT_DEGREES[a.aspect] ?? 0,
+        degree: ASPECT_ANGLE[a.aspect] ?? 0,
         orbit: Math.abs(a.off),
-        color: `var(--color-aspect-${a.aspect}, #5b6470)`,
+        color: aspectColor(a.aspect),
       },
       precision: String(Math.abs(a.off)),
     }));
@@ -316,6 +351,7 @@ const isLoadingPeople = Astro.props.isLoadingPeople ?? false;
 
   /* ──► BiwheelChart.astro ── chart tooltips (hover + click to copy) ────────── */
   let tooltipTimer: number;
+  let orbObserver: MutationObserver | null = null;
   let copiedTimer: number;
   let copiedUntil = 0;
   const tooltip = document.createElement('div');
@@ -333,17 +369,12 @@ const isLoadingPeople = Astro.props.isLoadingPeople ?? false;
     tooltip.style.top = `${y + 12}px`;
   }
 
-  function displayName(name: string): string {
-    return DISPLAY_NAMES[name] ?? name;
-  }
-
-  // "☉ Sun · Aries 15°02′ · 195°02′" — the same string feeds the tooltip and
-  // the clipboard.
   function bodyLabel(name: string, planet: { lon: number; retro?: boolean; house?: number }): string {
     const lon = ((planet.lon % 360) + 360) % 360;
-    const glyph = SYMBOLS[name] ? `${SYMBOLS[name]} ` : '';
+    const label = pointLabel(name);
+    const glyph = SYMBOLS[label] ? `${SYMBOLS[label]} ` : '';
     const parts = [
-      `${glyph}${name}`,
+      `${glyph}${label}`,
       planet.retro ? '℞' : null,
       `${signOf(lon)} ${formatDegree(lon % 30)}`,
       formatDegree(lon),
@@ -353,11 +384,11 @@ const isLoadingPeople = Astro.props.isLoadingPeople ?? false;
   }
 
   function aspectLabel(point: string, aspect: string, toPoint: string, orb: number): string {
-    const from = displayName(point);
-    const to = displayName(toPoint);
+    const from = pointLabel(point);
+    const to = pointLabel(toPoint);
     const fromGlyph = SYMBOLS[from] ? `${SYMBOLS[from]} ` : '';
     const toGlyph = SYMBOLS[to] ? `${SYMBOLS[to]} ` : '';
-    return `${fromGlyph}${from} ${aspect} ${toGlyph}${to} · orb ${formatDegree(orb)}`;
+    return `${fromGlyph}${from} ${aspectPhrase(aspect)} ${toGlyph}${to} · orb ${formatDegree(orb)}`;
   }
 
   // Every body in the wheel, in Starluck order: glyph id, position, retrograde.
@@ -434,8 +465,8 @@ const isLoadingPeople = Astro.props.isLoadingPeople ?? false;
     return copied;
   }
 
-  function setupTooltips() {
-    const svg = document.querySelector('#biwheel-figure svg');
+  function setupTooltips(container: HTMLElement) {
+    const svg = container.querySelector('svg');
     if (!svg) return;
 
     svg.querySelectorAll('[data-tooltip]').forEach((el: Element) => {
@@ -477,16 +508,30 @@ const isLoadingPeople = Astro.props.isLoadingPeople ?? false;
     });
   }
 
-  /* ──► BiwheelChart.astro ── client-side biwheel cache ───────────────────── */
-  const chartCache = new Map();
+  /* ──► BiwheelChart.astro ── chart bundle cache ──────────────────────────── */
+  type ChartType = 'natal' | 'transit' | 'biwheel';
+
+  interface ChartBundle {
+    inner: NatalChart;
+    outer: NatalChart;
+    transitHits: TransitHit[];
+    wallDate: string;
+    wallTime: string;
+    place: { id: string; label: string; timezone: string };
+  }
+
+  const chartCache = new Map<string, { data: ChartBundle; expiry: number }>();
   const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
 
-  /* ──► BiwheelChart.astro ── renderBiwheel (astrochart + Starluck) ───────────── */
-  async function renderBiwheel(mode: 'transit' | 'natal' = 'transit') {
-    const biwheelStore = Alpine.store('biwheelChart') as { chartMode: 'transit' | 'natal' };
-    biwheelStore.chartMode = mode;
-    const inner = JSON.parse(chartDayChart.value);
-    // Get observation from shared store
+  function getChartTypeFromUrl(): ChartType {
+    const raw = new URLSearchParams(window.location.search).get('chart_type');
+    return raw === 'natal' || raw === 'transit' ? raw : 'biwheel';
+  }
+
+  // One fetch per (person chart, observation, place, house system) feeds all
+  // three chart views, so switching sub-tabs never refetches.
+  async function loadChartBundle(): Promise<ChartBundle> {
+    const inner = JSON.parse(chartDayChart.value) as NatalChart;
     const obs = observationStore();
     const instantUtc = obs.instantUtc;
     const place = obs.place;
@@ -495,112 +540,83 @@ const isLoadingPeople = Astro.props.isLoadingPeople ?? false;
       throw new Error('Observation place not available');
     }
 
-    // Compute wall date/time at observation place (needed for populateDayPanel regardless of cache)
     const wall = instantToWall(instantUtc, place.timezone);
     const wallDate = `${wall.year}-${String(wall.month).padStart(2, '0')}-${String(wall.day).padStart(2, '0')}`;
     const wallTime = `${String(wall.hour).padStart(2, '0')}:${String(wall.minute).padStart(2, '0')}`;
 
-    // Update hidden form fields for compatibility
     chartDayDate.value = wallDate;
     chartDayTime.value = wallTime;
 
-    // Compute cache key and check cache
-    const key = `${instantUtc}:${place.id}`;
-    let outer;
-    let chartData: any = null;
-    if (chartCache.has(key) && chartCache.get(key).expiry > Date.now()) {
-      chartData = chartCache.get(key).data;
-    } else {
-      // Build outer request from observation place.
-      // The browser never calls Starluck directly: the Starluck base URL is a
-      // server-side setting and Starluck is not reachable from the browser in
-      // production. The API route resolves the place and does the conversion.
-      const outerResp = await fetch('/api/observation-chart', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ instantUtc, placeId: place.id }),
-        credentials: 'include',
-      });
-      if (!outerResp.ok) throw new Error(`Outer chart failed (HTTP ${outerResp.status}).`);
-      outer = await outerResp.json();
-      chartCache.set(key, { data: outer, expiry: Date.now() + CACHE_TTL_MS });
-      chartData = outer;
+    const houseSystem = parseHouseSystem(new URLSearchParams(window.location.search).get('house_system'));
+    const key = `${chartDayChart.value}|${instantUtc}|${place.id}|${houseSystem}`;
+    const cached = chartCache.get(key);
+    if (cached && cached.expiry > Date.now()) {
+      return cached.data;
     }
 
-    // outer is the chart object (extracted from full API response)
-    outer = chartData?.chart;
+    // The browser never calls Starluck directly: the Starluck base URL is a
+    // server-side setting and Starluck is not reachable from the browser in
+    // production. The API route resolves the place and does the conversion.
+    const outerResp = await fetch('/api/observation-chart', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ instantUtc, placeId: place.id, house_system: houseSystem }),
+      credentials: 'include',
+    });
+    if (!outerResp.ok) throw new Error(`Outer chart failed (HTTP ${outerResp.status}).`);
+    const chartData = await outerResp.json();
+    const outer = chartData?.chart as NatalChart | undefined;
+    if (!outer) throw new Error('Outer chart not available.');
 
-    // Fetch transit hits from Starluck forecast for both biwheel lines and day panel.
-    // This replaces the old way where astrochart computed aspects internally (commit f0d84b4)
+    // Transit hits from Starluck forecast feed both the transit aspect lines and
+    // the day panel. This replaces astrochart's internal aspect calculation.
     const transitHits = await fetchTransitHits(inner, place.timezone, wallDate);
 
-    // Populate day panel with already-fetched hits (avoids duplicate /api/forecast call)
-    await populateDayPanel(inner, place.timezone, wallDate, transitHits);
+    const bundle: ChartBundle = { inner, outer, transitHits, wallDate, wallTime, place };
+    chartCache.set(key, { data: bundle, expiry: Date.now() + CACHE_TTL_MS });
+    return bundle;
+  }
 
-    const container = document.getElementById('biwheel-figure');
-    if (!container) return;
+  const CHART_SETTINGS = {
+    // astrochart places the transit (outer) glyphs at radius + radius/8 + PADDING.
+    // With the default MARGIN of 50 the outer ring plus glyph extents overflows
+    // the paper, so the wheel is clipped by the SVG viewport. MARGIN 70 on a 640
+    // paper puts the outer glyphs ~6px inside the viewBox.
+    MARGIN: 70,
+    SHOW_DIGNITIES_TEXT: true,
+    COLOR_BACKGROUND: 'transparent',
+    POINTS_COLOR: 'var(--color-accent)',
+    POINTS_TEXT_SIZE: 8,
+    POINTS_STROKE: 1.8,
+    SIGNS_COLOR: '#000',
+    SIGNS_STROKE: 1.5,
+    CIRCLE_COLOR: 'var(--color-accent-dim)',
+    CIRCLE_STRONG: 1.5,
+    LINE_COLOR: 'var(--color-accent-dim)',
+    SYMBOL_AXIS_FONT_COLOR: '#0af',
+    SYMBOL_AXIS_STROKE: 1.6,
+    CUSPS_STROKE: 1,
+    CUSPS_FONT_COLOR: 'var(--color-accent)',
+  };
 
-    container.innerHTML = '';
+  function createChart(containerId: string): AstrochartInstance | null {
+    const astrochart = (window as unknown as { astrochart?: AstrochartGlobal }).astrochart;
+    if (!astrochart?.Chart) return null;
+    return new astrochart.Chart(containerId, 640, 640, CHART_SETTINGS);
+  }
 
-    const astrochart = (window as unknown as { astrochart?: { Chart: any } }).astrochart;
-    if (!astrochart?.Chart) {
-      container.innerHTML = '<div style="padding:2rem;color:#c00;text-align:center;">Astrochart library not loaded. Check the vendor script.</div>';
-      return;
-    }
-    const { Chart } = astrochart;
-    const chart = new Chart('biwheel-figure', 600, 600, {
-      SHOW_DIGNITIES_TEXT: true,
-      COLOR_BACKGROUND: 'transparent',
-      POINTS_COLOR: 'var(--color-accent)',
-      POINTS_TEXT_SIZE: 8,
-      POINTS_STROKE: 1.8,
-      SIGNS_COLOR: '#000',
-      SIGNS_STROKE: 1.5,
-      CIRCLE_COLOR: 'var(--color-accent-dim)',
-      CIRCLE_STRONG: 1.5,
-      LINE_COLOR: 'var(--color-accent-dim)',
-      SYMBOL_AXIS_FONT_COLOR: '#0af',
-      SYMBOL_AXIS_STROKE: 1.6,
-      CUSPS_STROKE: 1,
-      CUSPS_FONT_COLOR: 'var(--color-accent)',
-    });
-    const svgEl = chart.paper.root;
-    svgEl.setAttribute('viewBox', '0 0 600 600');
-    svgEl.setAttribute('preserveAspectRatio', 'xMidYMid meet');
-    svgEl.style.overflow = 'visible !important;'
+  function showAstrochartMissing(container: HTMLElement): void {
+    container.innerHTML = '<div style="padding:2rem;color:#c00;text-align:center;">Astrochart library not loaded. Check the vendor script.</div>';
+  }
 
-    // Update time element with observation date/time - outer wheel always shows transits
-    const timeEl = document.querySelector('.biwheel-time');
-    if (timeEl) {
-      const time12 = formatTime12Hour(wall.hour, wall.minute);
-      timeEl.textContent = `${formatDisplayDate(wallDate)} ${time12} ${place.timezone}`;
-    }
-
-    const innerData = toAstroData(inner);
-    const outerData = toAstroData(outer);
-
-    const radix = chart.radix(innerData);
-    // Only angles go in addPointsOfInterest — TrueNode/SouthNode are already planets
-    // via toAstroData() and render with proper glyphs (☊ ☋). addPointsOfInterest
-    // renders them as simple placeholder dots instead.
-    radix.addPointsOfInterest({
-      As: [inner.angles.ASC],
-      Mc: [inner.angles.MC],
-      Ds: [inner.angles.DS],
-      Ic: [inner.angles.IC],
-    });
-    // Always create the transit wheel (outer wheel) - keeps both wheels visible
-    const transit = radix.transit(outerData);
-
-    // Draw aspects based on mode
-    if (mode === 'transit') {
-      // Transit mode: draw transit aspects from Starluck forecast
-      transit.aspects(toTransitAspects({ natal: inner, transit: outer, hits: transitHits }));
-    } else {
-      // Natal mode: draw natal aspects (keep outer wheel visible)
-      radix.aspects(buildAspects(inner));
-    }
-
+  // Shared post-processing: aspect hit targets, orb weighting, body tooltips.
+  function finalizeChart(
+    container: HTMLElement,
+    chart: AstrochartInstance,
+    inner: NatalChart,
+    outer: NatalChart | null,
+    mode: ChartType,
+  ): void {
     const rootId = chart.paper.root.id;
 
     // Hit targets first: the weighting loop below hides over-threshold aspects,
@@ -625,12 +641,102 @@ const isLoadingPeople = Astro.props.isLoadingPeople ?? false;
       lineEl.setAttribute('stroke-opacity', String(calculateStrokeOpacity(precision)));
     });
 
-    renderNatalData(inner);
+    if (mode === 'natal') {
+      attachBodyTooltips(rootId, 'radix', inner);
+    } else if (mode === 'transit') {
+      if (outer) attachBodyTooltips(rootId, 'radix', outer);
+    } else {
+      // Both wheels: natal inside, transits outside.
+      attachBodyTooltips(rootId, 'radix', inner);
+      if (outer) attachBodyTooltips(rootId, 'transit', outer);
+    }
+    setupTooltips(container);
+  }
 
-    // Tooltips (SVG is already in the DOM). Both wheels: natal inside, transits outside.
-    attachBodyTooltips(rootId, 'radix', inner);
-    attachBodyTooltips(rootId, 'transit', outer);
-    setupTooltips();
+  // Natal: one radix wheel with Starluck's natal aspects.
+  function renderNatalWheel(bundle: ChartBundle): void {
+    const container = document.getElementById('natal-figure');
+    if (!container) return;
+    container.innerHTML = '';
+    const chart = createChart('natal-figure');
+    if (!chart) { showAstrochartMissing(container); return; }
+
+    const radix = chart.radix(toAstroData(bundle.inner));
+    // Only angles go in addPointsOfInterest — TrueNode/SouthNode are already planets
+    // via toAstroData() and render with proper glyphs (☊ ☋). addPointsOfInterest
+    // renders them as simple placeholder dots instead.
+    radix.addPointsOfInterest(anglesOf(bundle.inner));
+    radix.aspects(buildAspects(bundle.inner));
+
+    finalizeChart(container, chart, bundle.inner, null, 'natal');
+  }
+
+  // Transit: transiting planets placed in the natal houses/angles, with
+  // transit-to-natal aspect lines from Starluck's forecast hits.
+  function renderTransitWheel(bundle: ChartBundle): void {
+    const container = document.getElementById('transit-figure');
+    if (!container) return;
+    container.innerHTML = '';
+    const chart = createChart('transit-figure');
+    if (!chart) { showAstrochartMissing(container); return; }
+
+    const transitData = {
+      planets: toAstroPlanets(bundle.outer),
+      cusps: cuspsOf(bundle.inner),
+    };
+    const radix = chart.radix(transitData);
+    radix.addPointsOfInterest(anglesOf(bundle.inner));
+    radix.aspects(toTransitAspects({ natal: bundle.inner, transit: bundle.outer, hits: bundle.transitHits }));
+
+    finalizeChart(container, chart, bundle.inner, bundle.outer, 'transit');
+  }
+
+  // Biwheel: natal inner wheel + transiting outer wheel.
+  function renderBiwheelWheel(bundle: ChartBundle, mode: 'transit' | 'natal'): void {
+    const container = document.getElementById('biwheel-figure');
+    if (!container) return;
+    container.innerHTML = '';
+    const chart = createChart('biwheel-figure');
+    if (!chart) { showAstrochartMissing(container); return; }
+
+    const radix = chart.radix(toAstroData(bundle.inner));
+    radix.addPointsOfInterest(anglesOf(bundle.inner));
+    // Always create the transit wheel (outer wheel) - keeps both wheels visible
+    const transit = radix.transit(toAstroData(bundle.outer));
+
+    // Draw aspects based on mode
+    if (mode === 'transit') {
+      // Transit mode: draw transit aspects from Starluck forecast
+      transit.aspects(toTransitAspects({ natal: bundle.inner, transit: bundle.outer, hits: bundle.transitHits }));
+    } else {
+      // Natal mode: draw natal aspects (keep outer wheel visible)
+      radix.aspects(buildAspects(bundle.inner));
+    }
+
+    finalizeChart(container, chart, bundle.inner, bundle.outer, 'biwheel');
+  }
+
+  async function renderActiveChart(): Promise<void> {
+    const bundle = await loadChartBundle();
+    const type = getChartTypeFromUrl();
+
+    // Update every panel's time caption (only the active panel is visible).
+    const time12 = formatTime12Hour(Number(bundle.wallTime.slice(0, 2)), Number(bundle.wallTime.slice(3, 5)));
+    const timeText = `${formatDisplayDate(bundle.wallDate)} ${time12} ${bundle.place.timezone}`;
+    document.querySelectorAll('.biwheel-time').forEach((el) => { el.textContent = timeText; });
+
+    // The day panel and natal data tables are shared by the Chart tab.
+    await populateDayPanel(bundle.inner, bundle.place.timezone, bundle.wallDate, bundle.transitHits);
+    renderNatalData(bundle.inner);
+
+    if (type === 'natal') {
+      renderNatalWheel(bundle);
+    } else if (type === 'transit') {
+      renderTransitWheel(bundle);
+    } else {
+      const biwheelStore = Alpine.store('biwheelChart') as { chartMode: 'transit' | 'natal' };
+      renderBiwheelWheel(bundle, biwheelStore.chartMode);
+    }
   }
 
   /* ──► BiwheelChart.astro ── populateDayPanel (moon phase + transits) ────────── */
@@ -689,6 +795,9 @@ const isLoadingPeople = Astro.props.isLoadingPeople ?? false;
       }
     }
 
+    // Same-body aspects (Sun trine Sun) are calendar markers, not transits.
+    hits = hits.filter((hit) => !isSameBody(hit));
+
     function renderTransits(): void {
       // Get orb threshold from Alpine component on dayPanel
       const orbThreshold = (panel as unknown as { __x?: { $data?: { orbThreshold?: number } } }).__x?.$data?.orbThreshold ?? 3;
@@ -697,9 +806,9 @@ const isLoadingPeople = Astro.props.isLoadingPeople ?? false;
 
       const rows = filteredHits.map((hit) =>
         `<tr>
-          <td>${SYMBOLS[hit.transit] ?? hit.transit}${hit.is_retrograde ? ' ℞' : ''}</td>
-          <td>${hit.aspect}</td>
-          <td>${SYMBOLS[hit.natal] ?? hit.natal}</td>
+          <td>${SYMBOLS[hit.transit] ?? pointLabel(hit.transit)}${hit.is_retrograde ? ' ℞' : ''}</td>
+          <td>${aspectPhrase(hit.aspect)}</td>
+          <td>${SYMBOLS[hit.natal] ?? pointLabel(hit.natal)}</td>
           <td>${formatDegree(hit.orb_diff)}</td>
         </tr>`
       ).join('');
@@ -720,12 +829,11 @@ const isLoadingPeople = Astro.props.isLoadingPeople ?? false;
     // We use a MutationObserver on the orbThreshold display span to detect changes
     const orbDisplay = dayPanel.querySelector('[x-text]');
     if (orbDisplay) {
-      const observer = new MutationObserver(() => {
+      orbObserver?.disconnect();
+      orbObserver = new MutationObserver(() => {
         renderTransits();
       });
-      observer.observe(orbDisplay, { characterData: true, childList: true, subtree: true });
-      // Store observer for cleanup if needed
-      (dayPanel as any)._orbObserver = observer;
+      orbObserver.observe(orbDisplay, { characterData: true, childList: true, subtree: true });
     }
   }
 
@@ -741,7 +849,6 @@ const isLoadingPeople = Astro.props.isLoadingPeople ?? false;
   // the biwheel renders once the natal chart JSON is available, regardless of
   // whether init ran before the fetch completed.
   document.addEventListener('chart:person-loaded', () => {
-    console.log('[BiwheelChart] chart:person-loaded → requesting render');
     requestChartDay();
   });
 
@@ -763,9 +870,15 @@ const isLoadingPeople = Astro.props.isLoadingPeople ?? false;
       const store = Alpine.store('biwheelChart') as { setChartMode: (m: 'transit' | 'natal') => void };
       store.setChartMode(mode);
       chartMode = mode;
-      renderBiwheel(mode);
+      void requestChartDay();
     });
   }
+
+  // Chart sub-tab changes (Natal / Transit / Biwheel). The URL param is written
+  // by index.astro; this re-renders the newly visible panel from the cache.
+  document.addEventListener('chart-type-changed', () => {
+    void requestChartDay();
+  });
 
   /* ──► BiwheelChart.astro ── observation subscription ──────────────────────── */
   // Subscribe to observation changes - this replaces the date-channels subscription
@@ -793,19 +906,20 @@ const isLoadingPeople = Astro.props.isLoadingPeople ?? false;
   });
 
   /* ──► BiwheelChart.astro ── wheel listener (time scrubbing) ───────────────── */
-  const debounce = (fn: Function, wait: number) => {
+  const debounce = <A extends unknown[]>(fn: (...args: A) => void, wait: number) => {
     let t: number;
-    return (...args: any[]) => {
+    return (...args: A) => {
       clearTimeout(t);
       t = window.setTimeout(() => fn(...args), wait);
     };
   };
 
-  const biwheelFigure = document.getElementById('biwheel-figure');
-  biwheelFigure?.addEventListener('wheel', (event: Event) => {
-    event.preventDefault(); // immediate — prevents page scroll
-    debouncedWheel(event as WheelEvent);
-  }, { passive: false });
+  document.querySelectorAll<HTMLElement>('.chart-figure').forEach((figure) => {
+    figure.addEventListener('wheel', (event: Event) => {
+      event.preventDefault(); // immediate — prevents page scroll
+      debouncedWheel(event as WheelEvent);
+    }, { passive: false });
+  });
 
   const debouncedWheel = debounce(async (event: WheelEvent) => {
     const stepMinutes = 5;

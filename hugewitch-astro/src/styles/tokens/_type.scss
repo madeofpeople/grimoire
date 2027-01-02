@@ -8,4 +8,7 @@
   --font-size-title-min: 42px;
   --font-size-title-fluid: 6vw;
   --font-size-title-max: 68px;
+
+  // Button label font shorthand (weight, size, family).
+  --font-button: 600 var(--font-size-button) system-ui, sans-serif;
 }

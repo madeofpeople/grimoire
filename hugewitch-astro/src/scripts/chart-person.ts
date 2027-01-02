@@ -7,11 +7,9 @@
 // selection, and the server owns the chart cache on the person record.
 
 import Alpine from 'alpinejs';
-import { getSession, setSession } from '../lib/session-state';
 import type { Person } from '../lib/people';
-import { SESSION_KEY_CHART_PERSON_ID } from '../types/app-state';
+import { parseHouseSystem, type HouseSystem } from '../lib/house-system';
 
-const STORAGE_KEY = SESSION_KEY_CHART_PERSON_ID;
 const chartLoader = document.querySelector<HTMLElement>('[data-chart-loader]');
 
 // A chart cached on the person record returns in a few milliseconds. Showing
@@ -37,47 +35,44 @@ function setChartLoading(loading: boolean): void {
 
 /**
  * Get the chart person ID from URL param ?person=pb_id
- * Falls back to session storage.
  */
 function getChartPersonIdFromUrl(): string | null {
   const urlParams = new URLSearchParams(window?.location?.search);
-  const urlPersonId = urlParams.get('person');
-  if (urlPersonId) return urlPersonId;
-
-  return getSession(STORAGE_KEY) ?? null;
+  return urlParams.get('person');
 }
 
 /**
- * Initialize chart person from URL param on page load.
+ * Get the house system from URL param ?house_system=, defaulting to EQUAL.
  */
-export function initChartPersonFromUrl(): string | null {
-  const personId = getChartPersonIdFromUrl();
-  if (personId && typeof window !== 'undefined') {
-    setSession(STORAGE_KEY, personId);
-  }
-  return personId;
+function getHouseSystemFromUrl(): HouseSystem {
+  const urlParams = new URLSearchParams(window?.location?.search);
+  return parseHouseSystem(urlParams.get('house_system'));
 }
 
-let currentPersonId: string | null = null;
+let currentKey: string | null = null;
 let onChartCallback: ((chartJson: string) => void) | null = null;
 let onErrorCallback: ((message: string) => void) | null = null;
 
 function clearChartPerson(): void {
-  currentPersonId = null;
+  currentKey = null;
   const store = chartPersonStore();
   store.current = null;
   store.moon_lon = null;
   store.asc_lon = null;
 }
 
-async function loadChart(personId: string): Promise<void> {
-  if (personId === currentPersonId) return;
-  currentPersonId = personId;
+async function loadChart(personId: string, houseSystem: HouseSystem): Promise<void> {
+  const key = `${personId}|${houseSystem}`;
+  if (key === currentKey) return;
+  currentKey = key;
 
   const loaderTimer = setTimeout(() => setChartLoading(true), LOADER_DELAY_MS);
 
   try {
-    const response = await fetch(`/api/chart?person=${encodeURIComponent(personId)}`, { credentials: 'include' });
+    const response = await fetch(
+      `/api/chart?person=${encodeURIComponent(personId)}&house_system=${encodeURIComponent(houseSystem)}`,
+      { credentials: 'include' },
+    );
     const result = await response.json();
     if (!response.ok) {
       throw new Error(result?.error || 'Unable to load the chart.');
@@ -95,7 +90,7 @@ async function loadChart(personId: string): Promise<void> {
 
     onChartCallback?.(JSON.stringify(chart));
   } catch (error) {
-    currentPersonId = null;
+    currentKey = null;
     onErrorCallback?.(error instanceof Error ? error.message : 'Unable to load the chart.');
   } finally {
     clearTimeout(loaderTimer);
@@ -117,21 +112,22 @@ export function registerChartPerson(
   onChartCallback = onChart;
   onErrorCallback = onError;
 
-  const personId = resolvedPersonId ?? initChartPersonFromUrl();
+  const personId = resolvedPersonId ?? getChartPersonIdFromUrl();
   if (personId) {
-    void loadChart(personId);
+    void loadChart(personId, getHouseSystemFromUrl());
   }
 
   const onUrlChange = () => {
     const next = getChartPersonIdFromUrl();
     if (next) {
-      void loadChart(next);
+      void loadChart(next, getHouseSystemFromUrl());
     } else {
       clearChartPerson();
     }
   };
   document.body.addEventListener('htmx:pushedIntoHistory', onUrlChange);
   window.addEventListener('popstate', onUrlChange);
+  document.body.addEventListener('house-system-changed', onUrlChange);
 
   return personId;
 }

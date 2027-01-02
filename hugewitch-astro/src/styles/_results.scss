@@ -1,4 +1,5 @@
-@use 'tokens/breakpoints';
+@use 'mixins/breakpoints';
+@use 'mixins/surface';
 
 .sigil {
   display: flex;
@@ -20,7 +21,7 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  border-bottom: 1px solid var(--color-border);
+  @include surface.divider;
   margin-bottom: 30px;
   gap: 16px;
 
@@ -34,7 +35,7 @@
       border-bottom: 3px solid var(--color-transparent);
       background: var(--color-transparent);
       color: var(--color-primary);
-      font: 600 var(--font-size-button) system-ui, sans-serif;
+      font: var(--font-button);
       cursor: pointer;
 
       &[aria-selected="true"] {
@@ -58,11 +59,11 @@
 
     #logout-button {
       padding: 8px 16px;
-      border: 1px solid var(--color-border);
-      border-radius: 4px;
+      @include surface.bordered;
+      border-radius: var(--radius-sm);
       background: var(--color-transparent);
       color: var(--color-primary);
-      font: 600 var(--font-size-button) system-ui, sans-serif;
+      font: var(--font-button);
       cursor: pointer;
 
       &:hover {
@@ -82,9 +83,16 @@
   text-align: center;
 }
 
+.chart-type-tabs {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 1rem;
+}
+
 .natal-data {
   table {
-    margin-bottom: 3rem;
+    margin-bottom: 1rem;
     width: 100%;
     border-collapse: collapse;
   }
@@ -98,7 +106,7 @@
 
   th, td {
     padding: 6px 8px;
-    border-bottom: 1px solid var(--color-border);
+    @include surface.divider;
     font-size: var(--font-size-description);
     text-align: left;
   }
@@ -124,7 +132,6 @@
     margin: 0;
 
     svg {
-        border: 3px #0af solid;
       display: block;
       // width: 100%;
       // height: auto;
@@ -153,8 +160,7 @@
   font-size: var(--font-size-description);
   text-align: left;
   padding: 1rem;
-  background-color: var(--color-darkest);
-  border-radius: 0.5rem;
+  @include surface.panel;
 
   h3 {
     margin: 0 0 6px;
@@ -188,7 +194,7 @@
   }
 }
 
-@media (max-width: breakpoints.$compact) {
+@include breakpoints.compact {
   .biwheel-row {
     flex-direction: column;
     align-items: center;
@@ -197,13 +203,21 @@
 
 
 .chart-person-header {
-  margin: 0 0 1rem;
-
-  h2 {
-    margin: 0 0 4px;
-  }
+  margin: 0;
 
   p {
+    margin: 0;
+    color: var(--color-hint);
+    font-size: var(--font-size-description);
+  }
+}
+
+// Chart-type specific controls (mode switch, caption, wheel time). They live in
+// chart-header.astro so their styles must be global.
+.chart-controls {
+  margin: 0 0 1rem;
+
+  .biwheel-caption {
     margin: 0;
     color: var(--color-hint);
     font-size: var(--font-size-description);

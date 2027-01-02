@@ -1,9 +1,8 @@
-import { createHash } from 'node:crypto';
+import { shortHash } from './pb-cache';
 
 // Bump when Starluck's aspect set, orbs, or response shape changes. Cached
 // forecasts are keyed by this, so a bump invalidates every row.
 const CACHE_VERSION = 'v1';
-const HASH_LENGTH = 16;
 
 /**
  * Deterministic hash of the chart fields Starluck's forecast depends on.
@@ -36,7 +35,7 @@ export function hashChart(chart: Record<string, unknown>): string {
     canonical.angles = sortedAngles;
   }
 
-  return createHash('sha256').update(JSON.stringify(canonical)).digest('hex').slice(0, HASH_LENGTH);
+  return shortHash(JSON.stringify(canonical));
 }
 
 export function buildCacheKey(
@@ -47,4 +46,17 @@ export function buildCacheKey(
   timezone: string
 ): string {
   return `${CACHE_VERSION}:${hashChart(chart)}:${start}:${days}:${stepHours}:${timezone}`;
+}
+
+/**
+ * Cache key for a planet-to-planet (mundane) forecast. The data is
+ * place-independent and has no natal chart, so the key is the range alone.
+ */
+export function buildMundaneCacheKey(
+  start: string,
+  days: number,
+  stepHours: number,
+  timezone: string
+): string {
+  return `${CACHE_VERSION}:mundane:${start}:${days}:${stepHours}:${timezone}`;
 }

@@ -16,6 +16,7 @@
 import '@dile/ui/components/wheel-picker/wheel-picker.js';
 import { getDateTime, setDateTime, setDateParts, setYear, type LocalDateTime } from './date-channels';
 import { subscribe as subscribeObservation } from './observation-state';
+import { daysInMonth } from '../lib/observation-time';
 
 const YEAR_MIN = 1800;
 const YEAR_MAX = 2399;
@@ -46,11 +47,6 @@ interface WheelBarElements {
   hour: WheelPickerElement | null;
   minute: WheelPickerElement | null;
   error: HTMLElement;
-}
-
-/** Days in a month for the given year (1-indexed month). */
-function daysInMonth(year: number, month: number): number {
-  return new Date(year, month, 0).getDate();
 }
 
 /** Clamp a day to the length of the given month. */

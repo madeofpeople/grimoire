@@ -1,0 +1,131 @@
+---
+// The global bar: a horizontal bar of date/time wheels (year, month, day,
+// hour, minute) with an optional location field next to them, plus a slot for
+// other global chart controls (e.g. the house system picker).
+//
+// Each wheel is independently configurable via boolean props. The location
+// select is rendered when showLocation is true; the per-view script is
+// responsible for wiring it to the shared observation store (see CalendarView,
+// BiwheelChart, and TransitsTab).
+interface Props {
+  label: string;
+  /** Prefix for the element ids, so several instances can coexist. */
+  idPrefix?: string;
+  /** Render the year wheel. */
+  showYear?: boolean;
+  /** Render the "months ahead" wheel: a duration, not a date part. */
+  showSpan?: boolean;
+  /** Render the month wheel. */
+  showMonth?: boolean;
+  /** Render the day wheel. */
+  showDay?: boolean;
+  /** Render the hour wheel. */
+  showHours?: boolean;
+  /** Render the minute wheel. */
+  showMinutes?: boolean;
+  /** Render the time wheels (hour and minute). When false, only the date wheels (year, month, day) are shown. */
+  showTime?: boolean;
+  /** Render the location (city) select. */
+  showLocation?: boolean;
+  /** DOM id of the location select. Required when showLocation is true. */
+  cityId?: string;
+  /** DOM id of the location error text. Required when showLocation is true. */
+  cityErrorId?: string;
+}
+const {
+  label,
+  idPrefix = 'global-bar',
+  showYear = true,
+  showSpan = false,
+  showMonth = true,
+  showDay = true,
+  showHours = true,
+  showMinutes = true,
+  showTime = true,
+  showLocation = true,
+  cityId = `${idPrefix}-city`,
+  cityErrorId = `${idPrefix}-error`,
+} = Astro.props;
+
+// When showTime is false, hide both hour and minute wheels to display date-only mode
+const effectiveShowHours = showTime ? showHours : false;
+const effectiveShowMinutes = showTime ? showMinutes : false;
+---
+<div
+  class="global-bar"
+  role="group"
+  aria-label={label}
+  data-show-year={showYear}
+  data-show-span={showSpan}
+  data-show-month={showMonth}
+  data-show-day={showDay}
+  data-show-hours={effectiveShowHours}
+  data-show-minutes={effectiveShowMinutes}
+  data-show-location={showLocation}
+>
+  <div class="global-bar-wheels">
+    {showYear && (
+      <div class="global-bar-field">
+        <label for={`${idPrefix}-year`}>Year</label>
+        <dile-wheel-picker id={`${idPrefix}-year`} data-wheel="year" visibleitems="3" label="Year"></dile-wheel-picker>
+      </div>
+    )}
+    {showSpan && (
+      <div class="global-bar-field">
+        <label for={`${idPrefix}-span`}>Months Visible</label>
+        <dile-wheel-picker id={`${idPrefix}-span`} data-wheel="span" visibleitems="3" label="Months Visible"></dile-wheel-picker>
+      </div>
+    )}
+    {showMonth && (
+      <div class="global-bar-field">
+        <label for={`${idPrefix}-month`}>Month</label>
+        <dile-wheel-picker id={`${idPrefix}-month`} data-wheel="month" visibleitems="3" label="Month"></dile-wheel-picker>
+      </div>
+    )}
+    {showDay && (
+      <div class="global-bar-field">
+        <label for={`${idPrefix}-day`}>Day</label>
+        <dile-wheel-picker id={`${idPrefix}-day`} data-wheel="day" visibleitems="3" label="Day"></dile-wheel-picker>
+      </div>
+    )}
+    {effectiveShowHours && (
+      <div class="global-bar-field">
+        <label for={`${idPrefix}-hour`}>Hours</label>
+        <dile-wheel-picker id={`${idPrefix}-hour`} data-wheel="hour" visibleitems="3" label="Hours"></dile-wheel-picker>
+      </div>
+    )}
+    {effectiveShowMinutes && (
+      <div class="global-bar-field">
+        <label for={`${idPrefix}-minute`}>Minutes</label>
+        <dile-wheel-picker id={`${idPrefix}-minute`} data-wheel="minute" visibleitems="3" label="Minutes"></dile-wheel-picker>
+      </div>
+    )}
+  </div>
+  <p class="error global-bar-error" data-wheel-error role="status"></p>
+  {showLocation && (
+    <div class="global-bar-place">
+      <label for={cityId}>Location</label>
+      <select id={cityId}><option value="">Search for a city or country</option></select>
+      <p id={cityErrorId} class="error" role="status"></p>
+    </div>
+  )}
+  <slot />
+</div>
+<style lang="scss">
+.global-bar {
+    label {
+        color: #666;
+    }
+    .ts-control{
+        background-color: #111;
+        color: #eee;
+    }
+}
+</style>
+<script>
+  import { initDateWheelBar } from '../../scripts/date-wheel-bar';
+  const bars = document.querySelectorAll<HTMLElement>('.global-bar');
+  bars.forEach((bar) => {
+    void initDateWheelBar(bar);
+  });
+</script>

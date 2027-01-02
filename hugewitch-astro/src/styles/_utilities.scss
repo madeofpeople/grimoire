@@ -1,4 +1,7 @@
-.sr-only {
+// Visually hidden but available to assistive tech. `.visually-hidden` is the
+// legacy alias used in PeopleBulkTab.
+.sr-only,
+.visually-hidden {
   position: absolute;
   width: 1px;
   height: 1px;

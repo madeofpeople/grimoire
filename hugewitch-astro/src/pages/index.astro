@@ -5,7 +5,7 @@ import Notifications from '../components/notifications.astro';
 import BiwheelChart from '../components/biwheel-chart/biwheel-chart.astro';
 import PeopleBulkTab from '../components/PeopleBulkTab.astro';
 import CalendarView from '../components/CalendarView.astro';
-import TransitsView from '../components/TransitsView.astro';
+import TransitsTab from '../components/TransitsTab.astro';
 import Footer from '../components/Footer.astro';
 import { TAB_DOM_IDS, CANONICAL_TABS, isCanonicalTab } from '../types/app-state';
 import '../styles/index.scss';
@@ -16,7 +16,7 @@ let activeTab = (() => {
 })();
 const tabs = CANONICAL_TABS.map((canonicalId) => ({
   id: TAB_DOM_IDS[canonicalId],
-  label: canonicalId === 'chart' ? 'Biwheel Chart'
+  label: canonicalId === 'chart' ? 'Charts'
     : canonicalId === 'calendar' ? 'Calendar'
     : canonicalId === 'transits' ? 'Transits'
     : 'Profile / Settings',
@@ -53,7 +53,7 @@ const tabs = CANONICAL_TABS.map((canonicalId) => ({
           tabs={tabs}
           activeTab={activeTab}
         />
-        <section id="chart" class="chart" role="tabpanel" aria-labelledby={TAB_DOM_IDS.chart} tabindex="0" aria-live="polite">
+        <section id="chart" class="chart" role="tabpanel" aria-labelledby={TAB_DOM_IDS.chart} tabindex="0">
           <form
             id="chart-day"
             hidden
@@ -65,7 +65,7 @@ const tabs = CANONICAL_TABS.map((canonicalId) => ({
           <BiwheelChart />
         </section>
         <CalendarView />
-        <TransitsView />
+        <TransitsTab />
         <PeopleBulkTab />
       </section>
       <AddPersonDialog />
@@ -77,20 +77,24 @@ const tabs = CANONICAL_TABS.map((canonicalId) => ({
 
 <script>
   import { restoreSession } from '../lib/pb';
-  import { setSession } from '../lib/session-state';
-  import { SESSION_KEY_TAB } from '../types/app-state';
-  import 'htmx.org';
+  import htmx from 'htmx.org';
   import Alpine from 'alpinejs';
+
+  // The page DOM (calendar, transits list, people lists) is larger than the
+  // sessionStorage quota, so htmx's history snapshot cache fails with
+  // htmx:historyCacheError on every URL push. The app re-fetches fragments
+  // from the server on popstate, so snapshots are not needed.
+  htmx.config.historyCacheSize = 0;
   import 'fullcalendar/skeleton.css';
   import 'fullcalendar/themes/monarch/theme.css';
   import 'fullcalendar/themes/monarch/palettes/purple.css';
   import 'tom-select/dist/css/tom-select.css';
   import { registerFilterStores } from '../scripts/filter-stores';
-  import { restoreSelections } from '../scripts/selection-persistence';
-  import { initUrlState } from '../scripts/url-state';
+  import { initUrlState, setChartType } from '../scripts/url-state';
   import { registerNotifications } from '../scripts/notifications';
   import { registerChartPerson } from '../scripts/chart-person';
   import { registerObservationStore } from '../scripts/observation-state';
+  import { initTabBar } from '../scripts/tabs';
   import '../scripts/bulkRow';
   import '../styles/index.scss';
 
@@ -99,7 +103,6 @@ const message = document.querySelector<HTMLElement>('#form-message')!;
   registerObservationStore();
   registerFilterStores();
   registerNotifications();
-  restoreSelections();
 
   /* ──► Restore the PocketBase session before anything reads it ─────────── */
   /* The auth cookie holds a slim token; the user record only arrives after  */
@@ -135,17 +138,33 @@ const message = document.querySelector<HTMLElement>('#form-message')!;
   });
 
   /* ──► tab-changed listener ────────────────────────────────────────────── */
-  document.addEventListener('tab-changing', (event) => {
-    const { fromTab, toTab } = (event as CustomEvent).detail;
-    console.log('[index] tab-changing:', fromTab, '→', toTab);
+  document.addEventListener('tab-changing', () => {
     // Outgoing tabs abort in-flight requests here
   });
 
-  document.addEventListener('tab-changed', (event) => {
-    const { tabId } = (event as CustomEvent).detail;
-    console.log('[index] tab-changed:', tabId);
+  // Chart type sub-tabs (Natal / Transit / Biwheel)
+  const chartTypeTablist = document.querySelector<HTMLElement>('.chart-type-tabs');
+  const chartTypeTabs = () => Array.from(document.querySelectorAll<HTMLButtonElement>('.chart-type-tab'));
+  const chartTypePanels = document.querySelectorAll<HTMLElement>('.chart-type-panel');
 
-    // Save tab to session (using direct session key, not double-namespaced)
-    setSession(SESSION_KEY_TAB, tabId);
-  });
+  function activateChartType(tab: HTMLButtonElement): void {
+    const type = tab.dataset.chartType;
+    if (!type) return;
+    chartTypeTabs().forEach((t) => {
+      const isActive = t === tab;
+      t.setAttribute('aria-selected', isActive ? 'true' : 'false');
+      t.setAttribute('tabindex', isActive ? '0' : '-1');
+    });
+    chartTypePanels.forEach((panel) => {
+      panel.hidden = panel.id !== `chart-panel-${type}`;
+    });
+    if (type === 'natal' || type === 'transit' || type === 'biwheel') {
+      setChartType(type);
+    }
+    document.dispatchEvent(new CustomEvent('chart-type-changed', { detail: { type } }));
+  }
+
+  if (chartTypeTablist) {
+    initTabBar(chartTypeTablist, { tabs: chartTypeTabs, activate: activateChartType });
+  }
 </script>

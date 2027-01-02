@@ -1,0 +1,64 @@
+---
+// One row of the people list: selection input, color picker, and the edit /
+// remove actions shown while the fieldset is in editing mode.
+import type { PeopleFragmentPerson, PeopleListOptions } from '../../types/people';
+
+interface Props {
+  person: PeopleFragmentPerson;
+  mode: PeopleListOptions['mode'];
+  selectedIds: string[];
+  selectedPersonId?: string | null;
+}
+
+const { person, mode, selectedIds, selectedPersonId } = Astro.props;
+const inputType = mode === 'checkbox' ? 'checkbox' : 'radio';
+const inputName = mode === 'checkbox' ? 'people' : 'person';
+const checked = mode === 'checkbox' ? selectedIds.includes(person.id) : person.id === selectedPersonId;
+const color = person.color ?? '#ff14af';
+const birthDate = person.birth_date ?? '';
+const birthTime = person.birth_time ?? '';
+const birthCity = person.birth_city ?? '';
+const birthCityId = person.birth_city_id ?? '';
+---
+
+<div class="people-row">
+  <label class="people-option">
+    <input type={inputType} name={inputName} value={person.id} checked={checked} />
+    <span>{person.name}</span>
+  </label>
+  <input
+    type="color"
+    class="people-color-picker"
+    value={color}
+    aria-label={`Color for ${person.name}`}
+    hx-patch={`/api/people/${person.id}`}
+    hx-trigger="change"
+    hx-vals="js:{color: this.value}"
+  />
+  <button
+    type="button"
+    class="icon-button people-edit-row"
+    x-show="editing"
+    aria-label={`Edit ${person.name}`}
+    data-person-id={person.id}
+    data-person-name={person.name}
+    data-person-birth-date={birthDate}
+    data-person-birth-time={birthTime}
+    data-person-birth-city={birthCity}
+    data-person-birth-city-id={birthCityId}
+    data-person-color={color}
+    hx-on:click="window.dispatchEvent(new CustomEvent('open-person-editor', { detail: { id: this.dataset.personId, name: this.dataset.personName, birth_date: this.dataset.personBirthDate, birth_time: this.dataset.personBirthTime, birth_city: this.dataset.personBirthCity, birth_city_id: this.dataset.personBirthCityId, color: this.dataset.personColor } }))"
+  >
+    <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M3 17.25V21h3.75L17.8 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>
+  </button>
+  <button
+    type="button"
+    class="icon-button people-remove"
+    x-show="editing"
+    aria-label={`Remove ${person.name}`}
+    hx-delete={`/api/people/${person.id}`}
+    hx-confirm={`Remove ${person.name}?`}
+  >
+    <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
+  </button>
+</div>

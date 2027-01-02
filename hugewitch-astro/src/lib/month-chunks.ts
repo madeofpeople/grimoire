@@ -5,6 +5,8 @@
 // caller converts it to UTC with buildPaddedUtcRange. Keeping this pure makes
 // the month and leap-year boundaries testable.
 
+import { daysInMonth } from './observation-time';
+
 export interface WallDate {
   year: number;
   month: number;
@@ -16,11 +18,6 @@ export interface LocalMonthChunk {
   localStart: string;
   /** Number of local days in the chunk, inclusive of the start. */
   localDays: number;
-}
-
-/** Days in a month for the given year (1-indexed month). */
-export function daysInMonth(year: number, month: number): number {
-  return new Date(year, month, 0).getDate();
 }
 
 export function monthChunks(start: WallDate, months: number): LocalMonthChunk[] {

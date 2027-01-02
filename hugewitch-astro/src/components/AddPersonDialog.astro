@@ -1,5 +1,6 @@
 ---
 // Add-person dialog: form for creating/editing a person record.
+import { DEFAULT_PERSON_COLOR } from '../lib/people';
 ---
 <dialog id="add-person-dialog" aria-labelledby="add-person-title">
   <form id="add-person-form" class="person-form" novalidate>
@@ -10,7 +11,8 @@
             <input id="person-datetime" type="datetime-local" required />
             <label for="person-city">Birth city</label>
             <select id="person-city"><option value="">Search for a city or country</option></select>
-            <dile-color-picker id="person-color" name="color" label="Color"></dile-color-picker>
+            <label for="person-color">Color</label>
+            <input id="person-color" type="color" value={DEFAULT_PERSON_COLOR} />
             <p id="person-error" class="error" role="alert"></p>
             <div class="dialog-actions">
             <button type="button" id="add-person-cancel">Cancel</button>
@@ -20,7 +22,6 @@
 </dialog>
 
 <script>
-  import '@dile/ui/components/color-picker/color-picker.js';
   import { createCitySelect } from '../lib/city-select';
   import { DEFAULT_PERSON_COLOR } from '../lib/people';
 
@@ -29,7 +30,7 @@
   const personForm = document.querySelector<HTMLFormElement>('#add-person-form')!;
   const personName = document.querySelector<HTMLInputElement>('#person-name')!;
   const personDateTime = document.querySelector<HTMLInputElement>('#person-datetime')!;
-  const personColor = document.querySelector<DileColorPickerElement>('#person-color')!;
+  const personColor = document.querySelector<HTMLInputElement>('#person-color')!;
   const personError = document.querySelector<HTMLElement>('#person-error')!;
   const personCity = createCitySelect('#person-city', personError);
 
@@ -59,7 +60,11 @@
     personDialog.showModal();
   }
 
-  document.querySelectorAll('.people-add').forEach((button) => button.addEventListener('click', () => openPersonDialog()));
+  // Delegated so a `.people-add` button swapped in later by HTMX still opens
+  // the dialog.
+  document.body.addEventListener('click', (event) => {
+    if ((event.target as HTMLElement | null)?.closest('.people-add')) openPersonDialog();
+  });
   document.body.addEventListener('open-person-editor', (event) => {
     openPersonDialog((event as CustomEvent<{ id: string; name: string; birth_date: string; birth_time: string; birth_city: string; birth_city_id: string; color?: string }>).detail);
   });
@@ -127,7 +132,4 @@
     document.body.dispatchEvent(new Event('people:refresh'));
   });
 
-  interface DileColorPickerElement extends HTMLElement {
-    value: string;
-  }
 </script>

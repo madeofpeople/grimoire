@@ -1,0 +1,16 @@
+---
+// The settings CSV editor fragment. HTMX swaps this into #people-csv.
+import { requireUser } from '../../lib/pb-server';
+import { loadPeople, peopleCsvText } from '../../lib/people-api';
+import PeopleCsvEditor from '../../components/people/PeopleCsvEditor.astro';
+
+export const partial = true;
+
+const auth = requireUser(Astro.request);
+if (!auth.ok) return auth.response;
+
+const people = await loadPeople(auth.pb, auth.user.id);
+const text = peopleCsvText(people);
+---
+
+<PeopleCsvEditor text={text} />

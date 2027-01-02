@@ -1,7 +1,8 @@
 // Vanilla click-tooltip for calendar transit entries. One tooltip at a time;
 // closes on Escape or an outside click.
 
-import { formatDegree } from '../lib/format';
+import { aspectPhrase, formatDegree } from '../lib/format';
+import { pointLabel } from '../lib/astrology';
 import type { TransitSpan } from '../lib/transits';
 import { getPeople } from './people-data';
 
@@ -24,9 +25,10 @@ export function openTooltip(
   person?: string,
   timeZone: string = 'UTC',
   action?: TooltipAction,
+  mundane = false,
 ) {
   closeTooltip();
-  const title = `${span.transit} ${span.aspect} natal ${span.natal}`;
+  const title = `${pointLabel(span.transit)} ${aspectPhrase(span.aspect)} natal ${pointLabel(span.natal)}`;
   let birthday = '';
   let natalTz = '';
   try {
@@ -78,6 +80,7 @@ export function openTooltip(
     ...peakRows,
     ['Natal house', String(span.natalHouse)],
     ['Retrograde', span.closest.is_retrograde ? 'Yes' : 'No'],
+    [mundane ? 'Other body retrograde' : 'Natal retrograde', span.closest.natal_retrograde ? 'Yes' : 'No'],
     ['Combust', span.closest.is_combust ? 'Yes' : 'No'],
   ];
   const list = document.createElement('dl');
@@ -126,31 +129,29 @@ export function createTooltipOptions(timeZone: string) {
       info.event.extendedProps.span as TransitSpan,
       info.el,
       info.event.extendedProps.person as string | undefined,
-      timeZone
+      timeZone,
+      undefined,
+      info.event.extendedProps.mundane as boolean | undefined,
     );
   }
 
   return {
     eventClick(info: EventInfo) {
       info.jsEvent?.preventDefault();
-      console.log("Click");
       window.clearTimeout(hoverTimer);
       open(info);
       recentlyOpened = Date.now(); // prevent immediate close on mousedown
     },
     eventMouseEnter(info: EventInfo) {
       if (!canHover) return;
-      console.log("MouseEnter");
       window.clearTimeout(hoverTimer);
       hoverTimer = window.setTimeout(() => open(info), HOVER_DELAY_MS);
     },
     eventMouseLeave() {
       window.clearTimeout(hoverTimer);
-      console.log("MouseLEave");
       // Don't close tooltip if it was opened via click (user clicked a calendar entry)
       // Tooltip should stay open after click until user clicks outside or selects another entry
       if (recentlyOpened) {
-        console.log("»» Keep Tooltip (was clicked open)");
         return;
       }
       // Only close if tooltip was opened via hover (not click)

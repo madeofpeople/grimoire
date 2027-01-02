@@ -1,6 +1,6 @@
 import Alpine from 'alpinejs';
-import { formatUtcDate } from '../utils/date';
-import { getSunSign, signOf } from '../utils/astrology';
+import { formatDisplayDate } from '../lib/format';
+import { getSunSign, signOf } from '../lib/astrology';
 
 /**
  * Alpine.data controller for the chart-person-header.
@@ -12,7 +12,7 @@ import { getSunSign, signOf } from '../utils/astrology';
 export function chartPersonHeader() {
   return {
     formatDate(dateStr: string): string {
-      return formatUtcDate(dateStr);
+      return formatDisplayDate(dateStr);
     },
 
     sunSign(dateStr: string): string {

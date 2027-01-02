@@ -1,0 +1,38 @@
+---
+// The transits list fragment. HTMX swaps this into #transit-results-list.
+//
+// The controls write the view state to the URL (?transit_span, ?transit_orb,
+// ?transit_filters, ?transit_open) and ask for a refresh, so the request
+// carries no parameters of its own: the page URL HTMX sent is the input.
+import { requireUser } from '../../lib/pb-server';
+import { currentPageUrl } from '../../lib/htmx';
+import { groupByPlanet, loadTransitsData, parseTransitsParams } from '../../lib/transits-data';
+import { MAX_SPAN_MONTHS } from '../../lib/transit-config';
+import TransitPlanet from '../../components/transits/TransitPlanet.astro';
+
+// A page partial: no doctype and no injected head scripts, so the response is
+// the fragment alone.
+export const partial = true;
+
+const auth = requireUser(Astro.request);
+if (!auth.ok) return auth.response;
+
+const params = parseTransitsParams(Astro.url, currentPageUrl(Astro.request));
+const result = await loadTransitsData(auth.pb, auth.user.id, params);
+---
+
+{result.ok ? (
+  <div class="transit-list" data-person-name={result.data.personName}>
+    {groupByPlanet(result.data.spans).map(({ planet, spans }) => (
+      <TransitPlanet
+        planet={planet}
+        spans={spans}
+        timeZone={result.data.timeZone}
+        open={params.openPlanets.has(planet)}
+        canExtend={result.data.spanMonths < MAX_SPAN_MONTHS}
+      />
+    ))}
+  </div>
+) : (
+  <p class="transits-empty">{result.message}</p>
+)}

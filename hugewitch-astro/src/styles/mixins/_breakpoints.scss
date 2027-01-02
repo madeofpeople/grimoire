@@ -1,0 +1,9 @@
+@use '../tokens/breakpoints' as bp;
+
+// Media query for the compact (single-column) layout. Media queries cannot
+// resolve CSS variables, so the Sass token is shared instead.
+@mixin compact {
+  @media (max-width: bp.$compact) {
+    @content;
+  }
+}

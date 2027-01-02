@@ -1,0 +1,80 @@
+---
+// One transiting planet's accordion: a table of its passes, grouped by the
+// aspect and natal point they hit. "Look further" extends the global window,
+// not this planet's list.
+import { aspectPhrase, formatDateRange, formatDegree, formatDuration, formatPeak } from '../../lib/format';
+import { aspectSymbols, natalSymbols } from '../../lib/glyphs';
+import { pointLabel } from '../../lib/astrology';
+import { groupByAspect } from '../../lib/transits-data';
+import type { TransitSpan } from '../../lib/transits';
+
+interface Props {
+  planet: string;
+  spans: TransitSpan[];
+  timeZone: string;
+  open: boolean;
+  canExtend: boolean;
+}
+
+const { planet, spans, timeZone, open, canExtend } = Astro.props;
+const groups = groupByAspect(spans);
+---
+
+<details class="transit-detail" data-planet={planet} open={open}>
+  <summary>
+    <span class="transit-body">{natalSymbols[planet] ?? planet}</span>
+    <span class="planet-name">{pointLabel(planet)}</span>
+    <span class="transit-count">{spans.length}</span>
+  </summary>
+  <div class="transit-detail-body">
+    <table class="transit-table">
+      <thead>
+        <tr>
+          <th scope="col">Dates</th>
+          <th scope="col">Duration</th>
+          <th scope="col">Peak</th>
+          <th scope="col">Orb</th>
+          <th scope="col">House</th>
+          <th scope="col">R</th>
+          <th scope="col">C</th>
+        </tr>
+      </thead>
+      <tbody>
+        {groups.map((group) => (
+          <>
+            <tr class="transit-aspect-row">
+              <th colspan="7" scope="colgroup">
+                {[aspectSymbols[group.aspect], aspectPhrase(group.aspect), natalSymbols[group.natal], pointLabel(group.natal)]
+                  .filter(Boolean)
+                  .join(' ')}
+              </th>
+            </tr>
+            {group.spans.map((span, index) => (
+              <tr
+                class:list={[
+                  'transit-row',
+                  {
+                    'transit-row-alt': index % 2 === 1,
+                    'transit-row-retro': span.closest.is_retrograde,
+                  },
+                ]}
+                data-span={JSON.stringify(span)}
+              >
+                <td>{formatDateRange(span.firstDate, span.lastDate)}</td>
+                <td>{formatDuration(span.firstDate, span.lastDate)}</td>
+                <td>{formatPeak(span.peakUtc, timeZone)}</td>
+                <td>{formatDegree(span.peakOrb)}</td>
+                <td>{span.natalHouse}</td>
+                <td>{span.closest.is_retrograde ? '℞' : ''}</td>
+                <td>{span.closest.is_combust ? 'C' : ''}</td>
+              </tr>
+            ))}
+          </>
+        ))}
+      </tbody>
+    </table>
+    <div class="transit-look-further">
+      <button type="button" data-look-further disabled={!canExtend}>Look further</button>
+    </div>
+  </div>
+</details>

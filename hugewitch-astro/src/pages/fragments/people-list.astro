@@ -1,0 +1,57 @@
+---
+// The people list fragment. HTMX swaps this into the people list container.
+//
+// The selection lives in the page URL (?people= / ?person=), so the request
+// carries the page URL in HX-Current-URL. The fragment reads it, renders the
+// matching inputs as checked, and sets HX-Push-Url when the selection changed.
+import { requireUser } from '../../lib/pb-server';
+import { currentPageUrl } from '../../lib/htmx';
+import { loadPeople, parseSelection, withPeopleParam, withPersonParam } from '../../lib/people-api';
+import PeopleList from '../../components/people/PeopleList.astro';
+
+export const partial = true;
+
+const auth = requireUser(Astro.request);
+if (!auth.ok) return auth.response;
+
+const { pb, user } = auth;
+const mode = Astro.url.searchParams.get('mode') === 'radio' ? 'radio' : 'checkbox';
+const idPrefix = Astro.url.searchParams.get('id') ?? undefined;
+const current = currentPageUrl(Astro.request);
+const people = await loadPeople(pb, user.id);
+
+let selectedIds: string[] = [];
+let selectedPersonId: string | null = null;
+let pushUrl: string | null = null;
+
+if (mode === 'checkbox') {
+  const select = Astro.url.searchParams.get('select');
+  if (select === 'all') {
+    selectedIds = people.map((person) => person.id);
+    pushUrl = withPeopleParam(current, selectedIds);
+  } else if (select === 'none') {
+    selectedIds = [];
+    pushUrl = withPeopleParam(current, selectedIds);
+  } else if (Astro.url.searchParams.get('from') === 'form') {
+    selectedIds = parseSelection(Astro.url.searchParams.getAll('people'));
+    pushUrl = withPeopleParam(current, selectedIds);
+  } else {
+    selectedIds = parseSelection([current.searchParams.get('people') ?? '']);
+  }
+} else if (Astro.url.searchParams.get('from') === 'form') {
+  selectedPersonId = Astro.url.searchParams.get('person') || null;
+  pushUrl = withPersonParam(current, selectedPersonId);
+} else {
+  selectedPersonId = current.searchParams.get('person') || null;
+}
+
+if (pushUrl) Astro.response.headers.set('HX-Push-Url', pushUrl);
+---
+
+<PeopleList
+  people={people}
+  mode={mode}
+  selectedIds={selectedIds}
+  selectedPersonId={selectedPersonId}
+  idPrefix={idPrefix}
+/>

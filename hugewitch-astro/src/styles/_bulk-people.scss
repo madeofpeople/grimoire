@@ -1,3 +1,6 @@
+@use 'mixins/buttons';
+@use 'mixins/surface';
+
 .bulk-people {
   max-width: 980px;
   text-align: left;
@@ -8,13 +11,12 @@
   align-items: center;
   gap: 6px;
   margin: 0 0 14px;
-  padding: 0;
-  border: 0;
-  background: var(--color-transparent);
-  color: var(--color-link);
-  font-size: var(--font-size-sm);
-  text-decoration: underline;
-  cursor: pointer;
+  @include buttons.button-text-link;
+}
+
+.bulk-button {
+  @include buttons.button-bordered;
+  font-size: var(--font-size-button);
 }
 
 .bulk-csv {
@@ -25,16 +27,16 @@
     margin-bottom: 6px;
     color: var(--color-hint);
     font-size: var(--font-size-sm);
-    text-transform: uppercase;
-    letter-spacing: .09em;
+    // text-transform: uppercase;
+    // letter-spacing: .09em;
   }
 
   textarea {
     width: 100%;
     min-height: 160px;
     padding: 10px;
-    border: 1px solid var(--color-border);
-    border-radius: 4px;
+    @include surface.bordered;
+    border-radius: var(--radius-sm);
     background: var(--color-surface);
     color: var(--color-text);
     font-family: 'Space Mono', monospace;
@@ -67,7 +69,7 @@
 
   th, td {
     padding: 8px;
-    border-bottom: 1px solid var(--color-border);
+    @include surface.divider;
     font-size: var(--font-size-description);
     text-align: left;
     vertical-align: top;
@@ -76,8 +78,8 @@
   thead th {
     color: var(--color-hint);
     font-size: var(--font-size-sm);
-    text-transform: uppercase;
-    letter-spacing: .09em;
+    // text-transform: uppercase;
+    // letter-spacing: .09em;
   }
 
   input[type=datetime-local] {
@@ -94,18 +96,17 @@
     margin: 4px 0 0;
   }
 
+  .people-color-picker {
+    // 24px so the swatch is a usable target in the row; the 44px inputs put it
+    // 10px in from the top to sit on their line.
+    width: 24px;
+    height: 24px;
+    margin-top: 10px;
+  }
+
   .people-remove {
     margin-top: 14px;
     color: var(--color-error);
   }
 }
 
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-}

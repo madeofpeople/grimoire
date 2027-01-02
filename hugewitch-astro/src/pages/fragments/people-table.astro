@@ -1,0 +1,15 @@
+---
+// The bulk-editor table rows fragment. HTMX swaps this into #people-bulk-rows.
+import { requireUser } from '../../lib/pb-server';
+import { loadPeople } from '../../lib/people-api';
+import PeopleTableRows from '../../components/people/PeopleTableRows.astro';
+
+export const partial = true;
+
+const auth = requireUser(Astro.request);
+if (!auth.ok) return auth.response;
+
+const people = await loadPeople(auth.pb, auth.user.id);
+---
+
+<PeopleTableRows people={people} />

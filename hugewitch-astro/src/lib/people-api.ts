@@ -1,13 +1,11 @@
-// Shared helpers for the /api/people routes.
+// Shared helpers for the people API routes and the people fragment pages.
 
 import type { serverPb } from './pb-server';
-import { cityLabel, getCities } from './cities';
+import { cityLabel, getCityIndex } from './cities';
 import { formatPeopleCsv } from './people-csv';
-import {
-  renderPeopleListFragment,
-  renderPeopleTableRows,
-  type PeopleFragmentPerson,
-} from './people-fragment';
+import { personFromRecord } from './people';
+import { pathWithParams } from './url-params';
+import type { PeopleFragmentPerson } from '../types/people';
 
 export async function loadPeople(
   pb: ReturnType<typeof serverPb>,
@@ -17,34 +15,28 @@ export async function loadPeople(
     filter: `user = "${userId}"`,
     sort: 'created',
   });
-  return records.map((record) => ({
-    id: record.id as string,
-    name: record.Name as string,
-    color: (record.color as string) || undefined,
-    birth_date: (record.birth_date as string) || undefined,
-    birth_time: (record.birth_time as string) || undefined,
-    birth_city: (record.birth_city as string) || undefined,
-    birth_city_id: (record.birth_city_id as string) || undefined,
-  }));
+  const cities = await getCityIndex();
+  return records.map((record) => {
+    const person = personFromRecord(record);
+    const city = person.birth_city_id ? cities.get(person.birth_city_id) : undefined;
+    // "City, Region, Country" — the label the date wheel's location field
+    // shows, so the bulk editor's select reads the same.
+    return city ? { ...person, birth_city_label: cityLabel(city) } : person;
+  });
 }
 
 /**
- * Render the people list as the settings CSV text field. The place label is
- * rebuilt from GeoNames so an export can be pasted straight back in.
+ * Render the people list as the settings CSV text field. The place label was
+ * rebuilt from GeoNames when the list loaded, so an export can be pasted
+ * straight back in.
  */
-export async function peopleCsvText(people: PeopleFragmentPerson[]): Promise<string> {
-  const cities = await getCities();
-  const byId = new Map(cities.map((city) => [city.id, city]));
-
-  return formatPeopleCsv(people.map((person) => {
-    const city = person.birth_city_id ? byId.get(person.birth_city_id) : undefined;
-    return {
-      name: person.name,
-      birth_date: person.birth_date ?? '',
-      birth_time: person.birth_time ?? '',
-      birth_city: city ? cityLabel(city) : (person.birth_city ?? ''),
-    };
-  }));
+export function peopleCsvText(people: PeopleFragmentPerson[]): string {
+  return formatPeopleCsv(people.map((person) => ({
+    name: person.name,
+    birth_date: person.birth_date ?? '',
+    birth_time: person.birth_time ?? '',
+    birth_city: person.birth_city_label ?? person.birth_city ?? '',
+  })));
 }
 
 export function parseSelection(values: string[]): string[] {
@@ -61,53 +53,17 @@ export function parseSelection(values: string[]): string[] {
   return ids;
 }
 
-export function currentPageUrl(request: Request): URL {
-  const header = request.headers.get('HX-Current-URL');
-  try {
-    return new URL(header ?? '/', 'http://localhost');
-  } catch {
-    return new URL('/', 'http://localhost');
-  }
-}
-
 export function withPeopleParam(current: URL, ids: string[]): string {
-  const url = new URL(current.toString());
-  url.searchParams.set('people', ids.join(','));
-  return url.pathname + url.search;
+  return pathWithParams(current, { people: ids.join(',') });
 }
 
 export function withPersonParam(current: URL, id: string | null): string {
-  const url = new URL(current.toString());
-  if (id) {
-    url.searchParams.set('person', id);
-  } else {
-    url.searchParams.delete('person');
-  }
-  return url.pathname + url.search;
+  return pathWithParams(current, { person: id || null });
 }
 
-export function fragmentResponse(
-  request: Request,
-  url: URL,
-  people: PeopleFragmentPerson[],
-): Response {
-  // Mutations re-render a fragment; tell the client cache (which feeds the
-  // calendars) to reload. HTMX dispatches this on the body after the swap.
-  const headers = { 'Content-Type': 'text/html; charset=utf-8', 'HX-Trigger': 'people:changed' };
-
-  if (url.searchParams.get('view') === 'table') {
-    return new Response(renderPeopleTableRows(people), { headers });
-  }
-
-  const mode = url.searchParams.get('mode') === 'radio' ? 'radio' : 'checkbox';
-  const current = currentPageUrl(request);
-  const selectedIds = parseSelection([current.searchParams.get('people') ?? '']);
-  const selectedPersonId = current.searchParams.get('person') || null;
-
-  return new Response(renderPeopleListFragment(people, {
-    mode,
-    selectedIds,
-    selectedPersonId,
-    idPrefix: url.searchParams.get('id') ?? undefined,
-  }), { headers });
+// Mutations return 204 and fire `people:refresh`; the lists re-fetch their
+// fragments from /fragments/people-list and /fragments/people-table, and the
+// client cache (which feeds the calendars) reloads.
+export function refreshResponse(): Response {
+  return new Response(null, { status: 204, headers: { 'HX-Trigger': 'people:refresh' } });
 }

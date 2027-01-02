@@ -1,0 +1,42 @@
+// Shared button variants. The markup is Button.astro.
+
+@use 'mixins/buttons' as buttons;
+@use 'mixins/surface';
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: inherit;
+  cursor: pointer;
+}
+
+// Bordered action button (bulk actions).
+.button--default {
+  @include buttons.button-bordered;
+  font-size: var(--font-size-button);
+}
+
+// Inline text action (Select all / Unselect all groups).
+.button--text-link {
+  @include buttons.button-text-link;
+}
+
+// Chart-type tab (Natal / Transit / Biwheel).
+.button--chart-tab {
+  padding: 8px 16px;
+  @include surface.bordered;
+  border-radius: var(--radius-sm);
+  background: var(--color-transparent);
+  color: var(--color-primary);
+  font: var(--font-button);
+
+  &[aria-selected="true"] {
+    background: var(--color-border);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+}

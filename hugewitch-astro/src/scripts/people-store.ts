@@ -1,9 +1,9 @@
 // Bootstrap loaders for the people list.
 //
 // The people list is server-owned: PocketBase is the source of truth and the
-// list markup is rendered by /api/people. There is no client-side peopleList
-// store. This module only loads the people IDs during the initialization
-// barrier so the URL resolver can validate ?people= / ?person=.
+// list markup is rendered by /fragments/people-list. There is no client-side
+// peopleList store. This module only loads the people IDs during the
+// initialization barrier so the URL resolver can validate ?people= / ?person=.
 
 import { fetchPeople, isPbAuthenticated } from '../lib/pb-people';
 

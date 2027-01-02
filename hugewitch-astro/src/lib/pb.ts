@@ -53,7 +53,7 @@ if (typeof document !== 'undefined') {
   });
 }
 
-export function getUserId(): string | null {
+function getUserId(): string | null {
   return pb.authStore.isValid && pb.authStore.record ? pb.authStore.record.id : null;
 }
 

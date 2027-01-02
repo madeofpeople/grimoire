@@ -15,7 +15,6 @@ const legendId = `legend-people-${mode}`;
 const listId = `${idPrefix}-${mode}`;
 const query = `mode=${mode}&id=${encodeURIComponent(idPrefix)}`;
 ---
-<script type="module"> import '@dile/ui/components/color-picker/color-picker.js';</script>
 
 <fieldset aria-labelledby={legendId} x-data="{ editing: false }">
   <FieldsetHeader legend={isLoading ? 'People Loading' : 'People'} legendId={legendId}>
@@ -36,24 +35,17 @@ const query = `mode=${mode}&id=${encodeURIComponent(idPrefix)}`;
 
   {isLoading ? (
     <div class="skeleton-loader">
-      <span class="skeleton-text" style="width: 100%; margin: 16px 0;"></span>
-      <span class="skeleton-text" style="width: 80%; margin: 8px 0;"></span>
-      <span class="skeleton-text" style="width: 60%; margin: 8px 0;"></span>
+      <span class="skeleton-text"></span>
+      <span class="skeleton-text"></span>
+      <span class="skeleton-text"></span>
     </div>
   ) : (
     <>
-      {mode === 'checkbox' && (
-        <div>
-          <div class="fieldset-bulk">
-            <button type="button" hx-get={`/api/people?${query}&select=all`} hx-target={`#${listId}`} hx-swap="outerHTML" hx-push-url="true">Select all</button>
-            <button type="button" hx-get={`/api/people?${query}&select=none`} hx-target={`#${listId}`} hx-swap="outerHTML" hx-push-url="true">Unselect all</button>
-          </div>
-        </div>
-      )}
+
       <div
         id={listId}
         class="people-list"
-        hx-get={`/api/people?${query}`}
+        hx-get={`/fragments/people-list?${query}`}
         hx-trigger="load, people:refresh from:body"
         hx-swap="outerHTML"
       >

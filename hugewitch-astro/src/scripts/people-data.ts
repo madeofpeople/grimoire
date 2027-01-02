@@ -4,25 +4,19 @@
 // supplies the records the calendar needs (birth data, color) to request
 // forecasts. It is a plain module cache, not an Alpine store.
 
-import type { Person } from '../lib/people';
+import type { PersonRecord } from '../lib/people';
+import { createStore } from '../lib/store';
 
-export interface PersonRecord extends Person {
-  id: string;
-}
+const store = createStore<PersonRecord[]>([]);
 
-let _people: PersonRecord[] = [];
-const _subscribers = new Set<() => void>();
-let _listening = false;
+let listening = false;
 
 export function getPeople(): PersonRecord[] {
-  return _people;
+  return store.get();
 }
 
 export function subscribePeople(listener: () => void): () => void {
-  _subscribers.add(listener);
-  return () => {
-    _subscribers.delete(listener);
-  };
+  return store.subscribe(listener);
 }
 
 // The server-rendered lists refresh themselves through HTMX, but this cache
@@ -30,8 +24,8 @@ export function subscribePeople(listener: () => void): () => void {
 // dispatch `people:refresh` (add/edit/bulk) or `people:changed` (color pip,
 // delete) on the body; both invalidate the cache here.
 export function initPeopleData(): void {
-  if (_listening || typeof document === 'undefined') return;
-  _listening = true;
+  if (listening || typeof document === 'undefined') return;
+  listening = true;
   const reload = () => {
     void loadPeople();
   };
@@ -42,18 +36,17 @@ export function initPeopleData(): void {
 export async function loadPeople(): Promise<PersonRecord[]> {
   try {
     const response = await fetch('/api/people?format=json', { credentials: 'include' });
-    if (!response.ok) return _people;
+    if (!response.ok) return store.get();
     const data = (await response.json()) as { people?: PersonRecord[] };
-    _people = Array.isArray(data.people) ? data.people : [];
-    for (const listener of _subscribers) listener();
-    return _people;
+    store.set(Array.isArray(data.people) ? data.people : []);
+    return store.get();
   } catch (error) {
     console.error('Unable to load people:', error);
-    return _people;
+    return store.get();
   }
 }
 
 // Cache key that changes whenever the person's birth data changes.
-export function personKey(person: Person & { id: string }): string {
+export function personKey(person: PersonRecord): string {
   return `${person.id}|${person.birth_date}|${person.birth_time}|${person.birth_city_id}`;
 }

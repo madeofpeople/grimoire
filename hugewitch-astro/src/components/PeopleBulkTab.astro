@@ -3,10 +3,9 @@ import { TAB_DOM_IDS } from '../types/app-state';
 const panelId = TAB_DOM_IDS.settings.replace(/-tab$/, '');
 ---
 
-<script type="module"> import '@dile/ui/components/color-picker/color-picker.js';</script>
 
 <section id={panelId} role="tabpanel" aria-labelledby={TAB_DOM_IDS.settings} tabindex="0" hidden class="bulk-people">
-    <h2>Bulk People Editor</h2>
+    <h2>Add / Modify People</h2>
 
     <table class="bulk-table">
         <thead>
@@ -20,7 +19,7 @@ const panelId = TAB_DOM_IDS.settings.replace(/-tab$/, '');
         </thead>
         <tbody
             id="people-bulk-rows"
-            hx-get="/api/people?view=table"
+            hx-get="/fragments/people-table"
             hx-trigger="load, people:refresh from:body"
             hx-swap="innerHTML"
         >
@@ -29,11 +28,7 @@ const panelId = TAB_DOM_IDS.settings.replace(/-tab$/, '');
     </table>
 
     <div class="bulk-actions">
-        <button type="button" class="people-add bulk-add" hx-get="/api/people?view=table" hx-target="#people-bulk-rows" hx-swap="innerHTML">
-            <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
-            Refresh
-        </button>
-        <button type="button" class="people-add bulk-add" @click="window.dispatchEvent(new Event('open-person-editor', { detail: { id: null } }))">
+        <button type="button" class="bulk-button people-add">
             <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
             Add person
         </button>
@@ -42,10 +37,60 @@ const panelId = TAB_DOM_IDS.settings.replace(/-tab$/, '');
     <div
         id="people-csv"
         class="bulk-csv"
-        hx-get="/api/people?view=csv"
+        hx-get="/fragments/people-csv"
         hx-trigger="load"
         hx-swap="innerHTML"
     >
     <!-- Server-rendered CSV import/export field is swapped in by HTMX -->
     </div>
+
+    <h2>Change password</h2>
+    <form id="change-password-form" class="person-form" novalidate>
+        <label for="current-password">Current password</label>
+        <input id="current-password" type="password" autocomplete="current-password" required />
+        <label for="new-password">New password</label>
+        <input id="new-password" type="password" autocomplete="new-password" minlength="8" required />
+        <label for="confirm-password">Confirm new password</label>
+        <input id="confirm-password" type="password" autocomplete="new-password" minlength="8" required />
+        <p id="password-message" class="error" role="alert"></p>
+        <div class="dialog-actions">
+            <button type="submit">Change password</button>
+        </div>
+    </form>
 </section>
+<script>
+    import { changePassword } from '../lib/pb-profile';
+
+    const form = document.querySelector<HTMLFormElement>('#change-password-form');
+    const message = document.querySelector<HTMLElement>('#password-message');
+
+    if (form && message) {
+        form.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            message.textContent = '';
+            message.classList.remove('success');
+
+            const oldPassword = (document.querySelector<HTMLInputElement>('#current-password')!).value;
+            const newPassword = (document.querySelector<HTMLInputElement>('#new-password')!).value;
+            const confirmPassword = (document.querySelector<HTMLInputElement>('#confirm-password')!).value;
+
+            if (!oldPassword || newPassword.length < 8) {
+                message.textContent = 'Current password and a new password of at least 8 characters are required.';
+                return;
+            }
+            if (newPassword !== confirmPassword) {
+                message.textContent = 'The new passwords do not match.';
+                return;
+            }
+
+            try {
+                await changePassword(oldPassword, newPassword);
+                message.textContent = 'Password changed.';
+                message.classList.add('success');
+                form.reset();
+            } catch (error) {
+                message.textContent = error instanceof Error ? error.message : 'Unable to change password.';
+            }
+        });
+    }
+</script>

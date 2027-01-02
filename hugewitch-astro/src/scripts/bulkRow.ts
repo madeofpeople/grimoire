@@ -1,26 +1,37 @@
+import type TomSelect from 'tom-select';
 import { createCitySelect } from '../lib/city-select';
+import type { PersonRecord } from '../lib/people';
+
+interface BulkRowRefs {
+    datetime?: HTMLInputElement;
+    city?: HTMLSelectElement;
+}
 
 // Factory function for bulk editor rows. Edits are committed through the
 // people API; the server re-renders the rows.
-export function bulkRow(person: any) {
+export function bulkRow(person: PersonRecord) {
     return {
         person,
-        draft: JSON.parse(JSON.stringify(person)),
+        draft: JSON.parse(JSON.stringify(person)) as PersonRecord,
         error: '',
-        citySelect: null as any,
+        citySelect: null as TomSelect | null,
         init() {
             this.initCitySelect();
         },
         initCitySelect() {
             if (this.citySelect) return;
-            const selectEl = (this as any).$refs.city ?? (this as any).$el?.querySelector('select');
+            const refs = (this as unknown as { $refs: BulkRowRefs }).$refs;
+            const el = (this as unknown as { $el?: HTMLElement }).$el;
+            const selectEl = refs.city ?? el?.querySelector('select');
             if (!selectEl) return;
             const city = createCitySelect(selectEl, null);
             this.citySelect = city;
             if (this.person.birth_city_id) {
                 city.addOption({
                     id: this.person.birth_city_id,
-                    label: this.person.birth_city || this.person.birth_city_id,
+                    // "City, Region, Country", the same label the date wheel's
+                    // location field shows. Falls back to the stored name.
+                    label: this.person.birth_city_label || this.person.birth_city || this.person.birth_city_id,
                 });
                 city.setValue(this.person.birth_city_id, true);
             }
@@ -36,8 +47,9 @@ export function bulkRow(person: any) {
         async commit() {
             this.error = '';
             this.initCitySelect();
-            const cityValue = this.citySelect?.getValue?.() || '';
-            const datetimeValue = (this as any).$refs.datetime?.value || '';
+            const rawCity = this.citySelect?.getValue?.() || '';
+            const cityValue = Array.isArray(rawCity) ? rawCity[0] ?? '' : rawCity;
+            const datetimeValue = (this as unknown as { $refs: BulkRowRefs }).$refs.datetime?.value || '';
             if (this.draft.name.trim() === '' || cityValue === '') {
                 this.error = 'Name and city are required';
                 return;
@@ -70,13 +82,13 @@ export function bulkRow(person: any) {
         },
         setDateTime(value: string) {
             const [date, time] = value.split('T');
-            this.draft.date = date;
-            this.draft.time = time || '00:00';
+            this.draft.birth_date = date;
+            this.draft.birth_time = time || '00:00';
             this.commit();
         },
         setColor(value: string) {
-            // The picker fires `element-changed` on its first render too; only
-            // commit when the color actually changed.
+            // Only commit when the colour actually changed: the event fires with
+            // the current value too.
             if (!value || value === this.draft.color) return;
             this.draft.color = value;
             this.commit();
@@ -86,5 +98,5 @@ export function bulkRow(person: any) {
 
 // Expose globally for Alpine's x-data to find it (must run before Alpine.start())
 if (typeof window !== 'undefined') {
-    (window as any).bulkRow = bulkRow;
+    (window as Window & { bulkRow?: typeof bulkRow }).bulkRow = bulkRow;
 }

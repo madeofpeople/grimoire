@@ -3,8 +3,8 @@
 // /vendor/astrochart.js) only draws them. index.astro calls renderBiwheel()
 // after the htmx fragment swaps in the payload.
 
-import { formatDegree } from '../lib/format';
-import { ASPECT_DEGREES, ASPECT_COLORS, ASTRO_SYMBOL_NAMES, SIGNS } from '../utils/astrology';
+import { aspectPhrase, formatDegree } from '../lib/format';
+import { ASPECT_ANGLE, ASTRO_SYMBOL_NAMES, SIGNS, aspectColor, pointLabel } from '../lib/astrology';
 
 export interface StarluckPlanet {
   lon: number;
@@ -22,6 +22,7 @@ export interface StarluckAspect {
 export interface StarluckChart {
   planets: Record<string, StarluckPlanet>;
   angles: { ASC: number; MC: number };
+  houses?: number[];
   aspects?: StarluckAspect[];
 }
 
@@ -40,15 +41,6 @@ export interface BiwheelPayload {
 }
 
 export type AspectMode = 'natal' | 'transit';
-
-// Use shared SYMBOLS and ASTRO_SYMBOL_NAMES from utils/astrology.
-// SYMBOL_NAMES maps Starluck names to astrochart keys.
-const SYMBOL_NAMES = ASTRO_SYMBOL_NAMES;
-
-// Reverse map for tooltips, so they keep Starluck's vocabulary.
-const DISPLAY_NAMES = Object.fromEntries(
-  Object.entries(SYMBOL_NAMES).map(([starluck, astrochart]) => [astrochart, starluck]),
-);
 
 const SIZE = 800;
 
@@ -99,17 +91,19 @@ interface AstrochartGlobal {
   Chart: new (id: string, width: number, height: number, settings?: Record<string, unknown>) => AstrochartChart;
 }
 
-// astrochart anchors house 1 on the Ascendant. Equal 30° cusps from the ASC
-// keep the ASC on the left and every planet at its true longitude; Starluck's
-// whole-sign houses would otherwise shift the wheel.
+// Starluck returns the 12 house cusps for the requested house system. Fall
+// back to equal 30° cusps from the ASC only when they are missing.
 function toWheelData(chart: StarluckChart): WheelData {
   const planets: Record<string, [number, number]> = {};
   for (const [name, planet] of Object.entries(chart.planets)) {
-    planets[SYMBOL_NAMES[name] ?? name] = [planet.lon, planet.retro ? -1 : 1];
+    planets[ASTRO_SYMBOL_NAMES[name] ?? name] = [planet.lon, planet.retro ? -1 : 1];
   }
+  const cusps = chart.houses && chart.houses.length === 12
+    ? chart.houses
+    : Array.from({ length: 12 }, (_, index) => (chart.angles.ASC + index * 30) % 360);
   return {
     planets,
-    cusps: Array.from({ length: 12 }, (_, index) => (chart.angles.ASC + index * 30) % 360),
+    cusps,
     angles: { MC: chart.angles.MC },
   };
 }
@@ -122,13 +116,13 @@ function formedAspect(
   precision: number,
 ): FormedAspect {
   return {
-    point: { name: SYMBOL_NAMES[from.name] ?? from.name, position: from.position },
-    toPoint: { name: SYMBOL_NAMES[to.name] ?? to.name, position: to.position },
+    point: { name: ASTRO_SYMBOL_NAMES[from.name] ?? from.name, position: from.position },
+    toPoint: { name: ASTRO_SYMBOL_NAMES[to.name] ?? to.name, position: to.position },
     aspect: {
       name: aspect,
-      degree: ASPECT_DEGREES[aspect] ?? 0,
+      degree: ASPECT_ANGLE[aspect] ?? 0,
       orbit,
-      color: ASPECT_COLORS[aspect] ?? '#e5e7eb',
+      color: aspectColor(aspect),
     },
     precision: String(precision),
   };
@@ -162,7 +156,7 @@ function addTitle(element: Element, label: string): void {
 
 function planetLabel(name: string, planet: StarluckPlanet): string {
   const lon = ((planet.lon % 360) + 360) % 360;
-  return `${DISPLAY_NAMES[name] ?? name} · ${formatDegree(lon % 30)} ${SIGNS[Math.floor(lon / 30)]}${planet.retro ? ' ℞' : ''}`;
+  return `${pointLabel(name)} · ${formatDegree(lon % 30)} ${SIGNS[Math.floor(lon / 30)]}${planet.retro ? ' ℞' : ''}`;
 }
 
 function attachPlanetTooltips(rootId: string, wheel: 'radix' | 'transit', chart: StarluckChart): void {
@@ -170,7 +164,7 @@ function attachPlanetTooltips(rootId: string, wheel: 'radix' | 'transit', chart:
   if (!wrapper) return;
   const bySymbol = new Map<string, { name: string; planet: StarluckPlanet }>();
   for (const [name, planet] of Object.entries(chart.planets)) {
-    bySymbol.set(SYMBOL_NAMES[name] ?? name, { name, planet });
+    bySymbol.set(ASTRO_SYMBOL_NAMES[name] ?? name, { name, planet });
   }
   const prefix = wrapper.id + '-';
   for (const glyph of Array.from(wrapper.children)) {
@@ -188,7 +182,7 @@ function attachAspectTooltips(rootId: string): void {
   if (!wrapper) return;
   for (const line of Array.from(wrapper.querySelectorAll('line[data-name]'))) {
     const { name, point, toPoint, precision } = (line as SVGLineElement).dataset;
-    const label = `${DISPLAY_NAMES[point ?? ''] ?? point} ${name} ${DISPLAY_NAMES[toPoint ?? ''] ?? toPoint}${precision ? ` · orb ${formatDegree(Number(precision))}` : ''}`;
+    const label = `${pointLabel(point ?? '')} ${aspectPhrase(name ?? '')} ${pointLabel(toPoint ?? '')}${precision ? ` · orb ${formatDegree(Number(precision))}` : ''}`;
     // The visible aspect lines are 1px, so add a transparent wider twin on top
     // to give the tooltip a usable hover target.
     const hit = document.createElementNS('http://www.w3.org/2000/svg', 'line');

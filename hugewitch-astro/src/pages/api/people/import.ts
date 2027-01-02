@@ -1,21 +1,19 @@
 import type { APIRoute } from 'astro';
-import { requireUser } from '../../../lib/pb-server';
 import { cityLabel, resolveCity, type CityMatch } from '../../../lib/cities';
 import { parsePeopleCsv } from '../../../lib/people-csv';
-import { renderPeopleCsvEditor } from '../../../lib/people-fragment';
-import { loadPeople, peopleCsvText } from '../../../lib/people-api';
+import { DEFAULT_PERSON_COLOR } from '../../../lib/people';
+import { jsonError, readBody, withUser } from '../../../lib/http';
 
 // POST /api/people/import - apply the settings CSV text field.
 //
 // Upsert by name: an existing name updates the birth fields, a new name creates
 // a person. Nothing is ever deleted. Lines that cannot be parsed or whose place
-// does not resolve are reported and handed back in the textarea, so the user
-// can fix them and resubmit.
+// does not resolve are reported in the notification; the textarea keeps the
+// user's input so they can fix the failed lines and resubmit.
 //
-// The response is the CSV editor fragment (canonical export + failed lines) and
-// fires `people:refresh` after the swap so the bulk table and calendars reload.
+// The response is 204 and fires `people:refresh` (the bulk table and calendars
+// reload) plus a `notify` toast with the summary.
 
-const DEFAULT_COLOR = '#ff14af';
 const MAX_REPORTED_ISSUES = 4;
 
 function summarize(created: number, updated: number, issues: string[]): string {
@@ -47,28 +45,15 @@ function asciiJson(value: unknown): string {
   );
 }
 
-export const POST: APIRoute = async ({ request }) => {
-  const auth = requireUser(request);
-  if (!auth.ok) return auth.response;
-  const { pb, user } = auth;
+export const POST: APIRoute = withUser(async ({ request, pb, user }) => {
+  const body = await readBody(request);
+  if (!body) return jsonError('Invalid request.', 400);
 
-  let text = '';
-  try {
-    const contentType = request.headers.get('content-type') ?? '';
-    if (contentType.includes('application/json')) {
-      const body = (await request.json()) as { text?: unknown };
-      text = typeof body.text === 'string' ? body.text : '';
-    } else {
-      const form = await request.formData();
-      text = String(form.get('people_csv') ?? '');
-    }
-  } catch {
-    return Response.json({ error: 'Invalid request.' }, { status: 400 });
-  }
+  // JSON (add-person dialog's import) or a form post (the settings textarea).
+  const text = typeof body.text === 'string' ? body.text : String(body.people_csv ?? '');
 
   const parsed = parsePeopleCsv(text);
   const issues = parsed.errors.map((error) => `Line ${error.line}: ${error.error}`);
-  const failed = parsed.errors.map((error) => error.raw);
 
   let created = 0;
   let updated = 0;
@@ -90,7 +75,6 @@ export const POST: APIRoute = async ({ request }) => {
 
       if (!match) {
         issues.push(`Line ${row.line}: no city found for "${row.place}".`);
-        failed.push(row.raw);
         continue;
       }
 
@@ -113,7 +97,7 @@ export const POST: APIRoute = async ({ request }) => {
         const record = await pb.collection('people').create({
           Name: row.name,
           ...payload,
-          color: DEFAULT_COLOR,
+          color: DEFAULT_PERSON_COLOR,
           user: user.id,
         });
         byName.set(row.name, record);
@@ -127,14 +111,10 @@ export const POST: APIRoute = async ({ request }) => {
       }
     }
 
-    const people = await loadPeople(pb, user.id);
-    const canonical = await peopleCsvText(people);
-    const editorText = [canonical, ...failed].filter(Boolean).join('\n');
-
-    return new Response(renderPeopleCsvEditor(editorText), {
+    return new Response(null, {
+      status: 204,
       headers: {
-        'Content-Type': 'text/html; charset=utf-8',
-        'HX-Trigger-After-Swap': asciiJson({
+        'HX-Trigger': asciiJson({
           'people:refresh': true,
           notify: {
             type: issues.length ? 'warning' : 'success',
@@ -146,6 +126,6 @@ export const POST: APIRoute = async ({ request }) => {
   } catch (error) {
     console.error('Unable to import people:', error);
     const detail = error instanceof Error ? error.message : String(error);
-    return Response.json({ error: `Unable to import people: ${detail}` }, { status: 500 });
+    return jsonError(`Unable to import people: ${detail}`, 500);
   }
-};
+});

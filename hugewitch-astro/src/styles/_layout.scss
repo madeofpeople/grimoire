@@ -1,4 +1,4 @@
-@use 'tokens/breakpoints';
+@use 'mixins/breakpoints';
 
 :root {
   // Shared sidebar column width for all three tab layouts.
@@ -10,15 +10,14 @@ main.frame{
   max-width: 1680px;
   margin: 0;
   // padding: 0rem 2rem 2rem;
-  background-color: #222;
-  border-radius: 1rem;
-  padding: 0 2rem 2rem 2rem;
-
+  background-color: var(--color-panel);
+  border-radius: var(--radius-2xl);
+  padding: 2rem;
 }
 
 .frame {
-    background-color: #292929;
-    border-radius: 0.5rem;
+    background-color: var(--color-panel-raised);
+    border-radius: var(--radius-md);
     padding: 2rem;
     min-height: 32rem;
 }
@@ -62,7 +61,7 @@ footer {
   }
 }
 
-@media (max-width: breakpoints.$compact) {
+@include breakpoints.compact {
   .frame {
     padding: 42px 18px 24px;
   }
