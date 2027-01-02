@@ -66,9 +66,8 @@ try {
     city.longitude,
     houseSystem,
   );
-  // getForecast fills in planet houses on the chart it is given. The app's
-  // /api/chart returns the chart without them, so pass a copy and keep the
-  // inlined bundle identical to what the app renders.
+  // getForecast fills in planet houses on the chart object it is given. Pass a
+  // copy so the inlined bundle is exactly what loadPersonChart returned.
   const { transits } = await getForecast(pb, ownerId, structuredClone(inner), wallDate, 1, 1, city.timezone);
 
   bundle = { person, inner, outer, transitHits: transits, wallDate, wallTime, place, instantUtc, chartType: payload.c };
@@ -103,7 +102,7 @@ const bundleJson = JSON.stringify(bundle).replace(/</g, '\\u003c');
         <input type="hidden" name="time" id="chart-day-time" />
         <input type="hidden" name="chart" id="chart-day-chart" />
       </form>
-      <BiwheelChart />
+      <BiwheelChart chartType={payload.c} />
     </section>
 
     <script type="application/json" id="embed-bundle" set:html={bundleJson}></script>

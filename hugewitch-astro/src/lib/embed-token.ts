@@ -1,9 +1,13 @@
 // Signed capability tokens for iframe embeds.
 //
 // A token authorizes exactly one chart — the person, chart type, observation
-// instant, place and house system it was minted for — until it expires. It is
-// signed with EMBED_TOKEN_SECRET, so /embed/chart can trust it without a
-// PocketBase session and without exposing the person id in a guessable form.
+// instant, place and house system it was minted for. It is signed with
+// EMBED_TOKEN_SECRET, so /embed/chart can trust it without a PocketBase session
+// and without exposing the person id in a guessable form.
+//
+// Tokens do not expire: a wiki page keeps its iframe, and a link that dies
+// silently is worse than one that lives. Rotating EMBED_TOKEN_SECRET revokes
+// every token at once.
 //
 // The payload is base64url, not encrypted: it carries record ids only, never
 // birth data.
@@ -19,12 +23,7 @@ export interface EmbedPayload {
   l?: string;
   /** House system token. */
   h?: string;
-  /** Expiry, unix seconds. */
-  e: number;
 }
-
-/** How long a minted embed link stays valid. */
-export const EMBED_TTL_SECONDS = 30 * 24 * 60 * 60;
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -83,8 +82,7 @@ export async function verifyEmbedToken(token: string, secret: string): Promise<E
     if (!valid) return null;
 
     const payload = JSON.parse(decoder.decode(fromBase64url(body))) as EmbedPayload;
-    if (!payload?.p || typeof payload.e !== 'number') return null;
-    if (payload.e * 1000 <= Date.now()) return null;
+    if (!payload?.p) return null;
     return payload;
   } catch {
     return null;

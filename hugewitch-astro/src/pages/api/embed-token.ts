@@ -1,6 +1,6 @@
 import type { APIRoute } from 'astro';
 import { EmbedTokenSchema } from '../../lib/api-schemas';
-import { EMBED_TTL_SECONDS, embedSecret, signEmbedToken } from '../../lib/embed-token';
+import { embedSecret, signEmbedToken } from '../../lib/embed-token';
 import { jsonError, readJson, withUser } from '../../lib/http';
 
 // POST /api/embed-token
@@ -26,7 +26,6 @@ export const POST: APIRoute = withUser(async ({ request, url }) => {
       ...(date ? { d: date } : {}),
       ...(place ? { l: place } : {}),
       ...(house_system ? { h: house_system } : {}),
-      e: Math.floor(Date.now() / 1000) + EMBED_TTL_SECONDS,
     },
     secret,
   );
