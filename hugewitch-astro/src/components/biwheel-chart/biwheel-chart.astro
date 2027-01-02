@@ -8,6 +8,7 @@ import ChartHeader from './chart-header.astro';
 import NatalDataTables from './natal-data-tables.astro';
 import DayPanel from './day-panel.astro';
 import Button from '../Button.astro';
+import { TRAIL_BODIES, TRAIL_COLORS, parseTrailBodies } from '../../lib/trail';
 
 const isLoadingPeople = Astro.props.isLoadingPeople ?? false;
 
@@ -19,6 +20,9 @@ const chartType = chartTypeParam && CHART_TYPE_VALUES.includes(chartTypeParam) ?
 const isChartType = (type: string) => chartType === type;
 
 // Trail window is a view param (?trail_span=1|3|6|12|18|24|36), default 3 months.
+// Trail body selection is a view param too (?trail_bodies=Mercury,Venus); absent
+// means every body, and the checkboxes in the trail panel project it.
+const trailBodies = parseTrailBodies(Astro.url.searchParams.get('trail_bodies'));
 ---
 
 <GlobalBar label="Biwheel date" idPrefix="chart" cityId="chart-city" cityErrorId="chart-city-error">
@@ -29,6 +33,24 @@ const isChartType = (type: string) => chartType === type;
   <aside class="biwheel-side sidebar-left">
     <div class="transit-filters chart-people" x-data>
       <PeopleFieldset mode="radio" :isLoading={isLoadingPeople} />
+      {/* Bodies drives the Trail and Ephemeris views, so it sits on the rail
+          rather than inside either panel. Hidden on the views that ignore it. */}
+      <div class="trail-filters" data-bodies-filter hidden={!isChartType('trail') && !isChartType('ephemeris')}>
+        <fieldset>
+          <legend>Bodies</legend>
+          <div class="trail-filter-bulk">
+            <Button variant="text-link" data-trail-bodies="all">All</Button>
+            <Button variant="text-link" data-trail-bodies="none">None</Button>
+          </div>
+          {TRAIL_BODIES.map((name) => (
+            <label>
+              <input type="checkbox" data-trail-body={name} checked={trailBodies.includes(name)} />
+              <span class="trail-filter-dot" style={`background-color: ${TRAIL_COLORS[name]}`} aria-hidden="true"></span>
+              <span>{name}</span>
+            </label>
+          ))}
+        </fieldset>
+      </div>
     </div>
   </aside>
   <main class="biwheel-main main">
@@ -68,11 +90,11 @@ const isChartType = (type: string) => chartType === type;
       <div id="trail-figure" class="biwheel-figure chart-figure"></div>
     </div>
     <div id="chart-panel-ephemeris" class="chart-type-panel" role="tabpanel" aria-labelledby="chart-type-ephemeris-tab" hidden={!isChartType('ephemeris')}>
-      <ChartHeader showModeSwitch={false} showTrailControl={true} />
+      <ChartHeader showModeSwitch={false} showTrailControl={true} showExport={false} />
       <div id="ephemeris-figure" class="ephemeris-grid"></div>
     </div>
     <div id="chart-panel-table" class="chart-type-panel" role="tabpanel" aria-labelledby="chart-type-table-tab" hidden={!isChartType('table')}>
-      <ChartHeader showModeSwitch={false} />
+      <ChartHeader showModeSwitch={false} showExport={false} />
       <NatalDataTables />
     </div>
   </main>
@@ -96,6 +118,55 @@ const isChartType = (type: string) => chartType === type;
         height: auto;
         max-width: 1120px;
         margin-inline: auto;
+    }
+
+    /* Station hit areas are invisible: the path already steps radially at each
+       station, so a dot would only repeat the corner. Reveal the marker on
+       keyboard focus so the focus stop has something to show. The circle's
+       fill is a presentation attribute, which a CSS rule outranks. */
+    .biwheel-figure :global(.trail-station:focus-visible circle) {
+        fill: var(--color-accent);
+    }
+
+    /* Body toggles on the left rail. The wheel is capped at 1120px, so the rail
+       costs it nothing on a wide screen. */
+    .trail-filters {
+        text-align: left;
+        font-size: var(--font-size-description);
+        margin-top: 1rem;
+
+        fieldset {
+            margin: 0;
+            padding: 0;
+            border: 0;
+        }
+
+        legend {
+            margin-bottom: 0.5rem;
+            padding: 0;
+            color: var(--color-hint);
+        }
+
+        label {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 2px 0;
+            cursor: pointer;
+        }
+    }
+
+    .trail-filter-bulk {
+        display: flex;
+        gap: 0.75rem;
+        margin-bottom: 0.5rem;
+    }
+
+    .trail-filter-dot {
+        flex-shrink: 0;
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
     }
 
     /* Ephemeris grid: time down, bodies across. The table is built in JS, so
@@ -224,12 +295,13 @@ const isChartType = (type: string) => chartType === type;
   import { isSameBody } from '../../lib/transits';
   import { parseHouseSystem } from '../../lib/house-system';
   import { setViewParam } from '../../scripts/url-state';
-  import { CHART_MARGIN, CHART_SIZE, laneRadius, pointOnWheel, spanDays, trailPath, wheelGeometry } from '../../lib/trail';
+  import { CHART_MARGIN, CHART_SIZE, laneRadius, parseTrailBodies, pointOnWheel, serializeTrailBodies, spanDays, steppedRadii, trailBand, trailOuterEdge, trailPath, wheelGeometry, TRAIL_BODIES, TRAIL_COLORS, type WheelGeometry } from '../../lib/trail';
   // Register dile-switch web component
   import '@dile/ui/components/switch/switch.js';
   import '@dile/ui/components/wheel-picker/wheel-picker.js';
   // Register Alpine.data controllers
   import '../../scripts/chart-person-header';
+  import '../../scripts/chart-export';
   import '../../scripts/biwheel-chart';
 
   /* ──► BiwheelChart.astro ── shared elements (server-rendered in index.astro) ── */
@@ -685,20 +757,39 @@ const isChartType = (type: string) => chartType === type;
     transitHits: TransitHit[];
     wallDate: string;
     wallTime: string;
-    place: { id: string; label: string; timezone: string };
+    place: { id: string; label: string; latitude: number; longitude: number; timezone: string };
+    /** Set by the embed route only. */
+    chartType?: string;
   }
 
   const chartCache = new Map<string, { data: ChartBundle; expiry: number }>();
   const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
 
   function getChartTypeFromUrl(): ChartType {
+    // An embed carries its chart type in the signed bundle, not the URL.
+    const embedded = embedBundle();
+    if (embedded?.chartType) return embedded.chartType as ChartType;
     const raw = new URLSearchParams(window.location.search).get('chart_type');
     return raw === 'natal' || raw === 'transit' || raw === 'trail' || raw === 'ephemeris' || raw === 'table' ? raw : 'biwheel';
+  }
+
+  // The embed route inlines the whole bundle, so the embed never calls the API.
+  function embedBundle(): ChartBundle | null {
+    const element = document.getElementById('embed-bundle');
+    if (!element?.textContent) return null;
+    try {
+      return JSON.parse(element.textContent) as ChartBundle;
+    } catch {
+      return null;
+    }
   }
 
   // One fetch per (person chart, observation, place, house system) feeds all
   // three chart views, so switching sub-tabs never refetches.
   async function loadChartBundle(): Promise<ChartBundle> {
+    const embedded = embedBundle();
+    if (embedded) return embedded;
+
     const inner = JSON.parse(chartDayChart.value) as NatalChart;
     const obs = observationStore();
     const instantUtc = obs.instantUtc;
@@ -778,20 +869,16 @@ const isChartType = (type: string) => chartType === type;
   }
 
   /* ──► BiwheelChart.astro ── transit trail (positions + stations) ───────────── */
-  // The trail window is local to the chart panel: it never moves the shared
-  // observation instant or the global date wheel. Bodies are the retrograde-
-  // capable planets (Moon/Sun/Node never station); one lane each.
-  const TRAIL_BODIES = ['Mercury', 'Venus', 'Mars', 'Jupiter', 'Saturn', 'Uranus', 'Neptune', 'Pluto'];
+  // The trail window and body selection are local to the chart panel: they never
+  // move the shared observation instant or the global date wheel. One lane per
+  // body; the Moon never stations, so it stays on a single ring.
   // Text-presentation sign glyphs (U+FE0E) so they render as glyphs, not emoji.
   const SIGN_GLYPHS = ['♈', '♉', '♊', '♋', '♌', '♍', '♎', '♏', '♐', '♑', '♒', '♓'].map((g) => `${g}\uFE0E`);
   const MONTH_ABBR = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  const TRAIL_COLORS: Record<string, string> = {
-    Mercury: '#f2c14e', Venus: '#7bd88f', Mars: '#ff6b5b', Jupiter: '#c77dff',
-    Saturn: '#6b8cff', Uranus: '#3ec9c9', Neptune: '#2a6fd6', Pluto: '#ff7bd5',
-  };
-  // View-local param, written through setViewParam like transit_span, so the
-  // window travels with the URL without joining the canonical state.
+  // View-local params, written through setViewParam like transit_span, so the
+  // window and the selection travel with the URL without joining canonical state.
   const TRAIL_SPAN_PARAM = 'trail_span';
+  const TRAIL_BODIES_PARAM = 'trail_bodies';
   const DEFAULT_TRAIL_SPAN_MONTHS = 3;
 
   function trailSpanMonthsFromInput(raw: string | null | undefined): number {
@@ -802,6 +889,11 @@ const isChartType = (type: string) => chartType === type;
   function trailSpanMonths(): number {
     const raw = new URLSearchParams(window.location.search).get(TRAIL_SPAN_PARAM);
     return trailSpanMonthsFromInput(raw);
+  }
+
+  function trailBodies(): string[] {
+    const raw = new URLSearchParams(window.location.search).get(TRAIL_BODIES_PARAM);
+    return parseTrailBodies(raw);
   }
 
   interface PositionSeries { t: number[]; lon: number[]; speed: number[]; }
@@ -825,13 +917,85 @@ const isChartType = (type: string) => chartType === type;
     }
   }
 
+  // Trail mode draws no aspect lines, so the inner disc belongs to the trails.
+  // astrochart still runs the radix cusp lines from the indoor circle (radius/2)
+  // out to just inside the sign ring — straight through the trail annulus — and
+  // parks the house numbers at radius/2 + collision. Shorten the lines to the
+  // trail annulus edge and move the numbers out to the sign ring, so the cusps
+  // mark the houses without cutting across the trails.
+  function declutterCusps(rootId: string, geometry: WheelGeometry): void {
+    const group = document.getElementById(`${rootId}-radix-cusps`);
+    if (!group) return;
+    const { cx, cy } = geometry;
+    const innerEdge = trailOuterEdge(geometry);
+    const radial = (x: number, y: number) => Math.hypot(x - cx, y - cy);
+
+    let outerEnd = innerEdge;
+    for (const line of Array.from(group.querySelectorAll('line'))) {
+      const x1 = Number(line.getAttribute('x1'));
+      const y1 = Number(line.getAttribute('y1'));
+      const x2 = Number(line.getAttribute('x2'));
+      const y2 = Number(line.getAttribute('y2'));
+      const r1 = radial(x1, y1);
+      const r2 = radial(x2, y2);
+      outerEnd = Math.max(outerEnd, r1, r2);
+      const innerFirst = r1 <= r2;
+      const innerRadius = innerFirst ? r1 : r2;
+      const outerRadius = innerFirst ? r2 : r1;
+      // astrochart splits a cusp into two segments when a planet glyph sits on
+      // it, so a segment can live entirely inside the trail annulus. Drop those
+      // and trim the ones that straddle the edge.
+      if (outerRadius <= innerEdge) {
+        line.style.display = 'none';
+        continue;
+      }
+      if (innerRadius >= innerEdge) continue;
+      const scale = innerEdge / innerRadius;
+      const ix = innerFirst ? x1 : x2;
+      const iy = innerFirst ? y1 : y2;
+      const nx = (cx + (ix - cx) * scale).toFixed(1);
+      const ny = (cy + (iy - cy) * scale).toFixed(1);
+      if (innerFirst) {
+        line.setAttribute('x1', nx);
+        line.setAttribute('y1', ny);
+      } else {
+        line.setAttribute('x2', nx);
+        line.setAttribute('y2', ny);
+      }
+      // A stub shorter than the stroke reads as noise, not a mark.
+      if (outerRadius - innerEdge < 6) line.style.display = 'none';
+    }
+
+    // The numbers are vector glyphs with the position baked into the path, so
+    // move them with a radial scale about the wheel centre. Their group
+    // transform is a no-op at the glyph's own centre, so prepending composes.
+    const labelRadius = outerEnd - 6;
+    for (const glyph of Array.from(group.querySelectorAll('g'))) {
+      let box: DOMRect;
+      try {
+        box = glyph.getBBox();
+      } catch {
+        continue;
+      }
+      const r = radial(box.x + box.width / 2, box.y + box.height / 2);
+      if (r <= 0) continue;
+      const scale = labelRadius / r;
+      const existing = glyph.getAttribute('transform') ?? '';
+      glyph.setAttribute(
+        'transform',
+        `translate(${cx},${cy}) scale(${scale.toFixed(4)}) translate(${-cx},${-cy}) ${existing}`.trim(),
+      );
+    }
+  }
+
   async function drawTrailOverlay(
     container: HTMLElement,
     chart: AstrochartInstance,
     bundle: ChartBundle,
   ): Promise<void> {
     const rootId = chart.paper.root.id;
-    const bodies = TRAIL_BODIES.filter((name) => bundle.outer.planets[name]);
+    const selected = new Set(trailBodies());
+    const bodies = TRAIL_BODIES.filter((name) => selected.has(name) && bundle.outer.planets[name]);
     if (bodies.length === 0) return;
 
     const days = spanDays(trailSpanMonths());
@@ -873,9 +1037,16 @@ const isChartType = (type: string) => chartType === type;
     bodies.forEach((name, index) => {
       const series = positions.bodies[name];
       if (!series) return;
-      const radius = laneRadius(index, bodies.length, geometry);
+      // The radius steps outward at each station, so every pass between stations
+      // sits at its own radius: the trail walks across its band instead of
+      // flipping in and out, and a retrograde pass is separated from the direct
+      // pass it retraces by exactly one step. Direction comes from the station
+      // list, not the sampled speed sign — only the station list carries the
+      // dwell guard, so osculating wobble cannot invent a step.
+      const bodyStations = (stations?.stations ?? []).filter((station) => station.body === name);
+      const radii = steppedRadii(series.t, bodyStations, index, bodies.length, geometry);
       const path = document.createElementNS(svgNs, 'path');
-      path.setAttribute('d', trailPath(series.lon, radius, geometry));
+      path.setAttribute('d', trailPath(series.lon, radii, geometry, true));
       path.setAttribute('fill', 'none');
       path.setAttribute('stroke', TRAIL_COLORS[name] ?? 'var(--color-accent)');
       path.setAttribute('stroke-width', '2');
@@ -889,7 +1060,7 @@ const isChartType = (type: string) => chartType === type;
       // not shown at full weight twice, while its degree label stays anchored.
       ghostOuterGlyph(rootId, name);
       const startLon = series.lon[0];
-      const startPoint = pointOnWheel(startLon, radius, geometry);
+      const startPoint = pointOnWheel(startLon, radii[0] ?? laneRadius(index, bodies.length, geometry), geometry);
       const startLabel = `${pointLabel(name)} · ${signOf(startLon)} ${formatDegree(startLon % 30)} · trail starts ${new Date(series.t[0] * 1000).toISOString().slice(0, 10)}`;
       const start = document.createElementNS(svgNs, 'g');
       start.setAttribute('class', 'trail-start');
@@ -909,26 +1080,44 @@ const isChartType = (type: string) => chartType === type;
       layer.appendChild(start);
     });
 
-    // Station markers are the real data points; trails are not hover targets.
+    // Stations are hover targets, not marks: the path already steps radially at
+    // each one, so a dot would only repeat the corner. The circle stays as an
+    // invisible hit area and paints itself on keyboard focus (see the
+    // .trail-station rule above). A station sits on the boundary between two
+    // passes, so its radius is the corner, not the lane centre.
+    const stationsByBody = new Map<string, StationEvent[]>();
     for (const station of stations?.stations ?? []) {
-      const index = bodies.indexOf(station.body);
+      const list = stationsByBody.get(station.body) ?? [];
+      list.push(station);
+      stationsByBody.set(station.body, list);
+    }
+    for (const [name, list] of stationsByBody) {
+      const index = bodies.indexOf(name);
       if (index === -1) continue;
-      const point = pointOnWheel(station.lon, laneRadius(index, bodies.length, geometry), geometry);
-      const label = `${pointLabel(station.body)} stations ${station.station} · ${signOf(station.lon)} ${formatDegree(station.lon % 30)} · ${station.when_utc.slice(0, 16).replace('T', ' ')} UTC`;
+      const band = trailBand(index, bodies.length, geometry);
+      const step = band.width / (list.length + 1);
+      list.forEach((station, pass) => {
+        const point = pointOnWheel(station.lon, band.inner + step * (pass + 1), geometry);
+        const label = `${pointLabel(name)} stations ${station.station} · ${signOf(station.lon)} ${formatDegree(station.lon % 30)} · ${station.when_utc.slice(0, 16).replace('T', ' ')} UTC`;
 
-      const marker = document.createElementNS(svgNs, 'g');
-      marker.setAttribute('class', 'trail-station');
-      marker.setAttribute('tabindex', '0');
-      marker.setAttribute('role', 'img');
-      marker.setAttribute('aria-label', label);
-      marker.setAttribute('data-tooltip', label);
-      const dot = document.createElementNS(svgNs, 'circle');
-      dot.setAttribute('cx', point.x.toFixed(1));
-      dot.setAttribute('cy', point.y.toFixed(1));
-      dot.setAttribute('r', '5');
-      dot.setAttribute('fill', TRAIL_COLORS[station.body] ?? 'var(--color-accent)');
-      marker.appendChild(dot);
-      layer.appendChild(marker);
+        const marker = document.createElementNS(svgNs, 'g');
+        marker.setAttribute('class', 'trail-station');
+        marker.setAttribute('tabindex', '0');
+        marker.setAttribute('role', 'img');
+        marker.setAttribute('aria-label', label);
+        marker.setAttribute('data-tooltip', label);
+        const dot = document.createElementNS(svgNs, 'circle');
+        dot.setAttribute('cx', point.x.toFixed(1));
+        dot.setAttribute('cy', point.y.toFixed(1));
+        dot.setAttribute('r', '9');
+        dot.setAttribute('fill', 'transparent');
+        // A transparent fill still hit-tests, so the group's tooltip handlers
+        // fire without a second clone element.
+        dot.style.pointerEvents = 'all';
+        dot.style.cursor = 'help';
+        marker.appendChild(dot);
+        layer.appendChild(marker);
+      });
     }
 
     chart.paper.root.appendChild(layer);
@@ -1048,6 +1237,7 @@ const isChartType = (type: string) => chartType === type;
     };
     const radix = chart.radix(chartData);
     radix.addPointsOfInterest(anglesOf(bundle.inner));
+    declutterCusps(chart.paper.root.id, wheelGeometry(cuspsOf(bundle.inner), CHART_SIZE, CHART_MARGIN));
 
     finalizeChart(container, chart, bundle.inner, bundle.outer, 'trail');
     void drawTrailOverlay(container, chart, bundle);
@@ -1099,8 +1289,12 @@ const isChartType = (type: string) => chartType === type;
     const timeText = `${formatDisplayDate(bundle.wallDate)} ${time12} ${bundle.place.timezone}`;
     document.querySelectorAll('.biwheel-time').forEach((el) => { el.textContent = timeText; });
 
-    // The day panel and natal data tables are shared by the Chart tab.
-    await populateDayPanel(bundle.inner, bundle.place.timezone, bundle.wallDate, bundle.transitHits);
+    // The day panel and natal data tables are shared by the Chart tab. The day
+    // panel fetches /api/forecast, which an embed has no session for, and the
+    // embed hides it anyway.
+    if (!embedBundle()) {
+      await populateDayPanel(bundle.inner, bundle.place.timezone, bundle.wallDate, bundle.transitHits);
+    }
     renderNatalData(bundle.inner);
 
     if (type === 'natal') {
@@ -1126,7 +1320,8 @@ const isChartType = (type: string) => chartType === type;
   async function renderEphemeris(bundle: ChartBundle): Promise<void> {
     const container = document.getElementById('ephemeris-figure');
     if (!container) return;
-    const bodies = TRAIL_BODIES.filter((name) => bundle.outer.planets[name]);
+    const selected = new Set(trailBodies());
+    const bodies = TRAIL_BODIES.filter((name) => selected.has(name) && bundle.outer.planets[name]);
     if (bodies.length === 0) {
       container.innerHTML = '<p>No bodies to show.</p>';
       return;
@@ -1315,6 +1510,32 @@ const isChartType = (type: string) => chartType === type;
     }
   }
   void initTrailWheels();
+
+  // Trail body toggles: view-local like trail_span. The URL owns the selection
+  // (?trail_bodies=Mercury,Venus); the checkboxes are a projection of it. The
+  // control lives on the left rail, outside the panels it drives.
+  function initTrailBodyFilters(): void {
+    const rail = document.querySelector<HTMLElement>('[data-bodies-filter]');
+    if (!rail) return;
+    const boxes = () => Array.from(rail.querySelectorAll<HTMLInputElement>('input[data-trail-body]'));
+    rail.addEventListener('change', (event) => {
+      if (!(event.target as HTMLElement | null)?.closest('input[data-trail-body]')) return;
+      const picked = boxes().filter((box) => box.checked).map((box) => box.dataset.trailBody ?? '');
+      setViewParam(TRAIL_BODIES_PARAM, serializeTrailBodies(picked));
+      void requestChartDay();
+    });
+    rail.addEventListener('click', (event) => {
+      const button = (event.target as HTMLElement | null)?.closest<HTMLButtonElement>('button[data-trail-bodies]');
+      if (!button) return;
+      const on = button.dataset.trailBodies === 'all';
+      for (const box of boxes()) box.checked = on;
+      // 'all' drops the param; 'none' keeps it present-but-empty so the two
+      // states stay distinguishable.
+      setViewParam(TRAIL_BODIES_PARAM, on ? null : '');
+      void requestChartDay();
+    });
+  }
+  initTrailBodyFilters();
 
   // Escape closes the chart tooltip (WCAG 1.4.13 dismissible).
   document.addEventListener('keydown', (event) => {

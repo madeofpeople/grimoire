@@ -146,6 +146,9 @@ const message = document.querySelector<HTMLElement>('#form-message')!;
   const chartTypeTablist = document.querySelector<HTMLElement>('.chart-type-tabs');
   const chartTypeTabs = () => Array.from(document.querySelectorAll<HTMLButtonElement>('.chart-type-tab'));
   const chartTypePanels = document.querySelectorAll<HTMLElement>('.chart-type-panel');
+  // The Bodies filter lives on the left rail, outside the panels, so it is
+  // toggled here alongside them.
+  const bodiesFilter = document.querySelector<HTMLElement>('[data-bodies-filter]');
 
   function activateChartType(tab: HTMLButtonElement): void {
     const type = tab.dataset.chartType;
@@ -158,6 +161,7 @@ const message = document.querySelector<HTMLElement>('#form-message')!;
     chartTypePanels.forEach((panel) => {
       panel.hidden = panel.id !== `chart-panel-${type}`;
     });
+    if (bodiesFilter) bodiesFilter.hidden = type !== 'trail' && type !== 'ephemeris';
     if (type === 'natal' || type === 'transit' || type === 'biwheel' || type === 'trail' || type === 'ephemeris' || type === 'table') {
       setChartType(type);
     }

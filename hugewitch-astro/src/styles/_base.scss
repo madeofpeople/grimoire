@@ -12,6 +12,12 @@ body {
   margin: 0;
 }
 
+// Alpine: hide elements until the component initialises, so a closed drawer
+// never flashes open on first paint.
+[x-cloak] {
+  display: none !important;
+}
+
 h1, h2 {
   font-family: 'Average Sans', sans-serif;
   font-weight: 400;

@@ -17,6 +17,8 @@ const PUBLIC_PATHS = [
   /^\/src\//,          // Vite dev module serving
   /^\/node_modules\//, // Vite dev deps
   /^\/api\/cities/,    // public GeoNames city search (read-only)
+  /^\/embed\//,        // iframe embeds: the route returns its own 401, since a
+                       // login redirect is useless inside a frame
 ];
 
 const verified = new Map<string, number>();

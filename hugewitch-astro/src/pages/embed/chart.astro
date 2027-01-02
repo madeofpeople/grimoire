@@ -1,0 +1,179 @@
+---
+// Chrome-less chart for iframe embedding (Docmost, wikis, any HTML host).
+//
+// Authorization is a signed token, not a session: /api/embed-token mints
+// /embed/chart?t=… for one person, chart type, observation instant, place and
+// house system, and this route verifies it. The chart bundle is then built
+// server-side with a superuser client and inlined into the page, so no API
+// route has to accept a token and no birth data reaches the reader.
+import BiwheelChart from '../../components/biwheel-chart/biwheel-chart.astro';
+import { cityLabel, getCityIndex } from '../../lib/cities';
+import { embedSecret, verifyEmbedToken } from '../../lib/embed-token';
+import { getForecast } from '../../lib/forecast-service';
+import { parseHouseSystem } from '../../lib/house-system';
+import { getObservationChart } from '../../lib/observation-chart-service';
+import { instantToWall } from '../../lib/observation-time';
+import { adminPb } from '../../lib/pb-server';
+import { loadPersonChart } from '../../lib/person-chart';
+import '../../styles/index.scss';
+
+const secret = embedSecret();
+const token = Astro.url.searchParams.get('t') ?? '';
+const payload = secret ? await verifyEmbedToken(token, secret) : null;
+
+if (!payload) {
+  return new Response('This embed link is invalid or has expired.', {
+    status: 401,
+    headers: { 'content-type': 'text/plain; charset=utf-8' },
+  });
+}
+
+let bundle: Record<string, unknown>;
+try {
+  const pb = await adminPb();
+
+  // The cache collections are namespaced by owner, so the person's owner is
+  // needed even though the request itself has no user.
+  const record = await pb.collection('people').getOne(payload.p);
+  const ownerId = typeof record.user === 'string' ? record.user : payload.p;
+
+  const houseSystem = parseHouseSystem(payload.h);
+  const { person, chart: inner } = await loadPersonChart(pb, payload.p, houseSystem);
+
+  const city = (await getCityIndex()).get(payload.l ?? person.birth_city_id);
+  if (!city) throw new Error(`Unknown observation place: ${payload.l ?? person.birth_city_id}`);
+
+  const place = {
+    id: city.id,
+    label: cityLabel(city),
+    latitude: city.latitude,
+    longitude: city.longitude,
+    timezone: city.timezone,
+  };
+
+  const instantUtc = payload.d ?? new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+  const wall = instantToWall(instantUtc, city.timezone);
+  const wallDate = `${String(wall.year).padStart(4, '0')}-${String(wall.month).padStart(2, '0')}-${String(wall.day).padStart(2, '0')}`;
+  const wallTime = `${String(wall.hour).padStart(2, '0')}:${String(wall.minute).padStart(2, '0')}`;
+
+  const { chart: outer } = await getObservationChart(
+    pb,
+    ownerId,
+    wallDate,
+    wallTime,
+    city.timezone,
+    city.latitude,
+    city.longitude,
+    houseSystem,
+  );
+  // getForecast fills in planet houses on the chart it is given. The app's
+  // /api/chart returns the chart without them, so pass a copy and keep the
+  // inlined bundle identical to what the app renders.
+  const { transits } = await getForecast(pb, ownerId, structuredClone(inner), wallDate, 1, 1, city.timezone);
+
+  bundle = { person, inner, outer, transitHits: transits, wallDate, wallTime, place, instantUtc, chartType: payload.c };
+} catch (error) {
+  console.error('Unable to build the embed bundle:', error);
+  return new Response('This chart could not be loaded.', {
+    status: 502,
+    headers: { 'content-type': 'text/plain; charset=utf-8' },
+  });
+}
+
+// `<` is escaped so the JSON can never close the script element.
+const bundleJson = JSON.stringify(bundle).replace(/</g, '\\u003c');
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Hugewitch chart</title>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Average+Sans&family=Barrio&family=Space+Mono&display=swap" />
+  </head>
+  <body class="embed">
+    <p id="form-message" class="error" role="alert"></p>
+
+    <section id="chart" class="chart">
+      {/* biwheel-chart.astro reads these hidden inputs; index.astro normally
+          server-renders them. */}
+      <form id="chart-day" hidden>
+        <input type="hidden" name="date" id="chart-day-date" />
+        <input type="hidden" name="time" id="chart-day-time" />
+        <input type="hidden" name="chart" id="chart-day-chart" />
+      </form>
+      <BiwheelChart />
+    </section>
+
+    <script type="application/json" id="embed-bundle" set:html={bundleJson}></script>
+    <script is:inline src="/vendor/astrochart.js"></script>
+  </body>
+</html>
+
+<script>
+  import Alpine from 'alpinejs';
+  import { registerFilterStores } from '../../scripts/filter-stores';
+  import { registerNotifications } from '../../scripts/notifications';
+  import { observationStore, registerObservationStore } from '../../scripts/observation-state';
+  import '../../styles/index.scss';
+
+  function boot(): void {
+    const bundle = JSON.parse(document.getElementById('embed-bundle')!.textContent!);
+
+    registerObservationStore();
+    registerFilterStores();
+    registerNotifications();
+
+    // biwheel-chart.astro guards its render on this input, so it is filled
+    // before the observation is seeded.
+    const chartDayChart = document.getElementById('chart-day-chart') as HTMLInputElement;
+    chartDayChart.value = JSON.stringify(bundle.inner);
+
+    // The token carries the observation, so the store is seeded from the bundle
+    // rather than from the URL (initUrlState needs a session to resolve people).
+    observationStore().setInstant(bundle.instantUtc);
+    observationStore().setPlace(bundle.place);
+
+    // Stands in for registerChartPerson, which fetches /api/chart.
+    Alpine.store('chartPerson', {
+      current: bundle.person,
+      moon_lon: bundle.inner?.planets?.Moon?.lon ?? null,
+      asc_lon: bundle.inner?.angles?.ASC ?? null,
+    });
+
+    Alpine.start();
+
+    // The chart renders on this event, which index.astro normally dispatches
+    // once the person fetch resolves.
+    document.dispatchEvent(
+      new CustomEvent('chart:person-loaded', { detail: { chartJson: chartDayChart.value } }),
+    );
+  }
+
+  // Deferred so every component module (which registers the Alpine stores the
+  // chart reads) has executed before Alpine starts.
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', boot, { once: true });
+  } else {
+    boot();
+  }
+</script>
+
+<style>
+  /* The embed is the chart only: no date wheels, people sidebar, day panel or
+     chart-type tabs. The chart type comes from the token.
+
+     :global() is required because these elements live inside BiwheelChart, and
+     Astro scopes page styles to the page's own markup. */
+  .embed :global(.global-bar),
+  .embed :global(.biwheel-side),
+  .embed :global(.biwheel-row > aside:last-child),
+  .embed :global(.chart-type-tabs) {
+    display: none;
+  }
+
+  .embed :global(.biwheel-row) {
+    display: block;
+  }
+</style>

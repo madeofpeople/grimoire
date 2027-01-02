@@ -58,6 +58,13 @@ services:
     environment:
       PB_INTERNAL_URL: "http://astrologue_pb:8080"
       STARLUCK_API_URL: "http://starluck2:8000/api/v1"
+      # Iframe embeds. EMBED_TOKEN_SECRET signs the capability URLs the chart
+      # drawer mints (16+ chars). PB_ADMIN_* let /embed/chart read a person
+      # without a session; that client bypasses every collection rule, so keep
+      # both out of the image and out of version control.
+      EMBED_TOKEN_SECRET: "${EMBED_TOKEN_SECRET:-}"
+      PB_ADMIN_EMAIL: "${PB_ADMIN_EMAIL:-}"
+      PB_ADMIN_PASSWORD: "${PB_ADMIN_PASSWORD:-}"
     volumes:
       - ./data:/app/data:ro
     depends_on:

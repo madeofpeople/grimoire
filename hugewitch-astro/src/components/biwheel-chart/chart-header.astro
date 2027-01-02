@@ -2,10 +2,13 @@
 interface Props {
   showModeSwitch?: boolean;
   showTrailControl?: boolean;
+  /** The export drawer needs a rendered <svg>; table views have none. */
+  showExport?: boolean;
 }
 const {
   showModeSwitch = true,
   showTrailControl = false,
+  showExport = true,
 } = Astro.props;
 ---
 
@@ -30,4 +33,25 @@ const {
     </div>
   )}
   <time class="biwheel-time" x-text="$store.biwheelObservation.dateTime"></time>
+  {showExport && (
+    <div class="chart-export" x-data="chartExport()" @keydown.escape.window="close()" @click.outside="close()">
+      <button
+        type="button"
+        class="chart-export-toggle"
+        aria-label="Export chart"
+        aria-haspopup="menu"
+        :aria-expanded="open ? 'true' : 'false'"
+        @click="toggle()"
+      >
+        <span aria-hidden="true">⋮</span>
+      </button>
+      <div class="chart-export-menu" role="menu" aria-label="Export chart" x-show="open" x-cloak>
+        <button type="button" role="menuitem" class="chart-export-item" :disabled="busy" @click="downloadSvg()">Download SVG</button>
+        <button type="button" role="menuitem" class="chart-export-item" :disabled="busy" @click="downloadPng()">Download PNG</button>
+        <button type="button" role="menuitem" class="chart-export-item" x-show="canEmbed()" @click="copyEmbed()" x-text="copied ? 'Copied' : 'Copy embed URL'"></button>
+        <p class="chart-export-hint" x-show="canEmbed()">Anyone with this link can view the chart for 30 days.</p>
+        <p class="chart-export-error" role="status" x-show="error" x-text="error"></p>
+      </div>
+    </div>
+  )}
 </div>

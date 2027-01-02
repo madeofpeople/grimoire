@@ -216,7 +216,10 @@
 // Chart-type specific controls (mode switch, caption, wheel time). They live in
 // chart-header.astro so their styles must be global.
 .chart-controls {
+  position: relative;
   margin: 0 0 1rem;
+  // Room for the export button, which is pinned to the top right.
+  padding-right: 40px;
 
   // Trail window wheel (dile-wheel-picker), same compact band as the global bar.
   .chart-trail-control {
@@ -240,6 +243,96 @@
       --dile-wheel-picker-focus-color: var(--color-link);
     }
   }
+}
+
+// Export drawer: a 32x32 overflow button pinned to the far right of the chart
+// controls, with a small menu of download actions. Absolute positioning keeps
+// the controls' existing block flow untouched.
+.chart-export {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+}
+
+.chart-export-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--color-transparent);
+  color: var(--color-footer);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  transition: color 120ms ease, background-color 120ms ease;
+
+  &:hover,
+  &[aria-expanded="true"] {
+    color: var(--color-primary);
+    background: var(--color-surface);
+  }
+
+  &:focus-visible {
+    color: var(--color-primary);
+    outline: 2px solid var(--color-primary);
+    outline-offset: -2px;
+  }
+}
+
+.chart-export-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 20;
+  min-width: 10rem;
+  padding: 4px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-panel-raised);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 45%);
+}
+
+.chart-export-item {
+  display: block;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--color-transparent);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--font-size-description);
+  text-align: left;
+  cursor: pointer;
+
+  &:hover,
+  &:focus-visible {
+    background: var(--color-surface);
+    color: var(--color-primary);
+  }
+
+  &:disabled {
+    color: var(--color-footer);
+    cursor: default;
+  }
+}
+
+.chart-export-error {
+  margin: 4px 10px 6px;
+  color: var(--color-error);
+  font-size: var(--font-size-xs);
+}
+
+.chart-export-hint {
+  margin: 2px 10px 6px;
+  color: var(--color-footer);
+  font-size: var(--font-size-xs);
 }
 
 #chart .natal-data {

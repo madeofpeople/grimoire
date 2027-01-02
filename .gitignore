@@ -3,5 +3,7 @@ node_modules
 vendor
 .env
 .env.*
+# The documented template is committed; real env files are not.
+!.env.example
 AGENTS.md
 backups/

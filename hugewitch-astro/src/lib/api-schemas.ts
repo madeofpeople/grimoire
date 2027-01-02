@@ -42,6 +42,20 @@ export const ForecastRequestSchema = z.object({
 });
 
 /**
+ * Schema for the embed token request.
+ * Used by POST /api/embed-token
+ */
+export const EmbedTokenSchema = z.object({
+  person: z.string().min(1),
+  chart_type: z.enum(['natal', 'transit', 'biwheel']).optional(),
+  // z.string().datetime() rather than z.iso.datetime(): the project's zod types
+  // resolve to v3, where z.iso does not exist.
+  date: z.string().datetime({ offset: true }).optional(),
+  place: z.string().min(1).optional(),
+  house_system: HouseSystemSchema,
+});
+
+/**
  * Schema for the body motion series request.
  * Used by POST /api/positions (transit trail)
  */
