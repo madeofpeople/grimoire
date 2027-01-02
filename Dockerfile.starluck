@@ -2,7 +2,7 @@ FROM python:3.11-slim
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends build-essential gcc g++ git && rm -rf /var/lib/apt/lists/*
 # Starluck fork pinned to a specific commit from GitHub.
-ARG STARLUCK_REF=33f665cb3b160ef8eff028ffd7b24c8fc430fe30
+ARG STARLUCK_REF=7e33d3a8af30be9999b6b8e025baa90a8b1566cb
 RUN git clone https://github.com/madeofpeople/starluck-epoch . \
  && git checkout ${STARLUCK_REF}
 RUN mkdir -p /app/ephe
