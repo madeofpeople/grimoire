@@ -335,7 +335,10 @@ const EMBEDDABLE_TYPES = ['natal', 'transit', 'biwheel'];
  */
 async function mintEmbedUrl(panel: HTMLElement): Promise<{ url?: string; error?: string }> {
   const params = new URL(window.location.href).searchParams;
-  const person = params.get('person');
+  // The URL is the canonical source, but the store is what is actually on
+  // screen: a person can be selected before the URL write lands.
+  const store = Alpine.store('chartPerson') as { current?: { id?: string } } | undefined;
+  const person = params.get('person') ?? store?.current?.id ?? null;
   if (!person) return { error: 'Select a person first.' };
 
   const response = await fetch('/api/embed-token', {
@@ -455,6 +458,8 @@ export function chartExport(): ChartExportComponent {
     },
 
     canEmbed(): boolean {
+      // An embed page has no session and no person param, so it cannot mint one.
+      if (document.getElementById('embed-bundle')) return false;
       const panel = panelOf(this.$el);
       return panel ? EMBEDDABLE_TYPES.includes(chartTypeOf(panel)) : false;
     },
