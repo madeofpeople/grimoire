@@ -293,9 +293,8 @@ const trailBodies = parseTrailBodies(Astro.url.searchParams.get('trail_bodies'))
     signOf,
     aspectColor,
   } from '../../lib/astrology';
-  import type { KerykeionChart, KerykeionPoint } from '../../types/chart';
-  import { toTransitAspects } from '../../scripts/astrochart-wheel';
-  import { isSameBody, type TransitEvent } from '../../lib/transits';
+  import type { KerykeionAspect, KerykeionChart, KerykeionPoint } from '../../types/chart';
+  import { isSameBody, type PositionsResponse, type StationEvent, type StationsResponse, type TransitEvent } from '../../lib/transits';
   import { parseHouseSystem } from '../../lib/house-system';
   import { setViewParam } from '../../scripts/url-state';
   import { CHART_MARGIN, CHART_SIZE, laneRadius, parseTrailBodies, pointOnWheel, serializeTrailBodies, spanDays, steppedRadii, trailBand, trailOuterEdge, trailPath, wheelGeometry, TRAIL_BODIES, TRAIL_COLORS, type WheelGeometry } from '../../lib/trail';
@@ -493,8 +492,8 @@ const trailBodies = parseTrailBodies(Astro.url.searchParams.get('trail_bodies'))
 
   function buildAspects(chart: NatalChart) {
     return (chart.aspects ?? []).map((a) => ({
-      point: { name: a.p1_name, position: chart.subject.points[a.p1_name]?.abs_pos ?? 0 },
-      toPoint: { name: a.p2_name, position: chart.subject.points[a.p2_name]?.abs_pos ?? 0 },
+      point: { name: ASTRO_SYMBOL_NAMES[a.p1_name] ?? a.p1_name, position: chart.subject.points[a.p1_name]?.abs_pos ?? 0 },
+      toPoint: { name: ASTRO_SYMBOL_NAMES[a.p2_name] ?? a.p2_name, position: chart.subject.points[a.p2_name]?.abs_pos ?? 0 },
       aspect: {
         name: a.aspect,
         degree: ASPECT_ANGLE[a.aspect] ?? 0,
@@ -503,6 +502,25 @@ const trailBodies = parseTrailBodies(Astro.url.searchParams.get('trail_bodies'))
       },
       precision: String(Math.abs(a.diff)),
     }));
+  }
+
+  function toTransitAspects({ natal, transit, aspects }: { natal: NatalChart; transit: NatalChart; aspects: KerykeionAspect[] }) {
+    return aspects.flatMap((a) => {
+      const from = transit.subject.points[a.p2_name];
+      const to = natal.subject.points[a.p1_name];
+      if (!from || !to) return [];
+      return [{
+        point: { name: ASTRO_SYMBOL_NAMES[a.p2_name] ?? a.p2_name, position: from.abs_pos },
+        toPoint: { name: ASTRO_SYMBOL_NAMES[a.p1_name] ?? a.p1_name, position: to.abs_pos },
+        aspect: {
+          name: a.aspect,
+          degree: ASPECT_ANGLE[a.aspect] ?? 0,
+          orbit: Math.abs(a.orbit),
+          color: aspectColor(a.aspect),
+        },
+        precision: String(Math.abs(a.diff)),
+      }];
+    });
   }
 
   // Fetch transit events from the Kerykeion forecast for drawing aspect lines in
@@ -532,6 +550,25 @@ const trailBodies = parseTrailBodies(Astro.url.searchParams.get('trail_bodies'))
       return forecastData.transits as TransitEvent[];
     } catch (error) {
       console.error('Unable to fetch transit hits:', error);
+      return [];
+    }
+  }
+
+  // Dual-chart aspects for the biwheel/transit wheel: the wheel is a snapshot at
+  // the observation instant, not a 1-day forecast.
+  async function fetchDualAspects(inner: NatalChart, outer: NatalChart): Promise<KerykeionAspect[]> {
+    try {
+      const resp = await fetch('/api/dual', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ natal: inner, outer }),
+        credentials: 'include',
+      });
+      if (!resp.ok) throw new Error(`Dual aspects failed (HTTP ${resp.status}).`);
+      const data = await resp.json();
+      return (data?.aspects ?? []) as KerykeionAspect[];
+    } catch (error) {
+      console.error('Unable to fetch dual aspects:', error);
       return [];
     }
   }
@@ -738,6 +775,7 @@ const trailBodies = parseTrailBodies(Astro.url.searchParams.get('trail_bodies'))
     inner: NatalChart;
     outer: NatalChart;
     transitHits: TransitEvent[];
+    dualAspects: KerykeionAspect[];
     wallDate: string;
     wallTime: string;
     place: { id: string; label: string; latitude: number; longitude: number; timezone: string };
@@ -796,8 +834,8 @@ const trailBodies = parseTrailBodies(Astro.url.searchParams.get('trail_bodies'))
       return cached.data;
     }
 
-    // The browser never calls Starluck directly: the Starluck base URL is a
-    // server-side setting and Starluck is not reachable from the browser in
+    // The browser never calls the sidecar directly: the Kerykeion base URL is a
+    // server-side setting and the sidecar is not reachable from the browser in
     // production. The API route resolves the place and does the conversion.
     const outerResp = await fetch('/api/observation-chart', {
       method: 'POST',
@@ -810,12 +848,14 @@ const trailBodies = parseTrailBodies(Astro.url.searchParams.get('trail_bodies'))
     const outer = chartData?.chart as NatalChart | undefined;
     if (!outer) throw new Error('Outer chart not available.');
 
-    // Transit events from the Kerykeion forecast feed both the transit aspect
-    // lines and the day panel. This replaces astrochart's internal aspect
-    // calculation.
-    const transitHits = await fetchTransitHits(inner, place.timezone, wallDate);
+    // Transit events from the Kerykeion forecast feed the day panel; dual-chart
+    // aspects feed the wheel's aspect lines.
+    const [transitHits, dualAspects] = await Promise.all([
+      fetchTransitHits(inner, place.timezone, wallDate),
+      fetchDualAspects(inner, outer),
+    ]);
 
-    const bundle: ChartBundle = { inner, outer, transitHits, wallDate, wallTime, place };
+    const bundle: ChartBundle = { inner, outer, transitHits, dualAspects, wallDate, wallTime, place };
     chartCache.set(key, { data: bundle, expiry: Date.now() + CACHE_TTL_MS });
     return bundle;
   }
@@ -880,10 +920,6 @@ const trailBodies = parseTrailBodies(Astro.url.searchParams.get('trail_bodies'))
     return parseTrailBodies(raw);
   }
 
-  interface PositionSeries { t: number[]; lon: number[]; speed: number[]; }
-  interface PositionsResponse { bodies: Record<string, PositionSeries>; }
-  interface StationEvent { body: string; when_utc: string; lon: number; station: 'retrograde' | 'direct'; speed: number; }
-  interface StationsResponse { stations: StationEvent[]; }
 
   async function postJson<T>(url: string, body: unknown): Promise<T | null> {
     try {
@@ -1201,7 +1237,7 @@ const trailBodies = parseTrailBodies(Astro.url.searchParams.get('trail_bodies'))
     };
     const radix = chart.radix(transitData);
     radix.addPointsOfInterest(anglesOf(bundle.inner));
-    radix.aspects(toTransitAspects({ natal: bundle.inner, transit: bundle.outer, hits: bundle.transitHits }));
+    radix.aspects(toTransitAspects({ natal: bundle.inner, transit: bundle.outer, aspects: bundle.dualAspects }));
 
     finalizeChart(container, chart, bundle.inner, bundle.outer, 'transit');
   }
@@ -1254,8 +1290,8 @@ const trailBodies = parseTrailBodies(Astro.url.searchParams.get('trail_bodies'))
 
     // Draw aspects based on mode
     if (mode === 'transit') {
-      // Transit mode: draw transit aspects from the Kerykeion forecast
-      transit.aspects(toTransitAspects({ natal: bundle.inner, transit: bundle.outer, hits: bundle.transitHits }));
+      // Transit mode: draw dual-chart aspects
+      transit.aspects(toTransitAspects({ natal: bundle.inner, transit: bundle.outer, aspects: bundle.dualAspects }));
     } else {
       // Natal mode: draw natal aspects (keep outer wheel visible)
       radix.aspects(buildAspects(bundle.inner));
@@ -1277,7 +1313,7 @@ const trailBodies = parseTrailBodies(Astro.url.searchParams.get('trail_bodies'))
     // panel fetches /api/forecast, which an embed has no session for, and the
     // embed hides it anyway.
     if (!embedBundle()) {
-      await populateDayPanel(bundle.inner, bundle.place.timezone, bundle.wallDate, bundle.transitHits);
+      populateDayPanel(bundle.transitHits);
     }
     renderNatalData(bundle.inner);
 
@@ -1357,60 +1393,19 @@ const trailBodies = parseTrailBodies(Astro.url.searchParams.get('trail_bodies'))
   }
 
   /* ──► BiwheelChart.astro ── populateDayPanel (moon phase + transits) ────────── */
-    async function populateDayPanel(
-    inner: NatalChart,
-    timezone: string,
-    date: string,
-    preFetchedHits?: TransitEvent[]
-  ) {
+  function populateDayPanel(preFetchedHits: TransitEvent[]) {
     const dayPanel = document.getElementById('day-panel');
     if (!dayPanel) return;
     const panel = dayPanel;
 
-    let hits: TransitEvent[];
-
-    if (preFetchedHits) {
-      // Use pre-fetched hits (from biwheel render) to avoid duplicate API call
-      const sorted = [...preFetchedHits].sort((a, b) => a.min_orb - b.min_orb);
-      const seen = new Set<string>();
-      hits = sorted.filter((hit) => {
-        const key = `${hit.p1_name}-${hit.aspect}-${hit.p2_name}`;
-        if (seen.has(key)) return false;
-        seen.add(key);
-        return true;
-      });
-    } else {
-      // Fetch fresh if no pre-fetched hits provided (e.g., called standalone)
-      try {
-        const forecastResp = await fetch('/api/forecast', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            chart: inner,
-            timezone,
-            start: date,
-            days: 1,
-            step_hours: 1,
-          }),
-          credentials: 'include',
-        });
-        if (!forecastResp.ok) throw new Error(`Transit forecast failed (HTTP ${forecastResp.status}).`);
-
-        const forecastData = await forecastResp.json();
-        const sorted = [...(forecastData.transits as TransitEvent[])].sort((a, b) => a.min_orb - b.min_orb);
-        const seen = new Set<string>();
-        hits = sorted.filter((hit) => {
-          const key = `${hit.p1_name}-${hit.aspect}-${hit.p2_name}`;
-          if (seen.has(key)) return false;
-          seen.add(key);
-          return true;
-        });
-      } catch (error) {
-        console.error('Unable to populate day panel:', error);
-        dayPanel.innerHTML = '<p style="color:#c00">Unable to load transits.</p>';
-        return;
-      }
-    }
+    const sorted = [...preFetchedHits].sort((a, b) => a.min_orb - b.min_orb);
+    const seen = new Set<string>();
+    let hits = sorted.filter((hit) => {
+      const key = `${hit.p1_name}-${hit.aspect}-${hit.p2_name}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
 
     // Same-body aspects (Sun trine Sun) are calendar markers, not transits.
     hits = hits.filter((hit) => !isSameBody(hit));

@@ -1,7 +1,7 @@
 // Resolve a person's natal chart, cached on the PocketBase record.
 //
-// Starluck is a calculator, not the database: on a cache miss the server calls
-// Starluck natal and stores the result on the person record. Both /api/chart
+// Kerykeion is a calculator, not the database: on a cache miss the server calls
+// Kerykeion natal and stores the result on the person record. Both /api/chart
 // and /api/transits read a person's chart through here.
 
 import type PocketBase from 'pocketbase';

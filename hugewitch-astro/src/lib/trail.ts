@@ -207,7 +207,7 @@ export function trailOuterEdge(geometry: WheelGeometry): number {
   return geometry.radius - OUTER_PAD;
 }
 
-/** The part of a Starluck station the trail geometry needs. */
+/** The part of a station the trail geometry needs. */
 export interface StationLike {
   when_utc: string;
 }

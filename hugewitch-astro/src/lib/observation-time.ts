@@ -207,20 +207,6 @@ export function formatLocalDate(instantUtc: string, timeZone: string): string {
   return `${year}-${month}-${day}`;
 }
 
-/**
- * Format an instant as 'YYYY-MM-DD HH:mm' in the given timezone.
- * This is the format Starluck's `datetime_local` expects.
- */
-export function formatLocalDateTime(instantUtc: string, timeZone: string): string {
-  const instant = Temporal.Instant.from(instantUtc);
-  const zoned = instant.toZonedDateTimeISO(timeZone);
-  const year = zoned.year.toString().padStart(4, '0');
-  const month = zoned.month.toString().padStart(2, '0');
-  const day = zoned.day.toString().padStart(2, '0');
-  const hour = zoned.hour.toString().padStart(2, '0');
-  const minute = zoned.minute.toString().padStart(2, '0');
-  return `${year}-${month}-${day} ${hour}:${minute}`;
-}
 
 /**
  * Canonical URL form: 'YYYY-MM-DDTHH:mm:ssZ'.

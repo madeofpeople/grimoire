@@ -1,8 +1,8 @@
-// Shared PocketBase cache for Starluck-derived results.
+// Shared PocketBase cache for Kerykeion-derived results.
 //
 // Both the transit forecast and the observation chart are fully determined by
 // their inputs, so the cache key is a hash of those inputs and the payload is
-// the Starluck response stored verbatim. The key format is a cache contract:
+// the Kerykeion response stored verbatim. The key format is a cache contract:
 // changing it invalidates every stored row.
 
 import { createHash } from 'node:crypto';
@@ -16,7 +16,7 @@ export function shortHash(input: string): string {
 }
 
 /**
- * A cache key. Bump the version when Starluck's aspect set, orbs, or response
+ * A cache key. Bump the version when Kerykeion's aspect set, orbs, or response
  * shape changes: cached rows are keyed by it, so a bump invalidates them all.
  */
 export function cacheKey(version: string, input: string): string {

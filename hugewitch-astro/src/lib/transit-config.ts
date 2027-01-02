@@ -38,18 +38,7 @@ export const transitingPlanets = [
 ];
 
 export const natalPoints = [
-  { name: 'Sun', on: false },
-  { name: 'Moon', on: false },
-  { name: 'Mercury', on: false },
-  { name: 'Venus', on: false },
-  { name: 'Mars', on: false },
-  { name: 'Jupiter', on: false },
-  { name: 'Saturn', on: false },
-  { name: 'Uranus', on: false },
-  { name: 'Neptune', on: false },
-  { name: 'Pluto', on: false },
-  { name: 'True_North_Lunar_Node', on: false },
-  { name: 'Chiron', on: false },
+  ...transitingPlanets,
   { name: 'Pars_Fortunae', on: false },
 ];
 

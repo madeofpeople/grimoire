@@ -66,7 +66,7 @@ export function formatTime12Hour(hour: number, minute: number) {
 }
 
 // Aspect names as nouns (filters, column headers). Keys stay canonical
-// (Starluck, filters, URL).
+// (Kerykeion, filters, URL).
 export function aspectName(aspect: string) {
   return aspect;
 }

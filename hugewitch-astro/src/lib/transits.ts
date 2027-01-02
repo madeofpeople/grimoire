@@ -29,7 +29,6 @@ export interface TransitSpan {
   lastUtc: string;
   peakUtc: string;
   peakOrb: number;
-  speed: number;
   /** Zodiac sign of the transiting body at the peak. Absent when the
    *  positions series did not cover the span. */
   sign?: string;
@@ -53,10 +52,16 @@ export interface PositionsResponse {
   bodies: Record<string, BodySeries>;
 }
 
-export interface TransitFilters {
-  transit: Set<string>;
-  natal: Set<string>;
-  aspect: Set<string>;
+export interface StationEvent {
+  body: string;
+  when_utc: string;
+  lon: number;
+  station: 'retrograde' | 'direct';
+  speed: number;
+}
+
+export interface StationsResponse {
+  stations: StationEvent[];
 }
 
 const DAY_MS = 86_400_000;
@@ -160,7 +165,6 @@ export function groupTransits(
       lastUtc,
       peakUtc: event.exact_moment,
       peakOrb: event.min_orb,
-      speed: event.speed ?? 1,
       closest: { ...event, date: peakDate },
     });
   }

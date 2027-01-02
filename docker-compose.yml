@@ -31,23 +31,6 @@ services:
       timeout: 5s
       retries: 5
 
-  starluck2:
-    build:
-      context: .
-      dockerfile: Dockerfile.starluck
-    container_name: starluck2
-    restart: unless-stopped
-    networks:
-      - mop_internal
-    ports:
-      - "127.0.0.1:8003:8000"
-    environment:
-      STARLUCK_ALLOWED_HOSTS: '["astro","starluck","starluck2","localhost","127.0.0.1"]'
-      STARLUCK_CORS_ORIGINS: '["http://localhost:4321"]'
-      STARLUCK_SWE_PATH: /app/ephe
-    volumes:
-      - ./data/ephe:/app/ephe:ro
-
   kerykeion:
     build:
       context: .
@@ -79,7 +62,6 @@ services:
       - mop_internal
     environment:
       PB_INTERNAL_URL: "http://astrologue_pb:8080"
-      STARLUCK_API_URL: "http://starluck2:8000/api/v1"
       KERYKEION_API_URL: "http://kerykeion:8000"
       # Iframe embeds. EMBED_TOKEN_SECRET signs the capability URLs the chart
       # drawer mints (16+ chars). PB_ADMIN_* let /embed/chart read a person
@@ -97,8 +79,6 @@ services:
     depends_on:
       astrologue_pb:
         condition: service_healthy
-      starluck2:
-        condition: service_started
       kerykeion:
         condition: service_started
 volumes:

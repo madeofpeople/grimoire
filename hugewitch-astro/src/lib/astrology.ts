@@ -1,6 +1,6 @@
 // Pure zodiac, aspect, and astrological symbol helpers.
 
-export const SIGNS = [
+const SIGNS = [
   'Aries', 'Taurus', 'Gemini', 'Cancer', 'Leo', 'Virgo',
   'Libra', 'Scorpio', 'Sagittarius', 'Capricorn', 'Aquarius', 'Pisces',
 ] as const;

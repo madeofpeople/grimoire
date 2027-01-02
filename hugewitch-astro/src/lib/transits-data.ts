@@ -17,7 +17,7 @@ import {
   transitingPlanets,
 } from './transit-config';
 import { attachSigns, groupTransits, isSameBody, type PositionsResponse, type TransitEvent, type TransitSpan } from './transits';
-import { postStarluck, serializeStarluck } from './starluck';
+import { postKerykeion } from './kerykeion';
 import { instantToWall, parseInstantToUtc } from './observation-time';
 import { monthChunks, type LocalMonthChunk, type WallDate } from './month-chunks';
 import { buildPaddedUtcRange } from './utc-range';
@@ -57,7 +57,7 @@ export function sortByPeak(spans: TransitSpan[]): TransitSpan[] {
 
 /**
  * One accordion per transiting planet, in the configured planet order. Bodies
- * Starluck returns that are not in the order still show, after the known ones.
+ * Kerykeion returns that are not in the order still show, after the known ones.
  */
 export function groupByPlanet(spans: TransitSpan[]): PlanetSpans[] {
   const byPlanet = new Map<string, TransitSpan[]>();
@@ -107,18 +107,16 @@ async function getPositions(
   timezone: string,
   bodies: string[],
 ): Promise<PositionsResponse> {
-  const response = await serializeStarluck(() =>
-    postStarluck('positions', {
-      start_date: `${startDate}T00:00:00`,
-      timezone,
-      days,
-      // Daily samples. The fastest body (the Moon) moves ~13°/day, so a daily
-      // series interpolates to ~0.05° — far inside a 30° sign.
-      step_hours: 24,
-      bodies,
-    }),
-  );
-  if (!response.ok) throw new Error(`Starluck positions request failed: HTTP ${response.status}`);
+  const response = await postKerykeion('positions', {
+    start: startDate,
+    timezone,
+    days,
+    // Daily samples. The fastest body (the Moon) moves ~13°/day, so a daily
+    // series interpolates to ~0.05° — far inside a 30° sign.
+    step_hours: 24,
+    bodies,
+  });
+  if (!response.ok) throw new Error(`Kerykeion positions request failed: HTTP ${response.status}`);
   return (await response.json()) as PositionsResponse;
 }
 
@@ -243,7 +241,7 @@ export async function loadTransitsData(
       buildPaddedUtcRange(chunk.localStart, chunk.localDays, timeZone),
     );
 
-    // Sequential, not parallel: the server serializes Starluck forecast calls
+    // Sequential, not parallel: the server serializes Kerykeion forecast calls
     // anyway, so parallel chunks would only queue up behind each other. Each
     // chunk is a separate cache row, so a span crossing a month boundary stays
     // whole.

@@ -85,10 +85,9 @@ export async function getMundaneForecast(
   userId: string,
   start: string,
   days: number,
-  stepHours: number,
   timezone: string,
 ): Promise<ForecastResult> {
-  const key = buildMundaneCacheKey(start, days, stepHours, timezone);
+  const key = buildMundaneCacheKey(start, days, timezone);
 
   const cached = await cacheGet<unknown[]>(pb, CACHE_COLLECTION, userId, key, 'hits');
   if (cached) {
@@ -110,7 +109,7 @@ export async function getMundaneForecast(
     window_start: start,
     timezone,
     days,
-    step_hours: stepHours,
+    step_hours: 1,
     hits: transits,
   });
 

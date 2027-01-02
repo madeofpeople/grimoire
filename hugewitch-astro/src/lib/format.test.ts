@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { aspectName, aspectPhrase, formatDateRange, formatDegree, formatDisplayDate, formatDuration, formatPeak, formatTime12Hour, transitLabel } from './format';
+import { aspectName, aspectPhrase, formatDateRange, formatDegree, formatDisplayDate, formatDuration, formatPeak, formatTime12Hour, houseLabel, transitLabel } from './format';
 
 describe('formatDegree', () => {
   it('renders degrees and arcminutes', () => {
@@ -84,6 +84,19 @@ describe('aspectPhrase', () => {
   it('leaves other aspects unchanged', () => {
     expect(aspectPhrase('trine')).toBe('trine');
     expect(aspectPhrase('sextile')).toBe('sextile');
+  });
+});
+
+describe('houseLabel', () => {
+  it('renders Kerykeion house names as ordinals', () => {
+    expect(houseLabel('First_House')).toBe('1st');
+    expect(houseLabel('Ninth_House')).toBe('9th');
+    expect(houseLabel('Twelfth_House')).toBe('12th');
+  });
+
+  it('returns an empty string for a missing house', () => {
+    expect(houseLabel(null)).toBe('');
+    expect(houseLabel(undefined)).toBe('');
   });
 });
 

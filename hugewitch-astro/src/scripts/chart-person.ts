@@ -14,7 +14,7 @@ const chartLoader = document.querySelector<HTMLElement>('[data-chart-loader]');
 
 // A chart cached on the person record returns in a few milliseconds. Showing
 // the overlay for that flashes it on every person switch, so it only appears
-// when the request is slow enough to be a real Starluck calculation.
+// when the request is slow enough to be a real Kerykeion calculation.
 const LOADER_DELAY_MS = 150;
 
 interface ChartPersonState {

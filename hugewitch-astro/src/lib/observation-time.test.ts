@@ -7,7 +7,6 @@ import {
   wallToInstantCompatible,
   changePlaceKeepingWallTime,
   formatLocalDate,
-  formatLocalDateTime,
   formatInstantUtc,
   type WallTime,
 } from './observation-time';
@@ -282,10 +281,6 @@ describe('observation-time', () => {
       expect(result).toBe('2026-12-07T19:30:00.123Z');
     });
 
-    it('formatLocalDateTime emits YYYY-MM-DD HH:mm', () => {
-      const result = formatLocalDateTime('2026-12-07T19:30:00Z', 'America/New_York');
-      expect(result).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/);
-    });
 
     it('formatLocalDate emits YYYY-MM-DD', () => {
       const result = formatLocalDate('2026-12-07T19:30:00Z', 'America/New_York');

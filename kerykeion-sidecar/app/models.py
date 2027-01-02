@@ -62,6 +62,15 @@ class NatalResponse(BaseModel):
     aspects: list[AspectModel]
 
 
+class DualRequest(BaseModel):
+    natal: NatalRequest
+    outer: NatalRequest
+
+
+class DualResponse(BaseModel):
+    aspects: list[AspectModel]
+
+
 class ForecastRequest(BaseModel):
     natal: NatalRequest
     start: str
@@ -99,3 +108,46 @@ class MundaneRequest(BaseModel):
 
 class MundaneResponse(BaseModel):
     events: list[TransitEventModel]
+
+
+class PositionsRequest(BaseModel):
+    start: str
+    timezone: str = "UTC"
+    days: int = 30
+    step_hours: int = 24
+    bodies: list[str] | None = None
+
+
+class BodySeries(BaseModel):
+    t: list[int]
+    lon: list[float]
+    speed: list[float]
+
+
+class PositionsResponse(BaseModel):
+    start_utc: str
+    end_utc: str
+    step_hours: int
+    bodies: dict[str, BodySeries]
+
+
+class StationsRequest(BaseModel):
+    start: str
+    timezone: str = "UTC"
+    days: int = 365
+    step_hours: int = 6
+    bodies: list[str] | None = None
+
+
+class StationEvent(BaseModel):
+    body: str
+    when_utc: str
+    lon: float
+    station: Literal["retrograde", "direct"]
+    speed: float
+
+
+class StationsResponse(BaseModel):
+    start_utc: str
+    end_utc: str
+    stations: list[StationEvent]

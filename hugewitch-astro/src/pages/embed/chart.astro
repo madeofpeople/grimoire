@@ -10,6 +10,7 @@ import BiwheelChart from '../../components/biwheel-chart/biwheel-chart.astro';
 import { cityLabel, getCityIndex } from '../../lib/cities';
 import { embedSecret, verifyEmbedToken } from '../../lib/embed-token';
 import { getForecast } from '../../lib/forecast-service';
+import { getDualAspects } from '../../lib/dual-service';
 import { parseHouseSystem } from '../../lib/house-system';
 import { getObservationChart } from '../../lib/observation-chart-service';
 import { instantToWall } from '../../lib/observation-time';
@@ -67,8 +68,9 @@ try {
     houseSystem,
   );
   const { transits } = await getForecast(pb, ownerId, inner, wallDate, 1, 1, city.timezone);
+  const dualAspects = await getDualAspects(inner, outer);
 
-  bundle = { person, inner, outer, transitHits: transits, wallDate, wallTime, place, instantUtc, chartType: payload.c };
+  bundle = { person, inner, outer, transitHits: transits, dualAspects, wallDate, wallTime, place, instantUtc, chartType: payload.c };
 } catch (error) {
   console.error('Unable to build the embed bundle:', error);
   return new Response('This chart could not be loaded.', {

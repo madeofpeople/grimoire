@@ -17,6 +17,7 @@ from kerykeion import (
     EphemerisDataFactory,
     MundaneAspectFactory,
     PlanetaryPhenomenaFactory,
+    RetrogradeStationFactory,
     TransitsTimeRangeFactory,
 )
 from kerykeion.settings.config_constants import (
@@ -26,6 +27,9 @@ from kerykeion.settings.config_constants import (
 
 from .models import (
     AspectModel,
+    BodySeries,
+    DualRequest,
+    DualResponse,
     ForecastRequest,
     ForecastResponse,
     LunarPhaseModel,
@@ -34,6 +38,11 @@ from .models import (
     NatalRequest,
     NatalResponse,
     PointModel,
+    PositionsRequest,
+    PositionsResponse,
+    StationEvent,
+    StationsRequest,
+    StationsResponse,
     SubjectModel,
     TransitEventModel,
 )
@@ -100,18 +109,22 @@ def _point(point) -> PointModel:
     )
 
 
-def compute_natal(req: NatalRequest) -> NatalResponse:
-    active_points = req.active_points or DEFAULT_ACTIVE_POINTS
-    subject = AstrologicalSubjectFactory.from_iso_utc_time(
+def _subject(req: NatalRequest, active_points: list[str] | None = None):
+    return AstrologicalSubjectFactory.from_iso_utc_time(
         name=req.name,
         iso_utc_time=req.iso_utc_time,
         lat=req.lat,
         lng=req.lng,
         tz_str=req.tz_str,
         houses_system_identifier=req.houses_system_identifier,
-        active_points=active_points,
+        active_points=active_points or DEFAULT_ACTIVE_POINTS,
         online=False,
     )
+
+
+def compute_natal(req: NatalRequest) -> NatalResponse:
+    active_points = req.active_points or DEFAULT_ACTIVE_POINTS
+    subject = _subject(req, active_points)
     aspects = AspectsFactory.single_chart_aspects(
         subject,
         active_points=active_points,
@@ -162,6 +175,33 @@ def compute_natal(req: NatalRequest) -> NatalResponse:
     )
 
 
+def compute_dual(req: DualRequest) -> DualResponse:
+    natal = _subject(req.natal)
+    outer = _subject(req.outer)
+    dual = AspectsFactory.dual_chart_aspects(
+        natal,
+        outer,
+        active_points=TRANSIT_POINTS,
+        active_aspects=FORECAST_ASPECTS,
+        first_subject_is_fixed=True,
+        second_subject_is_fixed=False,
+    )
+    return DualResponse(
+        aspects=[
+            AspectModel(
+                p1_name=a.p1_name,
+                p2_name=a.p2_name,
+                aspect=a.aspect,
+                orbit=a.orbit,
+                aspect_movement=a.aspect_movement,
+                aspect_degrees=a.aspect_degrees,
+                diff=a.diff,
+            )
+            for a in dual.aspects
+        ]
+    )
+
+
 def _parse_start(start: str, tz_name: str) -> datetime:
     if len(start) == 10 and start[4] == "-" and start[7] == "-":
         year, month, day = map(int, start.split("-"))
@@ -171,18 +211,6 @@ def _parse_start(start: str, tz_name: str) -> datetime:
         dt = dt.replace(tzinfo=dt_timezone.utc)
     return dt.astimezone(dt_timezone.utc)
 
-
-def _natal_subject(req: NatalRequest):
-    return AstrologicalSubjectFactory.from_iso_utc_time(
-        name=req.name,
-        iso_utc_time=req.iso_utc_time,
-        lat=req.lat,
-        lng=req.lng,
-        tz_str=req.tz_str,
-        houses_system_identifier=req.houses_system_identifier,
-        active_points=DEFAULT_ACTIVE_POINTS,
-        online=False,
-    )
 
 
 def _enrich(events, natal, points, window_start: datetime) -> list[TransitEventModel]:
@@ -304,7 +332,7 @@ def _forecast_chunk(natal, req: ForecastRequest, start: datetime, end: datetime)
 
 
 def compute_forecast(req: ForecastRequest) -> ForecastResponse:
-    natal = _natal_subject(req.natal)
+    natal = _subject(req.natal)
     start = _parse_start(req.start, req.timezone)
     end = start + timedelta(days=req.days)
     events: list[TransitEventModel] = []
@@ -344,3 +372,70 @@ def compute_mundane(req: MundaneRequest) -> MundaneResponse:
         for a in res.aspects
     ]
     return MundaneResponse(events=events)
+
+
+def compute_positions(req: PositionsRequest) -> PositionsResponse:
+    start = _parse_start(req.start, req.timezone)
+    end = start + timedelta(days=req.days)
+    bodies = req.bodies or TRANSIT_POINTS
+    ef = EphemerisDataFactory(
+        start_datetime=start,
+        end_datetime=end,
+        step_type="hours",
+        step=req.step_hours,
+        lat=0.0,
+        lng=0.0,
+        tz_str=req.timezone,
+        houses_system_identifier="A",
+        active_points=bodies,
+        max_hours=max(8760, req.days * 24 + 24),
+    )
+    series: dict[str, dict[str, list]] = {name: {"t": [], "lon": [], "speed": []} for name in bodies}
+    for sample in ef.iter_ephemeris_data():
+        ts = int(datetime.fromisoformat(sample["date"]).timestamp())
+        for point in sample["planets"]:
+            bucket = series.get(point.name)
+            if bucket is None:
+                continue
+            bucket["t"].append(ts)
+            bucket["lon"].append(round(point.abs_pos, 4))
+            bucket["speed"].append(round(point.speed, 4) if point.speed is not None else 0.0)
+    return PositionsResponse(
+        start_utc=start.isoformat(),
+        end_utc=end.isoformat(),
+        step_hours=req.step_hours,
+        bodies={name: BodySeries(**bucket) for name, bucket in series.items() if bucket["t"]},
+    )
+
+
+STATION_POINTS = {"Mercury", "Venus", "Mars", "Jupiter", "Saturn", "Uranus", "Neptune", "Pluto", "Chiron"}
+
+
+def compute_stations(req: StationsRequest) -> StationsResponse:
+    start = _parse_start(req.start, req.timezone)
+    end = start + timedelta(days=req.days)
+    planets = None
+    if req.bodies is not None:
+        planets = [body for body in req.bodies if body in STATION_POINTS]
+        if not planets:
+            return StationsResponse(start_utc=start.isoformat(), end_utc=end.isoformat(), stations=[])
+    res = RetrogradeStationFactory.from_iso_range(
+        start.isoformat(),
+        end.isoformat(),
+        planets=planets,
+    )
+    stations = [
+        StationEvent(
+            body=s.planet,
+            when_utc=s.iso_utc,
+            lon=s.ecliptic_longitude,
+            station="retrograde" if s.station_type == "SR" else "direct",
+            speed=0.0,
+        )
+        for s in res.stations
+    ]
+    return StationsResponse(
+        start_utc=start.isoformat(),
+        end_utc=end.isoformat(),
+        stations=stations,
+    )

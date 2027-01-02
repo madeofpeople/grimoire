@@ -15,7 +15,7 @@ export function jsonError(message: string, status: number, details?: unknown): R
   return Response.json(details === undefined ? { error: message } : { error: message, details }, { status });
 }
 
-/** Attach the cache status a Starluck-derived response reports. */
+/** Attach the cache status a Kerykeion-derived response reports. */
 export function withCacheHeaders(response: Response, cache: 'HIT' | 'MISS', key: string): Response {
   response.headers.set('X-Cache', cache);
   response.headers.set('X-Cache-Key', key);

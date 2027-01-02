@@ -627,10 +627,9 @@ export function initPeopleCalendar(el: HTMLElement, errorsEl: HTMLElement) {
       // forecastRange not yet initialized; wait for seedRange to complete
       return;
     }
-    const stepHours = 1;
     const tz = getCalendarTimeZone();
     const paddedRange = buildPaddedUtcRange(forecastRange.start, forecastRange.days, tz);
-    const rangeKey = `${paddedRange.utcStart}:${paddedRange.utcDays}:${stepHours}`;
+    const rangeKey = `${paddedRange.utcStart}:${paddedRange.utcDays}:1`;
     const key = `mundane:${rangeKey}`;
     const existing = inflight.get(key);
     if (existing) {
@@ -643,7 +642,7 @@ export function initPeopleCalendar(el: HTMLElement, errorsEl: HTMLElement) {
     const promise = (async () => {
       try {
         const forecastResult = await getJson(
-          `/api/mundane?start=${encodeURIComponent(paddedRange.utcStart)}&days=${paddedRange.utcDays}&step_hours=${stepHours}`,
+          `/api/mundane?start=${encodeURIComponent(paddedRange.utcStart)}&days=${paddedRange.utcDays}`,
           controller.signal,
           'Unable to load mundane transits.',
         );

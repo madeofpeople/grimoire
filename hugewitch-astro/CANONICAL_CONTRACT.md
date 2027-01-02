@@ -20,7 +20,7 @@ This document is the single source of truth for application architecture. All ch
 | Transit forecast | Kerykeion `forecast` via `/api/forecast` | Cached in PocketBase `transit_cache` |
 | Mundane forecast | Kerykeion `mundane` via `/api/mundane` | Cached in PocketBase `transit_cache` |
 
-**Astrology provider:** Kerykeion is the source of truth for natal, observation, forecast, and mundane data. Positions/stations still use Starluck until Phase 3 of the swap. The provider sits behind the `/api/*` routes and is not part of the frontend contract.
+**Astrology provider:** Kerykeion is the source of truth for natal, observation, forecast, mundane, positions, and stations data. The provider sits behind the `/api/*` routes and is not part of the frontend contract.
 
 ---
 
@@ -139,6 +139,13 @@ For each parameter, the resolver picks the first valid value in this order:
 **Errors:** 400 (validation), 502, 500
 **Auth:** Cookie-based
 
+### `POST /api/dual` — Dual-chart aspects (biwheel/transit wheel)
+**Request:** `{ "natal": KerykeionChart, "outer": KerykeionChart }`
+**Response (200):** `{ "aspects": [ /* Kerykeion AspectModel[] */ ] }` — `p1_name` is natal, `p2_name` is outer.
+**Caching:** none.
+**Errors:** 400 (validation), 502, 500
+**Auth:** Cookie-based
+
 ### `POST /api/forecast` — Transit forecast
 **Request:**
 ```json
@@ -155,44 +162,12 @@ For each parameter, the resolver picks the first valid value in this order:
 **Errors:** 400 (validation), 502, 500
 **Auth:** Cookie-based
 
-### `GET /api/mundane?start=&days=&step_hours=` — Planet-to-planet (mundane) forecast
+### `GET /api/mundane?start=&days=` — Planet-to-planet (mundane) forecast
 **Query:** `start` (YYYY-MM-DD), `days` (1..365), `step_hours` (optional, default 1)
 **Response (200):** `{ "transits": [ /* Kerykeion transit events */ ] }` — `p1_name`/`p2_name` are the two bodies of the pair; `natal_house` is `null`; `is_retrograde` is the `p1_name` body's flag and `natal_retrograde` is the `p2_name` body's flag. The People calendar's motion filter treats a pair as Retrograde when either body is retrograde. The People calendar's `people_orb` is a display control; it does not change the API request.
-**Caching:** `transit_cache` in PocketBase, key `v1:mundane:<start>:<days>:<step_hours>:<timezone>`. `X-Cache: HIT|MISS` and `X-Cache-Key` headers.
+**Caching:** `transit_cache` in PocketBase, key `v2:mundane:<start>:<days>:<timezone>`. `X-Cache: HIT|MISS` and `X-Cache-Key` headers.
 **Errors:** 400 (validation), 502, 500
 **Auth:** Cookie-based
-
-### Starluck `POST /api/v1/positions` — Body motion series (transit trail data)
-No Astro route exposes this yet; the trail layer consumes it directly when built. Call it through the existing Starluck client, do not recompute astrology in the frontend.
-**Request:**
-```json
-{
-  "start_date": "ISO local datetime",
-  "timezone": "IANA",
-  "days": 1..365,
-  "step_hours": 1..744,
-  "bodies": ["Mercury", "Mars"]
-}
-```
-`bodies` is optional; omitted means every body. `step_hours` is uniform across bodies.
-**Response (200):** `{ "start_utc", "end_utc", "step_hours", "bodies": { "<Body>": { "t": [epoch seconds], "lon": [deg], "speed": [deg/day] } } }` — structure of arrays per body, `lon`/`speed` rounded to 4 decimals, `speed < 0` = retrograde.
-**No cache.** Pure function of the request; cheap enough to call per window.
-
-### Starluck `POST /api/v1/stations` — Retrograde/direct stations in a window
-No Astro route exposes this yet.
-**Request:**
-```json
-{
-  "start_date": "ISO local datetime",
-  "timezone": "IANA",
-  "days": 1..365,
-  "step_hours": 1..168 (optional, default 6),
-  "bodies": ["Mercury", "Mars"]
-}
-```
-**Response (200):** `{ "start_utc", "end_utc", "stations": [{ "body", "when_utc", "lon", "station": "retrograde"|"direct", "speed" }] }`, sorted by time. `lon` is the station degree; `speed` is the bracketed crossing (near zero).
-**Rules:** a sign flip of the measured speed counts only if the new sign persists for at least 5 days (drops osculating wobble). **TrueNode is excluded by default** — its osculating speed flips sign on a loop but the node is treated as always retrograde; request it explicitly in `bodies` to see those flips.
-**No cache.**
 
 ### `POST /api/positions` — Body motion series (transit trail data)
 **Request:**
@@ -200,15 +175,15 @@ No Astro route exposes this yet.
 { "start": "YYYY-MM-DD", "timezone": "IANA", "days": 1..365, "step_hours": 1..744, "bodies": ["Mercury"] }
 ```
 `bodies` optional (all bodies when omitted). `start` is local midnight in `timezone`.
-**Response (200):** Starluck `PositionsResponse` — `{ start_utc, end_utc, step_hours, bodies: { "<Body>": { t: [epoch s], lon: [deg], speed: [deg/day] } } }`. `speed < 0` = retrograde.
+**Response (200):** Kerykeion `PositionsResponse` — `{ start_utc, end_utc, step_hours, bodies: { "<Body>": { t: [epoch s], lon: [deg], speed: [deg/day] } } }`. `speed < 0` = retrograde.
 **Caching:** none — pure function, cheap upstream. `X-Cache` not set.
 **Errors:** 400 (validation), 502, 500
 **Auth:** Cookie-based (superuser or user session).
 
 ### `POST /api/stations` — Retrograde/direct stations in a window
 **Request:** `{ "start", "timezone", "days", "step_hours" (default 6), "bodies"? }`
-**Response (200):** Starluck `StationsResponse` — `{ start_utc, end_utc, stations: [{ body, when_utc, lon, station: "retrograde"|"direct", speed }] }`.
-**Rules:** 5-day dwell guard; TrueNode excluded unless requested in `bodies`.
+**Response (200):** Kerykeion `StationsResponse` — `{ start_utc, end_utc, stations: [{ body, when_utc, lon, station: "retrograde"|"direct", speed }] }`.
+**Rules:** Kerykeion's station factory defaults (Mercury–Pluto, Chiron opt-in, nodes/Sun/Moon excluded); `speed` is `0` (near zero at station).
 **Caching:** none. **Errors:** 400, 502, 500. **Auth:** Cookie-based.
 
 ### `GET /api/cities?q=` — City search
@@ -254,7 +229,7 @@ No Astro route exposes this yet.
 | People list | PocketBase record ID | Server-owned via HTMX | N/A (authoritative) | Server (no client cache) |
 | Observation place | GeoNames ID | N/A (resolved via `/api/cities`) | N/A | In-memory `observation-state.ts` |
 
-**Rule:** Kerykeion is the source of truth for natal, observation, forecast, and mundane data (positions/stations still Starluck until Phase 3). The frontend never computes aspects, houses, or planetary positions. Aspect orbs are defined server-side in Kerykeion's `active_aspects`; do not duplicate. The People calendar's `people_orb` is a display filter over the server-returned events; it does not redefine the aspect orb.
+**Rule:** Kerykeion is the source of truth for natal, observation, forecast, mundane, positions, and stations data. The frontend never computes aspects, houses, or planetary positions. Aspect orbs are defined server-side in Kerykeion's `active_aspects`; do not duplicate. The People calendar's `people_orb` is a display filter over the server-returned events; it does not redefine the aspect orb.
 
 ---
 
@@ -263,7 +238,7 @@ No Astro route exposes this yet.
 | Component | Responsibility | Data Source | Notes |
 |-----------|----------------|-------------|-------|
 | `index.astro` | Layout, tab bar, store registration, bootstrap | — | Only page; all components are islands |
-| `BiwheelChart` | Chart sub-views: Natal (single radix wheel), Transit (transiting planets in natal houses/angles), Biwheel (inner natal + outer observation), Trail (transiting bodies over natal houses with motion trails and station markers from `/api/positions` + `/api/stations`, no aspect lines), Ephemeris (grid of the same bodies over the `trail_span` window from the same two endpoints, stations highlighted), Table (the natal tables alone, single instance); aspect lines, tooltips, day panel | Inner: `/api/chart?person=pb_id` (JSON; person selected via URL param `?person=pb_id`), Outer: `/api/observation-chart` (instant+place), Day panel: `/api/forecast` | Uses vendored `astrochart` UMD global. One fetch bundle (inner + outer + forecast hits) is cached client-side and shared by all three sub-views; switching `chart_type` re-renders from cache. |
+| `BiwheelChart` | Chart sub-views: Natal (single radix wheel), Transit (transiting planets in natal houses/angles), Biwheel (inner natal + outer observation), Trail (transiting bodies over natal houses with motion trails and station markers from `/api/positions` + `/api/stations`, no aspect lines), Ephemeris (grid of the same bodies over the `trail_span` window from the same two endpoints, stations highlighted), Table (the natal tables alone, single instance); aspect lines, tooltips, day panel | Inner: `/api/chart?person=pb_id` (JSON; person selected via URL param `?person=pb_id`), Outer: `/api/observation-chart` (instant+place), Wheel aspects: `/api/dual`, Day panel: `/api/forecast` | Uses vendored `astrochart` UMD global. One fetch bundle (inner + outer + forecast hits) is cached client-side and shared by all three sub-views; switching `chart_type` re-renders from cache. |
 | `PeopleView` | People list rendered server-side via HTMX; add/edit/delete/bulk actions | People selection via URL params `?people=pb_id1,pb_id2`; calendar filters via URL param `?people_filters=` (no Alpine store); Calendar uses `/api/forecast` per person and `/api/mundane` for the mundane layer; orb slider via `?people_orb=` |
 | `ProfileSettings` | Auth, profile default place, sign out | PocketBase auth, `/api/cities` for place picker | |
 | `PeopleBulkTab` | Bulk people table + CSV import/export field | `/api/people?view=table`, `/api/people?view=csv`, `/api/people/import` | The CSV field is a **projection** of `people`, not a store: the server renders it from PocketBase and the import route writes back through the people API |
@@ -359,7 +334,7 @@ Styles live in `src/styles/` as Sass partials, `@use`d by `index.scss`. Componen
 1. **Single URL writer:** Only `url-state.ts` calls `history.replaceState` or builds canonical URLs. View-local parameters (`transit_*`) are written through `setViewParam()` there.
 2. **Initialization barrier:** No URL write before `lifecycle = AppLifecycle.READY` (step 3i).
 3. **First write uses resolved state:** Step 3j writes `resolved.*`, not store re-reads.
-4. **Kerykeion is source of truth:** No client-side astrology computation. A transit's sign is read from the engine's `positions` series, never derived from the natal longitude and the aspect angle. (Positions/stations still Starluck until Phase 3.)
+4. **Kerykeion is source of truth:** No client-side astrology computation. A transit's sign is read from the engine's `positions` series, never derived from the natal longitude and the aspect angle.
 5. **Aspects from Kerykeion:** Pass returned aspect list to renderer; do not recompute.
 6. **Chart cusps:** Cusps come from the engine for the requested house system; equal 30° from ASC only as a fallback.
 7. **URL-only persistence:** Application state is persisted only in the URL (no session storage or localStorage).

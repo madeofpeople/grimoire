@@ -39,12 +39,23 @@ const KerykeionSubjectSchema = z
   })
   .passthrough();
 
+const KerykeionChartSchema = z.object({ subject: KerykeionSubjectSchema }).passthrough();
+
 export const ForecastRequestSchema = z.object({
-  chart: z.object({ subject: KerykeionSubjectSchema }).passthrough(),
+  chart: KerykeionChartSchema,
   start: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Must be YYYY-MM-DD'),
   days: z.number().int().min(1).max(365),
-  step_hours: z.number().int().positive().default(1),
+  step_hours: z.number().int().positive().max(168).default(1),
   timezone: z.string().default('UTC'),
+});
+
+/**
+ * Schema for the dual-chart aspect request.
+ * Used by POST /api/dual (biwheel/transit wheel aspect lines)
+ */
+export const DualRequestSchema = z.object({
+  natal: KerykeionChartSchema,
+  outer: KerykeionChartSchema,
 });
 
 /**

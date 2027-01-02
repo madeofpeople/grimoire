@@ -86,14 +86,13 @@ describe('buildCacheKey', () => {
 
 describe('buildMundaneCacheKey', () => {
   it('is version, mundane, then the forecast window', () => {
-    expect(buildMundaneCacheKey('2026-01-01', 30, 1, 'UTC')).toBe('v2:mundane:2026-01-01:30:1:UTC');
+    expect(buildMundaneCacheKey('2026-01-01', 30, 'UTC')).toBe('v2:mundane:2026-01-01:30:UTC');
   });
 
   it('changes with every window parameter', () => {
-    const base = buildMundaneCacheKey('2026-01-01', 30, 1, 'UTC');
-    expect(buildMundaneCacheKey('2026-01-02', 30, 1, 'UTC')).not.toBe(base);
-    expect(buildMundaneCacheKey('2026-01-01', 31, 1, 'UTC')).not.toBe(base);
-    expect(buildMundaneCacheKey('2026-01-01', 30, 2, 'UTC')).not.toBe(base);
-    expect(buildMundaneCacheKey('2026-01-01', 30, 1, 'America/New_York')).not.toBe(base);
+    const base = buildMundaneCacheKey('2026-01-01', 30, 'UTC');
+    expect(buildMundaneCacheKey('2026-01-02', 30, 'UTC')).not.toBe(base);
+    expect(buildMundaneCacheKey('2026-01-01', 31, 'UTC')).not.toBe(base);
+    expect(buildMundaneCacheKey('2026-01-01', 30, 'America/New_York')).not.toBe(base);
   });
 });

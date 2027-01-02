@@ -1,11 +1,11 @@
 import type { APIRoute } from 'astro';
-import { postStarluck } from '../../lib/starluck';
+import { postKerykeion } from '../../lib/kerykeion';
 import { PositionsRequestSchema } from '../../lib/api-schemas';
 import { jsonError, readJson, withUser } from '../../lib/http';
 
 /**
  * Body motion series (longitude + speed per body) over a window.
- * Consumed by the transit trail overlay; no cache — Starluck computes it cheaply.
+ * Consumed by the transit trail overlay; no cache — Kerykeion computes it cheaply.
  */
 export const POST: APIRoute = withUser(async ({ request }) => {
   const body = await readJson(request, PositionsRequestSchema, 'A valid start date and window are required.');
@@ -14,15 +14,15 @@ export const POST: APIRoute = withUser(async ({ request }) => {
   const { start, timezone, days, step_hours, bodies } = body.data;
 
   try {
-    const upstream = await postStarluck('positions', {
-      start_date: `${start}T00:00:00`,
+    const upstream = await postKerykeion('positions', {
+      start,
       timezone,
       days,
       step_hours,
       ...(bodies ? { bodies } : {}),
     });
     if (!upstream.ok) {
-      console.error(`Starluck positions request failed: HTTP ${upstream.status}`);
+      console.error(`Kerykeion positions request failed: HTTP ${upstream.status}`);
       return jsonError(`Position series failed (API HTTP ${upstream.status}).`, 502);
     }
     return Response.json(await upstream.json());

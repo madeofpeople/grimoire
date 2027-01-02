@@ -1,4 +1,5 @@
 import { shortHash } from './pb-cache';
+import { ANGLE_POINTS } from './astrology';
 import type { KerykeionChart } from '../types/chart';
 
 type ChartLike = KerykeionChart | Record<string, unknown>;
@@ -8,7 +9,7 @@ type ChartLike = KerykeionChart | Record<string, unknown>;
 const CACHE_VERSION = 'v2';
 
 /**
- * Deterministic hash of the chart fields Starluck's forecast depends on.
+ * Deterministic hash of the chart fields Kerykeion's forecast depends on.
  *
  * `house` is excluded: it is derived from `lon` and `houses`, and the route
  * fills it in after hashing. Key order is normalized by sorting, so the hash
@@ -22,6 +23,7 @@ export function hashChart(chart: ChartLike): string {
   if (points) {
     const sortedPoints: Record<string, unknown> = {};
     for (const [name, data] of Object.entries(points).sort(([a], [b]) => a.localeCompare(b))) {
+      if ((ANGLE_POINTS as readonly string[]).includes(name)) continue;
       sortedPoints[name] = { abs_pos: data.abs_pos, retrograde: data.retrograde };
     }
     canonical.points = sortedPoints;
@@ -50,8 +52,7 @@ export function buildCacheKey(
 export function buildMundaneCacheKey(
   start: string,
   days: number,
-  stepHours: number,
   timezone: string
 ): string {
-  return `${CACHE_VERSION}:mundane:${start}:${days}:${stepHours}:${timezone}`;
+  return `${CACHE_VERSION}:mundane:${start}:${days}:${timezone}`;
 }

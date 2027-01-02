@@ -10,11 +10,11 @@ dev:
         echo "Free it (e.g. stop the VS Code Live Preview / port forward) and run just dev again."
         exit 1
     fi
-    docker compose up -d --wait --remove-orphans astrologue_pb starluck2 kerykeion
+    docker compose up -d --wait --remove-orphans astrologue_pb kerykeion
     # The healthcheck passes even when the database cannot be read, so check
     # that a real query succeeds before starting the app.
     just pb-check
-    cd hugewitch-astro && STARLUCK_API_URL=http://127.0.0.1:8003/api/v1 KERYKEION_API_URL=http://127.0.0.1:8004 npm run dev
+    cd hugewitch-astro && KERYKEION_API_URL=http://127.0.0.1:8004 npm run dev
 
 pb-check:
     #!/usr/bin/env bash
@@ -100,7 +100,7 @@ pb-restore:
 dev-stop:
     cd hugewitch-astro && npx astro dev stop || true
     pkill -f "astro dev" || true
-    docker compose stop astrologue_pb starluck2 kerykeion
+    docker compose stop astrologue_pb kerykeion
 
 deploy:
     # backup PocketBase data before deploying
@@ -113,12 +113,6 @@ deploy:
     docker network create mop_proxy 2>/dev/null || true
     docker network create mop_internal 2>/dev/null || true
     docker compose --profile prod up -d --build --remove-orphans
-
-starluck:
-    docker compose up -d --wait starluck2
-
-starluck-stop:
-    docker compose stop starluck2
 
 kerykeion:
     docker compose up -d --wait kerykeion

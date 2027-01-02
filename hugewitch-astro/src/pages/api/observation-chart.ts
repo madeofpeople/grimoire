@@ -10,10 +10,10 @@ import { jsonError, readJson, withCacheHeaders, withUser } from '../../lib/http'
 
 // The natal chart for the observation place and instant.
 //
-// The browser must not call Starluck directly: the Starluck base URL comes
-// from a server-side environment variable, and in production Starluck is only
-// reachable on the internal Docker network. This route resolves the place,
-// converts the UTC instant to the city's wall time, and asks Starluck for
+// The browser must not call the sidecar directly: the Kerykeion base URL comes
+// from a server-side environment variable, and in production the sidecar is
+// only reachable on the internal Docker network. This route resolves the place,
+// converts the UTC instant to the city's wall time, and asks Kerykeion for
 // the chart.
 
 export const POST: APIRoute = withUser(async ({ request, pb, user }) => {

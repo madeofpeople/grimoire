@@ -1,5 +1,5 @@
-// House systems supported by Starluck's natal endpoint. The value is the
-// canonical token used in the URL (?house_system=) and in the Starluck request.
+// House systems supported by Kerykeion's natal endpoint. The value is the
+// canonical token used in the URL (?house_system=) and in the Kerykeion request.
 export const HOUSE_SYSTEMS = ['EQUAL', 'PLACIDUS', 'WHOLE'] as const;
 
 export type HouseSystem = (typeof HOUSE_SYSTEMS)[number];
