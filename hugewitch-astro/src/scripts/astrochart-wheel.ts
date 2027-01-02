@@ -3,8 +3,8 @@
 // /vendor/astrochart.js) only draws them. index.astro calls renderBiwheel()
 // after the htmx fragment swaps in the payload.
 
-import { formatDegree } from '../lib/format';
-import { ASPECT_ANGLE, ASTRO_SYMBOL_NAMES, DISPLAY_NAMES, SIGNS, aspectColor } from '../lib/astrology';
+import { aspectPhrase, formatDegree } from '../lib/format';
+import { ASPECT_ANGLE, ASTRO_SYMBOL_NAMES, SIGNS, aspectColor, pointLabel } from '../lib/astrology';
 
 export interface StarluckPlanet {
   lon: number;
@@ -156,7 +156,7 @@ function addTitle(element: Element, label: string): void {
 
 function planetLabel(name: string, planet: StarluckPlanet): string {
   const lon = ((planet.lon % 360) + 360) % 360;
-  return `${DISPLAY_NAMES[name] ?? name} · ${formatDegree(lon % 30)} ${SIGNS[Math.floor(lon / 30)]}${planet.retro ? ' ℞' : ''}`;
+  return `${pointLabel(name)} · ${formatDegree(lon % 30)} ${SIGNS[Math.floor(lon / 30)]}${planet.retro ? ' ℞' : ''}`;
 }
 
 function attachPlanetTooltips(rootId: string, wheel: 'radix' | 'transit', chart: StarluckChart): void {
@@ -182,7 +182,7 @@ function attachAspectTooltips(rootId: string): void {
   if (!wrapper) return;
   for (const line of Array.from(wrapper.querySelectorAll('line[data-name]'))) {
     const { name, point, toPoint, precision } = (line as SVGLineElement).dataset;
-    const label = `${DISPLAY_NAMES[point ?? ''] ?? point} ${name} ${DISPLAY_NAMES[toPoint ?? ''] ?? toPoint}${precision ? ` · orb ${formatDegree(Number(precision))}` : ''}`;
+    const label = `${pointLabel(point ?? '')} ${aspectPhrase(name ?? '')} ${pointLabel(toPoint ?? '')}${precision ? ` · orb ${formatDegree(Number(precision))}` : ''}`;
     // The visible aspect lines are 1px, so add a transparent wider twin on top
     // to give the tooltip a usable hover target.
     const hit = document.createElementNS('http://www.w3.org/2000/svg', 'line');

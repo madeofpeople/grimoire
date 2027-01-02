@@ -3,7 +3,8 @@
 // field next to them. The wheels reuse the same custom properties as the
 // mini calendar's date wheel, compressed to a three-item band.
 
-@use 'tokens/breakpoints';
+@use 'mixins/breakpoints';
+@use 'mixins/surface';
 
 .global-bar {
   display: flex;
@@ -13,22 +14,37 @@
   margin: 0 0 1.25rem;
   padding: 0.75rem 1rem;
   border: 0;
-  border-radius: 0.5rem;
-  background-color: var(--color-darkest);
+  @include surface.panel;
   text-align: left;
 
   .global-bar-wheels {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
+    align-items: flex-start;
     gap: 0.5rem;
+  }
+
+  .global-bar-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  label {
+    margin: 0;
+    text-transform: normal;
+    font-size: var(--font-size-sm);
+    font-weight: 400;
   }
 
   // Same look as the mini calendar's date wheel, one step tighter.
   dile-wheel-picker {
     display: block;
+    // The band is 66px (3 × 22px) against the 52px selects; nudge it down
+    // half the difference so the selected row centers with the select text.
+    margin-top: 0px;
     --dile-wheel-picker-width: 5.5rem;
-    --dile-wheel-picker-item-height: 22px;
+    --dile-wheel-picker-item-height: 18px;
     --dile-wheel-picker-font-size: var(--font-size-description);
     --dile-wheel-picker-text-color: var(--color-footer);
     --dile-wheel-picker-selected-text-color: var(--color-text);
@@ -46,16 +62,35 @@
   }
 
   .global-bar-place {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
     flex: 1 1 16rem;
     min-width: 14rem;
 
-    // The label sits above the select, but flush with the wheels.
-    .explorer-city-label {
-      margin: 0 0 6px;
+    label {
+      margin: 0;
+    }
+
+    // Tom Select adds its own top margin; the field gap already spaces it.
+    div.ts-wrapper .ts-control,
+    div.ts-wrapper.single.input-active .ts-control {
+      margin-top: 0;
     }
 
     select {
       width: 100%;
+    }
+  }
+
+  .house-system-control {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+
+    label {
+      margin: 0;
     }
   }
 
@@ -67,15 +102,8 @@
 
 // The location label style is defined with the other field labels; keep the
 // bar's copy aligned with the wheels above it.
-.global-bar .explorer-city-label {
-  display: block;
-  font-size: var(--font-size-sm);
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: .09em;
-}
 
-@media (max-width: breakpoints.$compact) {
+@include breakpoints.compact {
   .global-bar {
     .global-bar-wheels {
       justify-content: center;

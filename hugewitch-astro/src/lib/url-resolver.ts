@@ -1,6 +1,6 @@
 import { parseInstantToUtc, formatInstantUtc } from './observation-time';
 import { type ObservationPlace } from './observation-place';
-import { isCanonicalTab, resolveLegacyTab, type CanonicalTab } from '../types/app-state';
+import { isCanonicalTab, resolveLegacyTab, isChartType, DEFAULT_CHART_TYPE, type CanonicalTab, type ChartType } from '../types/app-state';
 import {
   URL_PARAM_TAB,
   URL_PARAM_DATE,
@@ -9,6 +9,7 @@ import {
   URL_PARAM_PEOPLE,
   URL_PARAM_PEOPLE_FILTERS,
   URL_PARAM_HOUSE_SYSTEM,
+  URL_PARAM_CHART_TYPE,
   URL_PEOPLE_SEPARATOR,
   type CanonicalUrlParam,
 } from '../types/url';
@@ -171,6 +172,7 @@ export interface ResolvedState {
   peoplePersonIds: string[];
   peopleFilters?: PeopleFilterState;
   houseSystem: HouseSystem;
+  chartType: ChartType;
   warnings: ResolverWarning[];
 }
 
@@ -187,6 +189,7 @@ export interface CanonicalUrlInput {
   peoplePersonIds: string[];
   peopleFilters?: PeopleFilterState;
   houseSystem?: HouseSystem;
+  chartType?: ChartType;
 }
 
 /**
@@ -376,6 +379,23 @@ export async function resolveUrlState(input: ResolverInput): Promise<ResolvedSta
     houseSystem = DEFAULT_HOUSE_SYSTEM;
   }
 
+  // 4d. Chart type resolution. Unknown values warn and fall back to biwheel.
+  const urlChartType = params.get(URL_PARAM_CHART_TYPE);
+  let chartType: ChartType;
+  if (urlChartType !== null) {
+    if (isChartType(urlChartType)) {
+      chartType = urlChartType;
+    } else {
+      warnings.push({
+        parameter: URL_PARAM_CHART_TYPE,
+        message: `Unknown chart type "${urlChartType}" in the URL. Showing ${DEFAULT_CHART_TYPE}.`,
+      });
+      chartType = DEFAULT_CHART_TYPE;
+    }
+  } else {
+    chartType = DEFAULT_CHART_TYPE;
+  }
+
   // 5. Handle PB failure case
   if (input.people === null) {
     const urlPersonOrPeople = urlPerson ?? urlPeopleRaw;
@@ -397,6 +417,7 @@ export async function resolveUrlState(input: ResolverInput): Promise<ResolvedSta
     peoplePersonIds,
     peopleFilters,
     houseSystem,
+    chartType,
     warnings,
   };
 }
@@ -421,6 +442,7 @@ export function buildCanonicalUrl(
     url.searchParams.delete(URL_PARAM_PEOPLE);
     url.searchParams.delete(URL_PARAM_PEOPLE_FILTERS);
     url.searchParams.delete(URL_PARAM_HOUSE_SYSTEM);
+    url.searchParams.delete(URL_PARAM_CHART_TYPE);
   } else {
     // Chart and People tabs. A default `now` is not persisted: writing it
     // would freeze the observation instant and make it stale on the next load.
@@ -449,7 +471,15 @@ export function buildCanonicalUrl(
       } else {
         url.searchParams.delete(URL_PARAM_PERSON);
       }
+      // Only persist a non-default chart type so default URLs stay clean.
+      const chartType = state.chartType ?? DEFAULT_CHART_TYPE;
+      if (chartType !== DEFAULT_CHART_TYPE) {
+        url.searchParams.set(URL_PARAM_CHART_TYPE, chartType);
+      } else {
+        url.searchParams.delete(URL_PARAM_CHART_TYPE);
+      }
     } else if (state.tab === 'calendar') {
+      url.searchParams.delete(URL_PARAM_CHART_TYPE);
       // The Calendar tab carries a list in "people"; "person" belongs to the
       // Chart tab and is removed here.
       url.searchParams.delete(URL_PARAM_PERSON);
@@ -462,6 +492,8 @@ export function buildCanonicalUrl(
       // Enabled calendar filters, e.g. aspect:trine,motion:Direct
       const filters = state.peopleFilters ?? defaultPeopleFilters();
       url.searchParams.set(URL_PARAM_PEOPLE_FILTERS, serializePeopleFilters(filters));
+    } else {
+      url.searchParams.delete(URL_PARAM_CHART_TYPE);
     }
   }
 

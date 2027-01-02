@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { formatDateRange, formatDegree, formatDisplayDate, formatDuration, formatPeak, formatTime12Hour } from './format';
+import { aspectName, aspectPhrase, formatDateRange, formatDegree, formatDisplayDate, formatDuration, formatPeak, formatTime12Hour, transitLabel } from './format';
 
 describe('formatDegree', () => {
   it('renders degrees and arcminutes', () => {
@@ -55,6 +55,39 @@ describe('formatDateRange', () => {
 
   it('keeps both years for a cross-year range', () => {
     expect(formatDateRange('2026-12-30', '2027-01-02')).toBe('December 30, 2026 – January 2, 2027');
+  });
+});
+
+describe('aspectName', () => {
+  it('keeps the canonical noun', () => {
+    expect(aspectName('conjunction')).toBe('conjunction');
+    expect(aspectName('opposition')).toBe('opposition');
+  });
+});
+
+describe('aspectPhrase', () => {
+  it('renders sentence forms', () => {
+    expect(aspectPhrase('conjunction')).toBe('conjunct');
+    expect(aspectPhrase('Conjunction')).toBe('conjunct');
+    expect(aspectPhrase('opposition')).toBe('opposite');
+    expect(aspectPhrase('quincunx')).toBe('inconjunct');
+    expect(aspectPhrase('semisquare')).toBe('semi-square');
+    expect(aspectPhrase('sesquiquadrate')).toBe('sesquisquare');
+    expect(aspectPhrase('decile')).toBe('semi-quintile');
+    expect(aspectPhrase('tredecile')).toBe('sesquiquintile');
+  });
+
+  it('leaves other aspects unchanged', () => {
+    expect(aspectPhrase('trine')).toBe('trine');
+    expect(aspectPhrase('sextile')).toBe('sextile');
+  });
+});
+
+describe('transitLabel', () => {
+  it('uses the display aspect phrase and point labels', () => {
+    expect(transitLabel('Mars', 'conjunction', 'Sun', false)).toBe('Mars conjunct Sun');
+    expect(transitLabel('Mars', 'opposition', 'Sun', false)).toBe('Mars opposite Sun');
+    expect(transitLabel('TrueNode', 'conjunction', 'PartOfFortune', false)).toBe('North Node conjunct Part of Fortune');
   });
 });
 

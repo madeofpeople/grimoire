@@ -92,6 +92,13 @@ export const SYMBOLS: Record<string, string> = {
   SouthNode: '☋',
   Chiron: '⚷',
   PartOfFortune: '⊕',
+  'North Node': '☊',
+  'South Node': '☋',
+  'Part of Fortune': '⊕',
+  Ascendant: 'AC',
+  Midheaven: 'MC',
+  Descendant: 'DC',
+  'Imum Coeli': 'IC',
 };
 
 /** Starluck point names to astrochart symbol keys. */
@@ -101,9 +108,24 @@ export const ASTRO_SYMBOL_NAMES: Record<string, string> = {
   PartOfFortune: 'Fortune',
 };
 
-/** Astrochart keys to Starluck display names. */
-export const DISPLAY_NAMES: Record<string, string> = {
-  NNode: 'TrueNode',
-  SNode: 'SouthNode',
-  Fortune: 'PartOfFortune',
+/** Starluck and astrochart point keys to astrology-talk labels. */
+const POINT_LABELS: Record<string, string> = {
+  TrueNode: 'North Node',
+  SouthNode: 'South Node',
+  PartOfFortune: 'Part of Fortune',
+  ASC: 'Ascendant',
+  MC: 'Midheaven',
+  DS: 'Descendant',
+  IC: 'Imum Coeli',
+  NNode: 'North Node',
+  SNode: 'South Node',
+  Fortune: 'Part of Fortune',
+  As: 'Ascendant',
+  Mc: 'Midheaven',
+  Ds: 'Descendant',
+  Ic: 'Imum Coeli',
 };
+
+export function pointLabel(name: string): string {
+  return POINT_LABELS[name] ?? name;
+}

@@ -4,6 +4,8 @@
 // chart re-render on every filter change, and constructing a formatter per
 // call is the expensive part.
 
+import { pointLabel } from './astrology';
+
 const SHORT_DATE_FMT = new Intl.DateTimeFormat('en-US', {
   month: 'short',
   day: 'numeric',
@@ -59,9 +61,30 @@ export function formatTime12Hour(hour: number, minute: number) {
   return TIME_FMT.format(new Date(Date.UTC(1970, 0, 1, hour, minute)));
 }
 
+// Aspect names as nouns (filters, column headers). Keys stay canonical
+// (Starluck, filters, URL).
+export function aspectName(aspect: string) {
+  return aspect;
+}
+
+// Aspect names as used in a sentence: "Mars conjunct Sun", "Mars opposite Sun".
+const ASPECT_PHRASES: Record<string, string> = {
+  conjunction: 'conjunct',
+  opposition: 'opposite',
+  quincunx: 'inconjunct',
+  semisquare: 'semi-square',
+  sesquiquadrate: 'sesquisquare',
+  decile: 'semi-quintile',
+  tredecile: 'sesquiquintile',
+};
+
+export function aspectPhrase(aspect: string) {
+  return ASPECT_PHRASES[aspect.toLowerCase()] ?? aspect;
+}
+
 // "Saturn ℞ trine Sun" — retrograde is marked, direct is implied.
 export function transitLabel(transit: string, aspect: string, natal: string, retrograde: boolean, natalRetrograde = false) {
-  return `${transit}${retrograde ? ' ℞' : ''} ${aspect} ${natal}${natalRetrograde ? ' ℞' : ''}`;
+  return `${pointLabel(transit)}${retrograde ? ' ℞' : ''} ${aspectPhrase(aspect)} ${pointLabel(natal)}${natalRetrograde ? ' ℞' : ''}`;
 }
 
 /** Peak instant of a transit span, in the observation place's timezone. */

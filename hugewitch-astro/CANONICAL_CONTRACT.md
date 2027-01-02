@@ -30,6 +30,7 @@ This document is the single source of truth for application architecture. All ch
 | Observation instant | `observation-state.ts` → `_instantUtc` | `date` | None |
 | Observation place | `observation-state.ts` → `_place` | `place` | Profile default → fallback |
 | Chart person | URL param `?person=pb_id` + JSON fetch to `/api/chart` | `person` | PocketBase `people` record + cached chart |
+| Chart sub-view | URL param `?chart_type=` (`natal` \| `transit` \| `biwheel`) | `chart_type` | None (default `biwheel`) |
 | People selection | URL params `?people=pb_id1,pb_id2` + HTMX | `people` (comma-separated, PB order) | Server-owned via HTMX; no local Alpine store |
 | Filter groups | URL params (`transit_filters`, `people_filters`) | Same params | None |
 | Transits view state | URL params (`transit_filters`, `transit_orb`, `transit_open`, `transit_span`) | Same params | None |
@@ -211,7 +212,7 @@ For each parameter, the resolver picks the first valid value in this order:
 | Component | Responsibility | Data Source | Notes |
 |-----------|----------------|-------------|-------|
 | `index.astro` | Layout, tab bar, store registration, bootstrap | — | Only page; all components are islands |
-| `BiwheelChart` | Inner (natal) + outer (observation) wheels, aspect lines, tooltips, day panel | Inner: `/api/chart?person=pb_id` (JSON; person selected via URL param `?person=pb_id`), Outer: `/api/observation-chart` (instant+place), Day panel: `/api/forecast` | Uses vendored `astrochart` UMD global |
+| `BiwheelChart` | Chart sub-views: Natal (single radix wheel), Transit (transiting planets in natal houses/angles), Biwheel (inner natal + outer observation); aspect lines, tooltips, day panel | Inner: `/api/chart?person=pb_id` (JSON; person selected via URL param `?person=pb_id`), Outer: `/api/observation-chart` (instant+place), Day panel: `/api/forecast` | Uses vendored `astrochart` UMD global. One fetch bundle (inner + outer + forecast hits) is cached client-side and shared by all three sub-views; switching `chart_type` re-renders from cache. |
 | `PeopleView` | People list rendered server-side via HTMX; add/edit/delete/bulk actions | People selection via URL params `?people=pb_id1,pb_id2`; calendar filters via URL param `?people_filters=` (no Alpine store); Calendar uses `/api/forecast` per person and `/api/mundane` for the mundane layer; orb slider via `?people_orb=`; `mundaneSpan` toggle |
 | `ProfileSettings` | Auth, profile default place, sign out | PocketBase auth, `/api/cities` for place picker | |
 | `PeopleBulkTab` | Bulk people table + CSV import/export field | `/api/people?view=table`, `/api/people?view=csv`, `/api/people/import` | The CSV field is a **projection** of `people`, not a store: the server renders it from PocketBase and the import route writes back through the people API |
@@ -238,15 +239,41 @@ People selection via URL params `?people=pb_id1,pb_id2` → HTMX fetches people 
 
 ---
 
-## 9. URL Parameter Contract (Ratified)
+## 9. Styling
+
+Styles live in `src/styles/` as Sass partials, `@use`d by `index.scss`. Component `<style lang="scss">` blocks are scoped by Astro and may use mixins, but not global placeholders or `@extend`.
+
+**Layers, in order of preference:**
+
+| Layer | Use for | Where |
+|-------|---------|-------|
+| Tokens (CSS custom properties) | Values: colors, radii, type, breakpoints | `src/styles/tokens/` |
+| Mixins | Parameterized declaration blocks and media queries | `src/styles/mixins/` |
+| Utility classes | Visibility/layout primitives applied in markup (`.sr-only`, `.visually-hidden`) | `src/styles/_utilities.scss` |
+| Component classes | Named things with modifiers (`.button`, `.button--default`) | `src/styles/_*.scss` |
+| Astro components | Anything that implies markup (`Button.astro`) | `src/components/` |
+
+**Rules:**
+
+- **No `@extend`.** It is global, order-dependent, cannot cross `@media`, and does not survive Astro scoping. Use a mixin or a class.
+- **Tokens for values.** Do not repeat literal radii, panel colors or the button font shorthand in partials. Radius scale: `--radius-xs` 2px, `--radius-sm` 4px, `--radius-md` 8px, `--radius-lg` 9px, `--radius-xl` 12px, `--radius-2xl` 1rem. Panel colors: `--color-panel` (#222), `--color-panel-raised` (#292929). Button label font: `--font-button`.
+- **Mixins for declaration blocks.** `mixins/breakpoints` (`compact`), `mixins/surface` (`panel`, `bordered`, `divider`), `mixins/buttons` (`button-bordered`, `button-text-link`). Import with `@use 'mixins/<name>'` and call `@include <name>.<mixin>`.
+- **Media queries use the `compact` mixin.** Media queries cannot resolve CSS variables, so `tokens/breakpoints.$compact` is the single source and `mixins/breakpoints` wraps it.
+- **Buttons:** prefer `Button.astro`; the button mixins exist only for markup that cannot use the component (dialogs, bulk editor, fieldset actions).
+- **No new CSS frameworks or CSS-in-JS.** Astro, Alpine, HTMX and Sass only.
+
+---
+
+## 10. URL Parameter Contract (Ratified)
 
 ```text
-/?tab=chart&person=pb_id&date=ISO_UTC&place=geonames_id
+/?tab=chart&person=pb_id&chart_type=natal&date=ISO_UTC&place=geonames_id
 /?tab=calendar&people=pb_id,pb_other_id&people_filters=aspect:trine,motion:Direct&date=ISO_UTC&place=geonames_id
 /?tab=settings
 ```
 
 - `person` = single Chart-tab selection (exactly one), selected via URL param, chart fetched via HTMX
+- `chart_type` = Chart-tab sub-view: `natal` | `transit` | `biwheel`. Absent = `biwheel`. Written only on the Chart tab; unknown values warn and fall back to `biwheel`.
 - `people` = People-tab selection set (comma-separated, PB order), server-owned via HTMX + URL
 - `people_filters` = People-tab calendar filters, comma-separated enabled tokens (`group:name`, e.g. `natal:Sun`, `aspect:trine`, `motion:Direct`, `mundaneTransits`, `mundaneSpan`). Absent = transit-config defaults. Written only on the People tab. `mundaneSpan` shows the full orb window for mundane rows instead of the peak day.
 - `transit_filters` = Transits-tab filters, same token format as `people_filters`. Absent = transit-config defaults.
@@ -264,7 +291,7 @@ People selection via URL params `?people=pb_id1,pb_id2` → HTMX fetches people 
 
 ---
 
-## 10. Invariants
+## 11. Invariants
 
 1. **Single URL writer:** Only `url-state.ts` calls `history.replaceState` or builds canonical URLs. View-local parameters (`transit_*`) are written through `setViewParam()` there.
 2. **Initialization barrier:** No URL write before `lifecycle = AppLifecycle.READY` (step 3i).
@@ -276,10 +303,11 @@ People selection via URL params `?people=pb_id1,pb_id2` → HTMX fetches people 
 8. **Error identity:** Errors carry enough context to distinguish auth expiry, validation, network, server error.
 9. **No duplicate loaders:** `loadPeopleSafely` at bootstrap validates URL IDs; `/api/people` is the single server-side list source.
 10. **Request abortion:** In-flight requests aborted on tab change, person change, observation change.
+11. **Styling layers:** Tokens for values, mixins for parameterized declarations, classes for named things, components for markup. No `@extend`.
 
 ---
 
-## 11. Known Issues (Tracked for Phase 1)
+## 12. Known Issues (Tracked for Phase 1)
 
 1. **Duplicate people loader:** `loadPeopleSafely()` in bootstrap + `syncFromPb()` after barrier both load from PB. **RESOLVED** - peopleList moved to HTMX + URL; server owns people list.
 2. **Chart-person stale-response race:** `loadChart()` aborts previous request but cache-hit returns before abort check. **RESOLVED** - chartPerson moved to URL + JSON fetch; chart cached on the person record.

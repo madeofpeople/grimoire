@@ -1,4 +1,5 @@
-@use 'tokens/breakpoints';
+@use 'mixins/breakpoints';
+@use 'mixins/surface';
 
 .transits-layout {
   display: grid;
@@ -40,7 +41,7 @@
   }
 }
 
-@media (max-width: breakpoints.$compact) {
+@include breakpoints.compact {
   .transits-layout {
     grid-template-columns: 1fr;
   }
@@ -85,7 +86,7 @@
   }
 
   .transit-count {
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     margin-left: auto;
     padding: 3px 4px;
     background: var(--color-background);
@@ -105,7 +106,7 @@
 }
 
 .transit-item {
-  border-top: 1px solid var(--color-border);
+  @include surface.divider(top);
   padding-top: 8px;
 }
 
@@ -133,7 +134,7 @@
 
   thead th {
     color: var(--color-section-text);
-    border-bottom: 1px solid var(--color-border);
+    @include surface.divider;
     font-weight: 600;
   }
 
@@ -191,8 +192,8 @@
 
   button {
     padding: 2px 8px;
-    border: 1px solid var(--color-border);
-    border-radius: 2px;
+    @include surface.bordered;
+    border-radius: var(--radius-xs);
     background: transparent;
     color: var(--color-section-text);
     font-size: var(--font-size-sm);
@@ -219,8 +220,8 @@
 // it, so it must be the positioning context.
 .main {
     min-height: 32rem;
-    background-color: #222;
-    border-radius: 1rem;
+    background-color: var(--color-panel);
+    border-radius: var(--radius-2xl);
     flex: 1;
     min-width: 700px;
     position: relative;
@@ -357,7 +358,7 @@
 .skeleton-text {
   height: 12px;
   background: var(--color-surface-dim);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   animation: skeleton-fade 1.5s ease-in-out infinite;
 
   &:nth-child(1) {
@@ -386,8 +387,8 @@
   z-index: 10;
   width: 280px;
   padding: 14px 16px;
-  border: 1px solid var(--color-border);
-  border-radius: 9px;
+  @include surface.bordered;
+  border-radius: var(--radius-lg);
   background: var(--color-surface);
   color: var(--color-text);
   box-shadow: 0 10px 30px var(--color-shadow);
@@ -580,7 +581,7 @@
   align-items: center;
   justify-content: center;
   background-color: rgba(0, 0, 0, 0.7);
-  border-radius: 1rem;
+  border-radius: var(--radius-2xl);
   opacity: 0;
   visibility: hidden;
   transition: opacity 200ms ease, visibility 0s linear 200ms;

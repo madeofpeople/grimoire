@@ -1,0 +1,9 @@
+// Corner radii. The scale is monotonic and holds the values already in use.
+:root {
+  --radius-xs: 2px;
+  --radius-sm: 4px;
+  --radius-md: 8px; // 0.5rem
+  --radius-lg: 9px;
+  --radius-xl: 12px;
+  --radius-2xl: 1rem; // 16px
+}

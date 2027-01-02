@@ -16,7 +16,7 @@ let activeTab = (() => {
 })();
 const tabs = CANONICAL_TABS.map((canonicalId) => ({
   id: TAB_DOM_IDS[canonicalId],
-  label: canonicalId === 'chart' ? 'Biwheel Chart'
+  label: canonicalId === 'chart' ? 'Charts'
     : canonicalId === 'calendar' ? 'Calendar'
     : canonicalId === 'transits' ? 'Transits'
     : 'Profile / Settings',
@@ -90,7 +90,7 @@ const tabs = CANONICAL_TABS.map((canonicalId) => ({
   import 'fullcalendar/themes/monarch/palettes/purple.css';
   import 'tom-select/dist/css/tom-select.css';
   import { registerFilterStores } from '../scripts/filter-stores';
-  import { initUrlState } from '../scripts/url-state';
+  import { initUrlState, setChartType } from '../scripts/url-state';
   import { registerNotifications } from '../scripts/notifications';
   import { registerChartPerson } from '../scripts/chart-person';
   import { registerObservationStore } from '../scripts/observation-state';
@@ -158,6 +158,10 @@ const message = document.querySelector<HTMLElement>('#form-message')!;
     chartTypePanels.forEach((panel) => {
       panel.hidden = panel.id !== `chart-panel-${type}`;
     });
+    if (type === 'natal' || type === 'transit' || type === 'biwheel') {
+      setChartType(type);
+    }
+    document.dispatchEvent(new CustomEvent('chart-type-changed', { detail: { type } }));
   }
 
   if (chartTypeTablist) {

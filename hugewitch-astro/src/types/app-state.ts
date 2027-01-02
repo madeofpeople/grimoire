@@ -18,6 +18,17 @@ export function resolveLegacyTab(value: unknown): CanonicalTab | null {
   return LEGACY_TAB_ALIASES[value] ?? null;
 }
 
+// Chart sub-views on the Chart tab.
+export type ChartType = 'natal' | 'transit' | 'biwheel';
+
+export const CHART_TYPES: readonly ChartType[] = ['natal', 'transit', 'biwheel'];
+
+export const DEFAULT_CHART_TYPE: ChartType = 'biwheel';
+
+export function isChartType(value: unknown): value is ChartType {
+  return typeof value === 'string' && (CHART_TYPES as readonly string[]).includes(value);
+}
+
 // The observation place: a resolved GeoNames city.
 export interface ObservationPlace {
   id: string;          // GeoNames city ID, e.g. '5128581'

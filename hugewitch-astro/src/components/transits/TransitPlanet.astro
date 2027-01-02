@@ -2,8 +2,9 @@
 // One transiting planet's accordion: a table of its passes, grouped by the
 // aspect and natal point they hit. "Look further" extends the global window,
 // not this planet's list.
-import { formatDateRange, formatDegree, formatDuration, formatPeak } from '../../lib/format';
+import { aspectPhrase, formatDateRange, formatDegree, formatDuration, formatPeak } from '../../lib/format';
 import { aspectSymbols, natalSymbols } from '../../lib/glyphs';
+import { pointLabel } from '../../lib/astrology';
 import { groupByAspect } from '../../lib/transits-data';
 import type { TransitSpan } from '../../lib/transits';
 
@@ -22,7 +23,7 @@ const groups = groupByAspect(spans);
 <details class="transit-detail" data-planet={planet} open={open}>
   <summary>
     <span class="transit-body">{natalSymbols[planet] ?? planet}</span>
-    <span class="planet-name">{planet}</span>
+    <span class="planet-name">{pointLabel(planet)}</span>
     <span class="transit-count">{spans.length}</span>
   </summary>
   <div class="transit-detail-body">
@@ -43,7 +44,7 @@ const groups = groupByAspect(spans);
           <>
             <tr class="transit-aspect-row">
               <th colspan="7" scope="colgroup">
-                {[aspectSymbols[group.aspect], group.aspect, natalSymbols[group.natal], group.natal]
+                {[aspectSymbols[group.aspect], aspectPhrase(group.aspect), natalSymbols[group.natal], pointLabel(group.natal)]
                   .filter(Boolean)
                   .join(' ')}
               </th>

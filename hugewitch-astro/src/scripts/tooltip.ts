@@ -1,7 +1,8 @@
 // Vanilla click-tooltip for calendar transit entries. One tooltip at a time;
 // closes on Escape or an outside click.
 
-import { formatDegree } from '../lib/format';
+import { aspectPhrase, formatDegree } from '../lib/format';
+import { pointLabel } from '../lib/astrology';
 import type { TransitSpan } from '../lib/transits';
 import { getPeople } from './people-data';
 
@@ -27,7 +28,7 @@ export function openTooltip(
   mundane = false,
 ) {
   closeTooltip();
-  const title = `${span.transit} ${span.aspect} natal ${span.natal}`;
+  const title = `${pointLabel(span.transit)} ${aspectPhrase(span.aspect)} natal ${pointLabel(span.natal)}`;
   let birthday = '';
   let natalTz = '';
   try {

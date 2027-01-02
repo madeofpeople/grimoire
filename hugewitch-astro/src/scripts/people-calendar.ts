@@ -13,7 +13,8 @@ import { addDays, groupTransits, isSameBody, type TransitHit, type TransitSpan }
 import { createTooltipOptions, closeTooltip } from './tooltip';
 import { createMoonPhaseMarker } from './moon-phases';
 import { observationStore, subscribe as subscribeObservation } from './observation-state';
-import { formatLocalDate } from '../lib/observation-time';
+import { setDateParts } from './date-channels';
+import { formatLocalDate, instantToWall } from '../lib/observation-time';
 import { buildPaddedUtcRange } from '../lib/utc-range';
 import { MAX_ORB } from '../lib/transit-config';
 import 'temporal-polyfill/global';
@@ -261,6 +262,18 @@ export function initPeopleCalendar(el: HTMLElement, errorsEl: HTMLElement) {
     dayCellWillUnmount: moon.dayCellWillUnmount,
     initialDate: focusDate, // Already initialized from observation store
     headerToolbar: { left: 'prev,next today', center: 'title', right: 'dayGridMonth,dayGridWeek,dayGridDay' },
+    buttons: {
+      today: {
+        click: () => {
+          // "today" moves the shared observation to today's date in the
+          // calendar timezone, keeping the wall-clock time, so the date wheel
+          // follows the calendar. The store subscription navigates and
+          // highlights; FullCalendar's own today() still runs after this.
+          const wall = instantToWall(new Date().toISOString(), getCalendarTimeZone());
+          setDateParts(wall.year, wall.month, wall.day);
+        },
+      },
+    },
     height: 'auto',
     timeZone: getCalendarTimeZone(), // R4: native IANA timezone in v7
     events: (info, success) => {

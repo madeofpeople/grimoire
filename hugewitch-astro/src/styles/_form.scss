@@ -1,4 +1,6 @@
-@use 'tokens/breakpoints';
+@use 'mixins/breakpoints';
+@use 'mixins/buttons';
+@use 'mixins/surface';
 
 form {
   display: grid;
@@ -36,9 +38,6 @@ form {
 label {
   display: block;
   font-size: var(--font-size-sm);
-  text-transform: uppercase;
-  letter-spacing: .09em;
-  font-weight: 700;
   margin: 0 0 9px;
 }
 
@@ -48,8 +47,8 @@ input[type=datetime-local],
   width: 100%;
   min-height: 52px;
   border: 1px solid #444;
-  border-radius: 4px;
-  background: #222;// var(--color-white);
+  border-radius: var(--radius-sm);
+  background: var(--color-panel);// var(--color-white);
   color: #eee;
   padding: 15px;
   font: inherit;
@@ -60,7 +59,7 @@ input[type=datetime-local],
 .ts-wrapper .ts-control,
 .ts-wrapper.single .ts-control,
 div.ts-wrapper.single.input-active .ts-control {
-  background: #222; //var(--color-white);
+  background: var(--color-panel); //var(--color-white);
   border: 1px solid #444;
   color: #ccc;
   padding: 15px;
@@ -83,12 +82,12 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator {
 }
 
 .ts-wrapper .ts-dropdown {
-  border: 1px solid var(--color-border);
+  @include surface.bordered;
   // border-radius: 9px;
   overflow: hidden;
   font: inherit;
   // tom-select ships a white panel with #303030 text; repaint it for the dark UI.
-  background: #222;
+  background: var(--color-panel);
   color: #eee;
   color-scheme: dark;
 
@@ -98,7 +97,7 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator {
   }
 
   .optgroup-header {
-    background: #222;
+    background: var(--color-panel);
     color: #eee;
   }
 
@@ -127,10 +126,10 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator {
   margin-top: 20px;
   padding: 17px 20px;
   border: 0;
-  border-radius: 9px;
+  border-radius: var(--radius-lg);
   background: var(--color-primary);
   color: var(--color-white);
-  font: 600 var(--font-size-button) system-ui, sans-serif;
+  font: var(--font-button);
   cursor: pointer;
 
   span {
@@ -147,18 +146,9 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator {
   }
 }
 
-.error {
-  color: #fff; // var(--color-error);
-  font-size: var(--font-size-description);
-  line-height: 1.5;
-
-  &:empty {
-    display: none;
-  }
-}
-
+.error,
 .success {
-  color: #fff; // var(--color-success);
+  color: #fff; // var(--color-error) / var(--color-success);
   font-size: var(--font-size-description);
   line-height: 1.5;
 
@@ -167,7 +157,7 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator {
   }
 }
 
-@media (max-width: breakpoints.$compact) {
+@include breakpoints.compact {
   form {
     grid-template-columns: 1fr;
 
@@ -181,8 +171,8 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator {
 dialog {
   width: min(420px, 90vw);
   padding: 0;
-  border: 1px solid var(--color-border);
-  border-radius: 12px;
+  @include surface.bordered;
+  border-radius: var(--radius-xl);
   background: var(--color-surface);
   color: var(--color-text);
   overflow: visible;
@@ -222,19 +212,17 @@ dialog {
   margin-top: 8px;
 
   button {
-    padding: 10px 18px;
-    border: 1px solid var(--color-border);
-    border-radius: 9px;
-    background: var(--color-transparent);
-    color: var(--color-text);
-    font: inherit;
-    cursor: pointer;
+    @include buttons.button-bordered;
   }
 
   button[type=submit] {
     border-color: var(--color-accent);
     background: var(--color-accent);
     color: var(--color-white);
+
+    &:hover {
+      color: var(--color-white);
+    }
   }
 }
 
@@ -243,14 +231,14 @@ dialog {
   margin: 40px auto 0;
   padding: 24px;
   background: var(--color-surface);
-  border-radius: 12px;
+  border-radius: var(--radius-xl);
 
   input[type=email],
   input[type=password] {
     width: 100%;
     min-height: 52px;
     border: 1px solid var(--color-input-border);
-    border-radius: 9px;
+    border-radius: var(--radius-lg);
     background: var(--color-white);
     padding: 15px;
     font: inherit;
@@ -279,12 +267,6 @@ dialog {
   font-size: var(--font-size-sm);
 
   button {
-    padding: 0;
-    border: 0;
-    background: var(--color-transparent);
-    color: var(--color-link);
-    font-size: var(--font-size-sm);
-    text-decoration: underline;
-    cursor: pointer;
+    @include buttons.button-text-link;
   }
 }

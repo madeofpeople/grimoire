@@ -14,6 +14,8 @@ export const URL_PARAM_PEOPLE = 'people';
 export const URL_PARAM_PEOPLE_FILTERS = 'people_filters';
 // House system for chart rendering, e.g. "EQUAL" | "PLACIDUS" | "WHOLE".
 export const URL_PARAM_HOUSE_SYSTEM = 'house_system';
+// Chart sub-view on the Chart tab: "natal" | "transit" | "biwheel".
+export const URL_PARAM_CHART_TYPE = 'chart_type';
 
 export const URL_PEOPLE_SEPARATOR = ',';
 
@@ -26,6 +28,7 @@ export const CANONICAL_URL_PARAMS = [
   URL_PARAM_PEOPLE,
   URL_PARAM_PEOPLE_FILTERS,
   URL_PARAM_HOUSE_SYSTEM,
+  URL_PARAM_CHART_TYPE,
 ] as const;
 
 export type CanonicalUrlParam = (typeof CANONICAL_URL_PARAMS)[number];

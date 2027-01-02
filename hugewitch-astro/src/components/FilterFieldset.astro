@@ -6,6 +6,8 @@
 import FieldsetHeader from './FieldsetHeader.astro';
 import Button from './Button.astro';
 import { aspectSymbols, natalSymbols } from '../lib/glyphs';
+import { aspectName } from '../lib/format';
+import { pointLabel } from '../lib/astrology';
 
 interface Props {
   store: string;
@@ -84,8 +86,8 @@ const bulk = mode === 'htmx' || mode === 'url';
         />
       )}
       {dots && <span class="transit-filters-dot" style={`background-color: var(--color-aspect-${name});`} aria-hidden="true"></span>}
-      <span class="aspect-name">{name}</span>
-      <span class="aspect-symbol" style={`--symbol-color: var(--color-aspect-${name});`}>{(group === 'natal' ? natalSymbols : aspectSymbols)[name]}<span class="sr-only">{name}</span></span>
+      <span class="aspect-name">{group === 'aspect' ? aspectName(name) : pointLabel(name)}</span>
+      <span class="aspect-symbol" style={`--symbol-color: var(--color-aspect-${name});`}>{(group === 'natal' ? natalSymbols : aspectSymbols)[name]}<span class="sr-only">{group === 'aspect' ? aspectName(name) : pointLabel(name)}</span></span>
     </label>
   ))}
 </fieldset>

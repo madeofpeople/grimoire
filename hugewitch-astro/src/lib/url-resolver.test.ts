@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { resolveUrlState, buildCanonicalUrl, parsePeopleFilters, serializePeopleFilters, defaultPeopleFilters, togglePeopleFilter, setPeopleFilterGroup, type ResolverInput, type CanonicalUrlInput } from './url-resolver';
-import { URL_PARAM_TAB, URL_PARAM_DATE, URL_PARAM_PLACE, URL_PARAM_PERSON, URL_PARAM_PEOPLE, URL_PARAM_PEOPLE_FILTERS, URL_PARAM_HOUSE_SYSTEM } from '../types/url';
+import { URL_PARAM_TAB, URL_PARAM_DATE, URL_PARAM_PLACE, URL_PARAM_PERSON, URL_PARAM_PEOPLE, URL_PARAM_PEOPLE_FILTERS, URL_PARAM_HOUSE_SYSTEM, URL_PARAM_CHART_TYPE } from '../types/url';
+import { DEFAULT_CHART_TYPE } from '../types/app-state';
 import { DEFAULT_HOUSE_SYSTEM } from './house-system';
 import type { ObservationPlace } from '../types/app-state';
 
@@ -679,5 +680,54 @@ describe('house_system URL param', () => {
       peoplePersonIds: [],
     });
     expect(url.searchParams.has(URL_PARAM_HOUSE_SYSTEM)).toBe(false);
+  });
+});
+
+describe('chart_type URL param', () => {
+  it('resolves a valid chart type', async () => {
+    const result = await resolveUrlState(makeInput({
+      search: `?${URL_PARAM_CHART_TYPE}=natal`,
+    }));
+    expect(result.chartType).toBe('natal');
+    expect(result.warnings).toHaveLength(0);
+  });
+
+  it('defaults to biwheel when absent', async () => {
+    const result = await resolveUrlState(makeInput({ search: '' }));
+    expect(result.chartType).toBe(DEFAULT_CHART_TYPE);
+  });
+
+  it('warns and falls back on an unknown chart type', async () => {
+    const result = await resolveUrlState(makeInput({
+      search: `?${URL_PARAM_CHART_TYPE}=synastry`,
+    }));
+    expect(result.chartType).toBe(DEFAULT_CHART_TYPE);
+    expect(result.warnings.some(w => w.parameter === URL_PARAM_CHART_TYPE)).toBe(true);
+  });
+
+  it('writes a non-default chart type and omits the default', () => {
+    const base = {
+      tab: 'chart' as const,
+      instantUtc: '2026-12-07T19:30:00Z',
+      placeId: '5128581',
+      chartPersonId: 'pb_a',
+      peoplePersonIds: [],
+    };
+    const transit = buildCanonicalUrl(new URL('http://example.com/'), { ...base, chartType: 'transit' });
+    expect(transit.searchParams.get(URL_PARAM_CHART_TYPE)).toBe('transit');
+
+    const biwheel = buildCanonicalUrl(new URL('http://example.com/?chart_type=transit'), { ...base, chartType: 'biwheel' });
+    expect(biwheel.searchParams.has(URL_PARAM_CHART_TYPE)).toBe(false);
+  });
+
+  it('removes chart_type on non-chart tabs', () => {
+    const url = buildCanonicalUrl(new URL('http://example.com/?chart_type=natal'), {
+      tab: 'calendar',
+      instantUtc: '2026-12-07T19:30:00Z',
+      placeId: '5128581',
+      chartPersonId: null,
+      peoplePersonIds: [],
+    });
+    expect(url.searchParams.has(URL_PARAM_CHART_TYPE)).toBe(false);
   });
 });

@@ -65,28 +65,46 @@ const effectiveShowMinutes = showTime ? showMinutes : false;
 >
   <div class="global-bar-wheels">
     {showYear && (
-      <dile-wheel-picker data-wheel="year" visibleitems="3" label="Year"></dile-wheel-picker>
+      <div class="global-bar-field">
+        <label for={`${idPrefix}-year`}>Year</label>
+        <dile-wheel-picker id={`${idPrefix}-year`} data-wheel="year" visibleitems="3" label="Year"></dile-wheel-picker>
+      </div>
     )}
     {showSpan && (
-      <dile-wheel-picker data-wheel="span" visibleitems="3" label="Months ahead"></dile-wheel-picker>
+      <div class="global-bar-field">
+        <label for={`${idPrefix}-span`}>Months Visible</label>
+        <dile-wheel-picker id={`${idPrefix}-span`} data-wheel="span" visibleitems="3" label="Months Visible"></dile-wheel-picker>
+      </div>
     )}
     {showMonth && (
-      <dile-wheel-picker data-wheel="month" visibleitems="3" label="Month"></dile-wheel-picker>
+      <div class="global-bar-field">
+        <label for={`${idPrefix}-month`}>Month</label>
+        <dile-wheel-picker id={`${idPrefix}-month`} data-wheel="month" visibleitems="3" label="Month"></dile-wheel-picker>
+      </div>
     )}
     {showDay && (
-      <dile-wheel-picker data-wheel="day" visibleitems="3" label="Day"></dile-wheel-picker>
+      <div class="global-bar-field">
+        <label for={`${idPrefix}-day`}>Day</label>
+        <dile-wheel-picker id={`${idPrefix}-day`} data-wheel="day" visibleitems="3" label="Day"></dile-wheel-picker>
+      </div>
     )}
     {effectiveShowHours && (
-      <dile-wheel-picker data-wheel="hour" visibleitems="3" label="Hour"></dile-wheel-picker>
+      <div class="global-bar-field">
+        <label for={`${idPrefix}-hour`}>Hours</label>
+        <dile-wheel-picker id={`${idPrefix}-hour`} data-wheel="hour" visibleitems="3" label="Hours"></dile-wheel-picker>
+      </div>
     )}
     {effectiveShowMinutes && (
-      <dile-wheel-picker data-wheel="minute" visibleitems="3" label="Minute"></dile-wheel-picker>
+      <div class="global-bar-field">
+        <label for={`${idPrefix}-minute`}>Minutes</label>
+        <dile-wheel-picker id={`${idPrefix}-minute`} data-wheel="minute" visibleitems="3" label="Minutes"></dile-wheel-picker>
+      </div>
     )}
   </div>
   <p class="error global-bar-error" data-wheel-error role="status"></p>
   {showLocation && (
     <div class="global-bar-place">
-      <label for={cityId} class="sr-only explorer-city-label">Location</label>
+      <label for={cityId}>Location</label>
       <select id={cityId}><option value="">Search for a city or country</option></select>
       <p id={cityErrorId} class="error" role="status"></p>
     </div>
@@ -94,9 +112,14 @@ const effectiveShowMinutes = showTime ? showMinutes : false;
   <slot />
 </div>
 <style lang="scss">
-.global-bar .ts-control{
-    background-color: #111;
-    color: #eee;
+.global-bar {
+    label {
+        color: #666;
+    }
+    .ts-control{
+        background-color: #111;
+        color: #eee;
+    }
 }
 </style>
 <script>

@@ -1,4 +1,5 @@
-import { FALLBACK_PLACE_ID, AppLifecycle } from '../types/app-state';
+import { FALLBACK_PLACE_ID, AppLifecycle, DEFAULT_CHART_TYPE, isChartType, type ChartType } from '../types/app-state';
+import { URL_PARAM_CHART_TYPE } from '../types/url';
 import { buildCanonicalUrl, resolveUrlState, defaultPeopleFilters, parsePeopleFilters, type CanonicalUrlInput, type PeopleFilterState, type ResolvedState } from '../lib/url-resolver';
 import { DEFAULT_HOUSE_SYSTEM, parseHouseSystem } from '../lib/house-system';
 import { withParams } from '../lib/url-params';
@@ -53,6 +54,18 @@ export function setViewParam(name: string, value: string | null): void {
   writeHistory(withParams(new URL(window.location.href), { [name]: value }));
 }
 
+/**
+ * Write the Chart-tab sub-view (natal | transit | biwheel). The default
+ * (biwheel) is omitted so default URLs stay clean.
+ */
+export function setChartType(type: ChartType): void {
+  // window is not available on the server (SSR)
+  if (typeof window === 'undefined') return;
+  writeHistory(withParams(new URL(window.location.href), {
+    [URL_PARAM_CHART_TYPE]: type === DEFAULT_CHART_TYPE ? null : type,
+  }));
+}
+
 /** The single history.replaceState call. The URL is the state, nothing else writes it. */
 function writeHistory(url: URL): void {
   window.history.replaceState(history.state, '', url.toString());
@@ -88,6 +101,8 @@ function currentCanonicalState(): CanonicalUrlInput {
 
   const tab = activeTab();
   const houseSystem = parseHouseSystem(urlParams.get('house_system'));
+  const rawChartType = urlParams.get(URL_PARAM_CHART_TYPE);
+  const chartType: ChartType = isChartType(rawChartType) ? rawChartType : DEFAULT_CHART_TYPE;
 
   return {
     tab,
@@ -98,6 +113,7 @@ function currentCanonicalState(): CanonicalUrlInput {
     peoplePersonIds,
     peopleFilters: currentPeopleFilters(),
     houseSystem,
+    chartType,
   };
 }
 
@@ -121,6 +137,7 @@ export async function initUrlState(): Promise<ResolvedState> {
       peoplePersonIds: [],
       peopleFilters: defaultPeopleFilters(),
       houseSystem: DEFAULT_HOUSE_SYSTEM,
+      chartType: DEFAULT_CHART_TYPE,
       warnings: [],
     };
   }
@@ -183,6 +200,7 @@ export async function initUrlState(): Promise<ResolvedState> {
     peoplePersonIds: resolved.peoplePersonIds,
     peopleFilters: resolved.peopleFilters,
     houseSystem: resolved.houseSystem,
+    chartType: resolved.chartType,
   });
 
   return resolved;

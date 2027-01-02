@@ -1,0 +1,38 @@
+// Button declaration blocks shared by the places that cannot use Button.astro.
+// Markup that can use the component should do so; these are for the dialog,
+// bulk editor and fieldset action buttons.
+
+// Bordered action button: the look of .button--default and .bulk-button.
+@mixin button-bordered {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 18px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-transparent);
+  color: var(--color-text);
+  font: inherit;
+  cursor: pointer;
+
+  &:hover {
+    border-color: var(--color-accent);
+    color: var(--color-accent);
+  }
+}
+
+// Inline text action (Select all / Unselect all, Import / Copy / Reload,
+// Sign out). Underlined link-colored button with no chrome.
+@mixin button-text-link {
+  padding: 0;
+  border: 0;
+  background: var(--color-transparent);
+  color: var(--color-link);
+  font-size: var(--font-size-sm);
+  text-decoration: underline;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--color-accent);
+  }
+}

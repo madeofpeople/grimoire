@@ -1,13 +1,15 @@
 // The fieldset pattern: a dark card with a header row (legend left, action
 // controls right). Applies anywhere the FieldsetHeader component is used.
 
+@use 'mixins/buttons';
+@use 'mixins/surface';
+
 fieldset:has(> .fieldset-header) {
   display: block;
   margin: 0 0 1.25rem;
   padding: 1rem;
   border: 0;
-  background-color: var(--color-darkest);
-  border-radius: 0.5rem;
+  @include surface.panel;
 }
 
 .fieldset-header {
@@ -48,16 +50,6 @@ fieldset:has(> .fieldset-header) {
 }
 
 .fieldset-header .actions button {
-  padding: 0;
-  border: 0;
-  background: var(--color-transparent);
-  color: var(--color-link);
-  font-size: var(--font-size-sm);
-  text-decoration: underline;
-  cursor: pointer;
-}
-
-.fieldset-header .actions .icon-button {
-  text-decoration: none;
+  @include buttons.button-text-link;
 }
 
